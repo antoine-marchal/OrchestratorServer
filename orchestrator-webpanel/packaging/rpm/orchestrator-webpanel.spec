@@ -12,7 +12,7 @@
 %global __os_install_post %{nil}
 
 Name:           orchestrator-webpanel
-Version:        4.0.0
+Version:        4.1.0
 Release:        1%{?dist}
 Summary:        Orchestrator Server with bundled Web UI
 

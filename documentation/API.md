@@ -59,8 +59,8 @@ Codes courants : `BAD_REQUEST` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `
 |---|---|---|---|
 | POST | `/auth/login` | public | Corps `{ login, password }` → `{ accessToken, refreshToken, user }`. |
 | POST | `/auth/refresh` | public | Corps `{ refreshToken }` → `{ accessToken }`. |
-| GET | `/authProxy/config` | public | `{ enabled, paramName, loginUrl, service }` — config SSO pour le bootstrap front (redirection auto vers `loginUrl`). |
-| GET | `/authProxy?<ticket>=…` | public | Échange un ticket SSO externe contre des tokens. |
+| GET | `/authProxy/config` | public | Mode CAS : `{ enabled, mode: 'cas', paramName, loginUrl, service }` — config SSO pour le bootstrap front (redirection auto vers `loginUrl`). Mode GSSAPI : `{ enabled: true, mode: 'gssapi' }`. |
+| GET | `/authProxy?<ticket>=…` | public | Mode CAS : échange un ticket SSO externe contre des tokens. Mode GSSAPI (`ORCHESTRATOR_PROXYAUTH_MODE=gssapi`) : sans paramètre, lit `X-Remote-User` / `X-Auth-Type` posés par le proxy httpd de confiance (`ORCHESTRATOR_GSSAPI_TRUSTED_PROXIES`) et émet les tokens si le login existe ; 401 sinon. |
 | GET | `/users` | admin, operator | Liste les utilisateurs (sans hash ; les clés API n'apparaissent qu'en métadonnées). |
 | POST | `/users` | admin | Corps `{ login, password?, role? }` → utilisateur créé. **`password` optionnel** : omis = utilisateur SSO-only (login mot de passe refusé, connexion via ticket SSO uniquement). |
 | PATCH | `/users/:id/password` | soi-même ou admin | Corps `{ password }`. |

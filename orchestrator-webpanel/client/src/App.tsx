@@ -8,7 +8,7 @@ import WorkersPanel from './components/flows/WorkersPanel';
 import AdminLayout from './components/admin/AdminLayout';
 import Dashboard from './components/dashboard/Dashboard';
 import LoginPage from './components/LoginPage';
-import { getJwt } from './utils/apiClient';
+import { getJwt, setJwt } from './utils/apiClient';
 import { useSessionStore } from './store/sessionStore';
 import { useFlowLibraryStore } from './store/flowLibraryStore';
 
@@ -22,7 +22,8 @@ function readParam(name: string): string | null {
   return qIdx >= 0 ? new URLSearchParams(hash.slice(qIdx + 1)).get(name) : null;
 }
 
-// Unauthenticated landing. When proxy auth is enabled, bootstraps the SSO flow
+// Unauthenticated landing. In GSSAPI mode, exchanges the proxy-forwarded
+// Kerberos identity for tokens directly. In CAS mode, bootstraps the SSO flow
 // by redirecting the browser to the external CAS /login (which mints a ticket
 // and redirects back). Otherwise falls back to the password form at /login.
 // The explicit /login route bypasses this gate entirely (escape hatch).
@@ -33,6 +34,21 @@ const SsoGate: React.FC = () => {
       try {
         const cfgRes = await fetch('/api/v1/authProxy/config');
         const cfg = cfgRes.ok ? await cfgRes.json() : { enabled: false };
+        // GSSAPI: the reverse proxy already negotiated Kerberos — exchange the
+        // forwarded identity for tokens in place; on failure show the form.
+        if (cfg.enabled && cfg.mode === 'gssapi') {
+          const res = await fetch('/api/v1/authProxy', { credentials: 'include' });
+          if (res.ok) {
+            const data = await res.json();
+            setJwt(data.accessToken);
+            localStorage.setItem('orchestrator_refresh', data.refreshToken || '');
+            localStorage.setItem('orchestrator_user', JSON.stringify(data.user || {}));
+            window.location.reload();
+            return;
+          }
+          navigate('/login', { replace: true });
+          return;
+        }
         if (!cfg.enabled || !cfg.loginUrl || !cfg.service) {
           navigate('/login', { replace: true });
           return;

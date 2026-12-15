@@ -146,6 +146,42 @@ sudo firewall-cmd --reload
 
 Then browse `http://<server-ip>:3939`.
 
+The unit grants `CAP_NET_BIND_SERVICE` (`AmbientCapabilities` +
+`CapabilityBoundingSet`), so the unprivileged `orchestrator` user can also bind
+a privileged port directly (e.g. `PORT=443` with `HTTPS=true`, or `PORT=80`).
+
+### Kerberos / GSSAPI SSO behind Apache httpd
+
+Set `ORCHESTRATOR_PROXYAUTH_MODE=gssapi` in
+`/etc/orchestrator-webpanel/orchestrator-webpanel.env`. httpd (`mod_auth_gssapi`)
+negotiates Kerberos and forwards `X-Remote-User` / `X-Auth-Type`; the user must
+already exist in the web panel. Headers are trusted only when the TCP peer is
+listed in `ORCHESTRATOR_GSSAPI_TRUSTED_PROXIES` (default `127.0.0.1,::1`); the
+check uses the socket address, not `X-Forwarded-For`, so it cannot be spoofed
+with a header. A sample httpd config is in `server.env.example`.
+
+**httpd on the same host** — keep the defaults, leave 3939 closed in firewalld
+and use `ProxyPass / http://127.0.0.1:3939/`.
+
+**httpd on a separate host A** (A is the only machine that reaches this host B):
+
+```bash
+# On B — /etc/orchestrator-webpanel/orchestrator-webpanel.env
+ORCHESTRATOR_PROXYAUTH_MODE=gssapi
+ORCHESTRATOR_GSSAPI_TRUSTED_PROXIES=<IP of A>
+DOMAIN=https://orchestrator.example.com   # public URL served by A
+
+# On B — open 3939 to A only (instead of the LAN rule above)
+sudo firewall-cmd --permanent --add-rich-rule='rule family=ipv4 source address=<IP of A> port port=3939 protocol=tcp accept'
+sudo firewall-cmd --reload
+```
+
+On A, point httpd at B: `ProxyPass / http://<B>:3939/` and
+`ProxyPassReverse / http://<B>:3939/`. If the A↔B network is not trusted, run
+B with `HTTPS=true` and use `ProxyPass / https://<B>:3939/` with
+`SSLProxyEngine on`. Unidentified API-trigger calls are then attributed to A's
+IP (the TCP peer), not to the end client's.
+
 ## Troubleshooting
 
 | Symptom | Cause / fix |

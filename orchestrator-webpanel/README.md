@@ -48,7 +48,7 @@ orchestrator-webpanel/
 | Backend runtime | Node.js ≥ 18, TypeScript (strict) |
 | HTTP server | Express 4 |
 | Database | NeDB (embedded, file-backed) **or** MongoDB — auto-selected by `MONGO_URI` |
-| Auth | bcryptjs passwords · JWT session + refresh tokens · hashed API keys · optional CAS/SSO proxy-auth |
+| Auth | bcryptjs passwords · JWT session + refresh tokens · hashed API keys · optional proxy-auth: CAS/SSO ticket or GSSAPI (Kerberos httpd headers) |
 | Versioning | In-DB git repo per flow (objects/refs in the database, smart-HTTP) |
 | Encryption | AES-256-GCM (secrets at rest) |
 | Scheduling | node-cron + custom event bus |

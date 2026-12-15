@@ -42,6 +42,26 @@ const LoginPage: React.FC = () => {
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [gssapi, setGssapi] = useState(false);
+
+  // GSSAPI mode: the httpd proxy has negotiated Kerberos and forwards the
+  // user in headers; GET /authProxy turns that identity into tokens.
+  const gssapiSignIn = async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/v1/authProxy', { credentials: 'include' });
+      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || 'Kerberos sign-in failed'); }
+      const data = await res.json();
+      setJwt(data.accessToken);
+      localStorage.setItem('orchestrator_refresh', data.refreshToken || '');
+      localStorage.setItem('orchestrator_user', JSON.stringify(data.user || {}));
+      navigate('/home', { replace: true });
+    } catch (e: any) {
+      setError(e?.message ?? 'Kerberos sign-in failed');
+      setLoading(false);
+    }
+  };
 
   // Proxy auth: on mount, check if proxy auth is enabled and URL has a ticket
   useEffect(() => {
@@ -53,6 +73,9 @@ const LoginPage: React.FC = () => {
         if (!cfgRes.ok) return;
         const cfg = await cfgRes.json();
         if (!cfg.enabled) return;
+        // GSSAPI: no auto-exchange here — #/login stays the password escape
+        // hatch; the user can retry Kerberos with the dedicated button.
+        if (cfg.mode === 'gssapi') { setGssapi(true); return; }
         const params = new URLSearchParams(window.location.search || window.location.hash.split('?')[1] || '');
         const ticket = params.get(cfg.paramName);
         if (!ticket) return;
@@ -157,6 +180,17 @@ const LoginPage: React.FC = () => {
           >
             {loading ? 'Signing in…' : 'Sign In'}
           </button>
+          {gssapi && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={gssapiSignIn}
+              className="tc-btn"
+              style={{ height: 36, fontSize: 13, fontFamily: 'var(--font-mono)' }}
+            >
+              Sign in with Kerberos (SSO)
+            </button>
+          )}
         </form>
       </div>
     </div>

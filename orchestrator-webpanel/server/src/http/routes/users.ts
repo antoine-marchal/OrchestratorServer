@@ -9,6 +9,7 @@ import { hashApiKey, generateJWT, generateRefreshToken, verifyRefreshToken } fro
 import { requireRole } from '../middleware/rbac';
 import { authMiddleware } from '../middleware/auth';
 import { validateBody } from '../validators/validate';
+import { extractGssapiLogin, gssapiConfig, proxyAuthMode } from '../../infra/auth/gssapi';
 import { loginSchema, refreshSchema, createUserSchema, changePasswordSchema, createApiKeySchema } from '../validators/schemas';
 
 const router = Router();
@@ -34,7 +35,10 @@ export function proxyAuthTimeoutMs(): number {
   return Number.isFinite(configured) && configured > 0 ? configured : 5_000;
 }
 
+// CAS ticket config. Null when the CAS variables are missing or when
+// ORCHESTRATOR_PROXYAUTH_MODE=gssapi (the proxy authenticates, no ticket).
 export function proxyAuthConfig(): { paramName: string; validateUrl: string; regex: string; loginUrl: string } | null {
+  if (proxyAuthMode() !== 'cas') return null;
   const validateUrl = process.env.ORCHESTRATOR_PROXYAUTH_URL;
   const regex = process.env.ORCHESTRATOR_PROXYAUTH_REGEX;
   if (!validateUrl || !regex) return null;
@@ -230,6 +234,11 @@ router.delete('/users/:id/apikeys/:keyId', authMiddleware, requireRole('admin'),
 
 // Returns proxy auth config for the frontend (no auth required)
 router.get('/authProxy/config', (_req: Request, res: Response) => {
+  // GSSAPI mode: the reverse proxy has already negotiated Kerberos, so the
+  // front only needs to call GET /authProxy (no ticket, no redirect).
+  if (gssapiConfig()) {
+    return res.json({ enabled: true, mode: 'gssapi' }) as any;
+  }
   const config = proxyAuthConfig();
   const paramName = config?.paramName || process.env.ORCHESTRATOR_PROXYAUTH_NAME || 'ticket';
   const enabled = !!config;
@@ -242,7 +251,7 @@ router.get('/authProxy/config', (_req: Request, res: Response) => {
     loginUrl = config.loginUrl;
     service = buildServiceUrl();
   }
-  res.json({ enabled, paramName, loginUrl, service });
+  res.json({ enabled, mode: 'cas', paramName, loginUrl, service });
 });
 
 // Proxy authentication endpoint — bypasses password login via an external SSO ticket.
@@ -251,7 +260,42 @@ router.get('/authProxy/config', (_req: Request, res: Response) => {
 //   ORCHESTRATOR_PROXYAUTH_URL   — base URL to validate ticket against
 //   ORCHESTRATOR_PROXYAUTH_REGEX — regex to extract login from the validation response
 //   ORCHESTRATOR_PROXYAUTH_TLS_REJECT_UNAUTHORIZED — set false to allow an untrusted SSO certificate
+// With ORCHESTRATOR_PROXYAUTH_MODE=gssapi it reads the proxy headers instead (see infra/auth/gssapi.ts).
+// GSSAPI mode (ORCHESTRATOR_PROXYAUTH_MODE=gssapi): the httpd proxy forwards
+// X-Remote-User / X-Auth-Type; when the peer is a trusted proxy and the login
+// matches an existing user, tokens are issued.
+async function handleGssapiLogin(req: Request, res: Response) {
+  const result = extractGssapiLogin(req);
+  if (!result.ok) {
+    const messages: Record<string, string> = {
+      untrusted_proxy: 'Request did not come from a trusted authentication proxy',
+      missing_header: 'No authenticated user forwarded by the proxy',
+      bad_auth_type: 'Unsupported authentication type forwarded by the proxy',
+      not_configured: 'GSSAPI proxy auth not configured',
+    };
+    if (result.reason === 'untrusted_proxy') {
+      console.warn(`[auth] GSSAPI headers ignored from untrusted peer ${req.socket?.remoteAddress}`);
+    }
+    return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: messages[result.reason] } }) as any;
+  }
+  try {
+    const user = await userRepository.findOne({ login: result.login });
+    if (!user) {
+      return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: `User not found: ${result.login}` } }) as any;
+    }
+    const payload = { _id: user._id, login: user.login, role: user.role };
+    res.json({
+      accessToken: generateJWT(payload),
+      refreshToken: generateRefreshToken(payload),
+      user: { _id: user._id, login: user.login, role: user.role },
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+}
+
 router.get('/authProxy', async (req: Request, res: Response) => {
+  if (gssapiConfig()) return handleGssapiLogin(req, res);
   const config = proxyAuthConfig();
   const paramName = config?.paramName || process.env.ORCHESTRATOR_PROXYAUTH_NAME || 'ticket';
 

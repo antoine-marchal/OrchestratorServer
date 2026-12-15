@@ -5,6 +5,7 @@ import { executionRepository, flowRepository, scheduleRepository, triggerTokenRe
 import { executeOrchestratorFlow } from '../../domain/execution/flowExecutor';
 import { authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
+import { extractGssapiLogin } from '../../infra/auth/gssapi';
 import { buildProxyAuthLoginRedirect, buildServiceUrl, proxyAuthConfig, validateProxyAuthTicket } from './users';
 
 const router = Router();
@@ -131,7 +132,7 @@ export async function waitForExecution(
 
 export type CallerIdentity =
   | { kind: 'anonymous' }
-  | { kind: 'user'; login: string; via: 'apikey' | 'jwt' | 'ticket' }
+  | { kind: 'user'; login: string; via: 'apikey' | 'jwt' | 'ticket' | 'gssapi' }
   | { kind: 'invalid'; message: string };
 
 /** Run the shared auth middleware against the request's Authorization header
@@ -163,6 +164,7 @@ export async function identifyCaller(
     authenticate?: (req: Request) => Promise<CallerIdentity>;
     validateTicket?: (ticket: string, serviceUrl: string) => Promise<string | null>;
     ssoConfig?: { paramName: string } | null;
+    gssapi?: (req: Request) => ReturnType<typeof extractGssapiLogin>;
   } = {},
 ): Promise<CallerIdentity> {
   if (req.headers['authorization']) {
@@ -178,6 +180,9 @@ export async function identifyCaller(
       return { kind: 'invalid', message: `SSO ticket validation failed: ${err?.message || err}` };
     }
   }
+  // GSSAPI mode: a trusted httpd proxy already authenticated the caller.
+  const gssapi = (deps.gssapi ?? extractGssapiLogin)(req);
+  if (gssapi.ok) return { kind: 'user', login: gssapi.login, via: 'gssapi' };
   return { kind: 'anonymous' };
 }
 
@@ -261,6 +266,11 @@ const handleTrigger = async (req: Request, res: Response) => {
         return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: caller.message } }) as any;
       }
       if (caller.kind === 'user') login = caller.login;
+    } else {
+      // GSSAPI mode: a browser GET through the Kerberos proxy is already
+      // identified — no redirect round-trip needed.
+      const gssapi = extractGssapiLogin(req);
+      if (gssapi.ok) login = gssapi.login;
     }
     if (proxyConfig) {
       const ticketValue = req.query[proxyConfig.paramName];
