@@ -6,8 +6,8 @@ import type { Request } from 'express';
    negotiation with the browser and forwards the authenticated identity in
    request headers, e.g.:
 
-     RequestHeader set X-Remote-User "%{REMOTE_USER}s"
-     RequestHeader set X-Auth-Type   "%{AUTH_TYPE}s"
+     RequestHeader set X-Remote-User expr=%{REMOTE_USER}
+     RequestHeader set X-Auth-Type   expr=%{AUTH_TYPE}
 
    Those headers can be forged by anyone who reaches the server directly, so
    they are only honoured when the TCP peer is a trusted proxy address
