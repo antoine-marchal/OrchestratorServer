@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -84,8 +85,11 @@ impl<'a> Runtime<'a> {
         vars: &mut Map<String, Value>,
         timeout: Option<Duration>,
     ) -> Result<NodeResult> {
-        let files = Sidecars::new(self.scratch, "js", "mjs")?;
-        let code = rewrite_static_imports(code, |specifier| self.resolve_node_import(specifier));
+        // .mts when the target Node strips TypeScript types natively.
+        let mode = node_script_mode();
+        let files = Sidecars::new(self.scratch, "js", mode.extension)?;
+        let code = if mode.typescript { strip_type_only_imports(code) } else { code.to_owned() };
+        let code = rewrite_static_imports(&code, |specifier| self.resolve_node_import(specifier));
         let declarations = vars
             .keys()
             .map(|n| format!("let {n}=__variables[{}];", json!(n)))
@@ -111,7 +115,7 @@ fs.writeFileSync({output_path},JSON.stringify(output));
         );
         fs::write(&files.script, script)?;
         self.finish_process(
-            Command::new(node_command()).arg(&files.script),
+            Command::new(node_command()).args(&mode.args).arg(&files.script),
             &files,
             timeout,
             vars,
@@ -486,6 +490,98 @@ fn read_value(path: &Path) -> Result<Value> {
 fn node_command() -> String {
     std::env::var("NODE_EXECUTABLE_PATH").unwrap_or_else(|_| "node".into())
 }
+
+/// How a jsbackend script is written and launched. Mirrors
+/// orchestrator-webpanel/server/src/domain/execution/nodeTypeScript.ts:
+///   Node >= 22.18 / >= 23.6     -> .mts, native type stripping
+///   Node 22.6-22.17, 23.0-23.5  -> .mts + --experimental-strip-types
+///   older / unknown             -> .mjs (plain JS only)
+/// ORCHESTRATOR_JS_TYPESCRIPT=false forces .mjs. Only erasable TS is
+/// supported (no enum / namespace / parameter properties), no type checking.
+#[derive(Debug, Clone, PartialEq)]
+struct NodeScriptMode {
+    extension: &'static str,
+    args: Vec<&'static str>,
+    typescript: bool,
+}
+
+fn script_mode_for_version(version: &str) -> NodeScriptMode {
+    let legacy = NodeScriptMode { extension: "mjs", args: vec![], typescript: false };
+    let mut parts = version.trim().trim_start_matches('v').split('.');
+    let (Some(Ok(major)), Some(Ok(minor))) = (
+        parts.next().map(str::parse::<u32>),
+        parts.next().map(str::parse::<u32>),
+    ) else {
+        return legacy;
+    };
+    let quiet = "--disable-warning=ExperimentalWarning";
+    if major > 23 || (major == 23 && minor >= 6) || (major == 22 && minor >= 18) {
+        NodeScriptMode { extension: "mts", args: vec![quiet], typescript: true }
+    } else if (major == 22 && minor >= 6) || major == 23 {
+        NodeScriptMode { extension: "mts", args: vec!["--experimental-strip-types", quiet], typescript: true }
+    } else {
+        legacy
+    }
+}
+
+fn node_script_mode() -> &'static NodeScriptMode {
+    static MODE: OnceLock<NodeScriptMode> = OnceLock::new();
+    MODE.get_or_init(|| {
+        if std::env::var("ORCHESTRATOR_JS_TYPESCRIPT").is_ok_and(|v| v == "false") {
+            return script_mode_for_version("");
+        }
+        let version = Command::new(node_command())
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+            .unwrap_or_default();
+        script_mode_for_version(&version)
+    })
+}
+
+/// Drops `import type ... from` / `export type ... from` lines and inline
+/// `type X` specifiers so the import rewriter never binds a type at runtime.
+fn strip_type_only_imports(code: &str) -> String {
+    code.lines()
+        .filter_map(|line| {
+            let trimmed = line.trim_start();
+            if (trimmed.starts_with("import type ") || trimmed.starts_with("export type "))
+                && trimmed.contains(" from ")
+            {
+                return None;
+            }
+            if !trimmed.starts_with("import ") {
+                return Some(line.to_owned());
+            }
+            let (Some(open), Some(close)) = (line.find('{'), line.find('}')) else {
+                return Some(line.to_owned());
+            };
+            if close < open {
+                return Some(line.to_owned());
+            }
+            let items: Vec<&str> = line[open + 1..close].split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+            let kept: Vec<&str> = items.iter().copied().filter(|s| !s.starts_with("type ")).collect();
+            if kept.len() == items.len() {
+                return Some(line.to_owned());
+            }
+            if !kept.is_empty() {
+                return Some(format!("{}{{ {} }}{}", &line[..open], kept.join(", "), &line[close + 1..]));
+            }
+            // Only types were imported: keep a default import if present.
+            let head = line[..open].trim_end().trim_end_matches(',').trim_end();
+            if head.trim_start() == "import" {
+                None
+            } else {
+                Some(format!("{}{}", head, &line[close + 1..]))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 fn command_available(command: &str, version_arg: &str) -> bool {
     Command::new(command)
         .arg(version_arg)
@@ -639,7 +735,30 @@ impl Sidecars {
 
 #[cfg(test)]
 mod tests {
-    use super::rewrite_static_imports;
+    use super::{rewrite_static_imports, script_mode_for_version, strip_type_only_imports};
+
+    #[test]
+    fn picks_ts_mode_from_node_version() {
+        assert_eq!(script_mode_for_version("v26.13.0").extension, "mts");
+        assert!(script_mode_for_version("v22.18.0").typescript);
+        let flagged = script_mode_for_version("v22.10.1\n");
+        assert_eq!(flagged.extension, "mts");
+        assert!(flagged.args.contains(&"--experimental-strip-types"));
+        assert!(script_mode_for_version("v23.5.0").args.contains(&"--experimental-strip-types"));
+        assert_eq!(script_mode_for_version("v20.11.0").extension, "mjs");
+        assert_eq!(script_mode_for_version("").extension, "mjs");
+    }
+
+    #[test]
+    fn strips_type_only_imports() {
+        let code = "import type { A } from './a';\nimport { type B, c } from 'pkg';\nimport D, { type E } from 'd';\nimport { type F } from 'f';\nconst x: number = 1;";
+        let out = strip_type_only_imports(code);
+        assert!(!out.contains("import type"));
+        assert!(out.contains("import { c } from 'pkg';"));
+        assert!(out.contains("import D from 'd';"));
+        assert!(!out.contains("'f'"));
+        assert!(out.contains("const x: number = 1;"));
+    }
 
     #[test]
     fn rewrites_named_static_import_for_async_wrapper() {

@@ -394,7 +394,14 @@ Security: this is executable code with the privileges of the orchestrator server
 
 Runtime contract:
 
-- Runs as a generated `.mjs` child process.
+- Runs as a generated `.mts` child process when the host Node strips TypeScript
+  types (Node >= 22.18 / >= 23.6 natively; 22.6-22.17 and 23.0-23.5 with
+  `--experimental-strip-types`, added automatically), else as `.mjs` (plain JS).
+- TypeScript is accepted, mixed freely with JS: type annotations, interfaces,
+  type aliases, generics, `as`, `satisfies`, `import type`. Types are erased,
+  never checked. Not supported (Node strip-only mode): `enum`, `namespace`,
+  constructor parameter properties. `ORCHESTRATOR_JS_TYPESCRIPT=false` forces
+  the legacy `.mjs` mode. Same behaviour on the server, workers and the runner.
 - `input` is a JavaScript value embedded into the generated module.
 - Assign the result to `output`; a top-level `return` is not the contract.
 - ESM imports are supported subject to installed packages and runtime resolution.

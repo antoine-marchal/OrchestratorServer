@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
 import { runProcess } from './processRunner';
+import { scriptModeFor, stripTypeOnlyImports } from './nodeTypeScript';
 import { INBOX, nowUid, safeUnlink, normalizeOutput } from './shared';
 import type { LogStreamFn, NodeResult } from './types';
 
@@ -145,7 +146,9 @@ function rewriteBareEsmImports(code: string): string {
 
 export async function runJsBackend(code: string, input: any, variables: Record<string, any>, timeoutMs: number, onLog?: LogStreamFn): Promise<NodeResult> {
   const uid = nowUid();
-  const scriptPath = path.join(INBOX, `worker_jsb_${uid}.mjs`);
+  // .mts when the target Node strips TypeScript types (see nodeTypeScript.ts).
+  const scriptMode = scriptModeFor(NODE_EXEC_PATH);
+  const scriptPath = path.join(INBOX, `worker_jsb_${uid}${scriptMode.ext}`);
   const outputPath = path.join(INBOX, `worker_jsb_${uid}.output`);
   const variablesPath = path.join(INBOX, `worker_jsb_${uid}.variables`);
 
@@ -157,7 +160,7 @@ export async function runJsBackend(code: string, input: any, variables: Record<s
 
   // Rewrite bare specifiers in the user's code so ESM resolution works even
   // when the script lives outside any node_modules tree.
-  const userCode = rewriteBareEsmImports(code);
+  const userCode = rewriteBareEsmImports(scriptMode.typescript ? stripTypeOnlyImports(code) : code);
 
   const wrapped = `import fs from 'fs';
 let output = "";
@@ -171,7 +174,7 @@ fs.writeFileSync(${JSON.stringify(outputPath)}, JSON.stringify(output), 'utf8');
 
   fs.writeFileSync(scriptPath, wrapped, 'utf8');
   try {
-    const { exitCode, stderr } = await runProcess(NODE_EXEC_PATH, [scriptPath], { timeoutMs, onLog });
+    const { exitCode, stderr } = await runProcess(NODE_EXEC_PATH, [...scriptMode.args, scriptPath], { timeoutMs, onLog });
     if (exitCode !== 0) throw new Error(stderr || `Process exited with code ${exitCode}`);
 
     let output: any = null;

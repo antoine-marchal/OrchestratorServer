@@ -1,4 +1,5 @@
 import { spawn, ChildProcess } from 'child_process';
+import { scriptModeFor, stripTypeOnlyImports } from './nodeTypeScript';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -733,13 +734,15 @@ function processJsBackendNode(id: string, code: string, input: any, finish: Fini
   const emitNodeId = flowNodeId || id;
   const uid = nowUid();
   const tempId = `node_jsbackend_${uid}`;
-  const tempScriptPath = path.join(INBOX, `${tempId}.mjs`);
+  // .mts when the target Node strips TypeScript types (see nodeTypeScript.ts).
+  const scriptMode = scriptModeFor(nodeExecutablePath);
+  const tempScriptPath = path.join(INBOX, `${tempId}${scriptMode.ext}`);
   const tempOutputPath = path.join(INBOX, `${tempId}.output`);
   const tempVariablesPath = path.join(INBOX, `${tempId}.variables`);
 
   if (codeFilePath) {
     const baseFolder = path.dirname(codeFilePath);
-    const importRegex = /import\s+[\s\S]*?\s+from\s+['"](.+?\.(?:js|cjs|mjs))['"]/g;
+    const importRegex = /import\s+[\s\S]*?\s+from\s+['"](.+?\.(?:js|cjs|mjs|ts|mts|cts))['"]/g;
     code = code.replace(importRegex, (m: string, importPath: string) => {
       if (importPath.startsWith('.') || importPath.startsWith('/')) {
         return m.replace(importPath, 'file://' + path.join(baseFolder, importPath).replace(/\\/g, '/'));
@@ -753,7 +756,7 @@ function processJsBackendNode(id: string, code: string, input: any, finish: Fini
   const variableCapture = varNames.length > 0 ? `const __capturedVariables = { ${varNames.join(', ')} };\nfs.writeFileSync(${JSON.stringify(tempVariablesPath)}, JSON.stringify(__capturedVariables), 'utf8');` : '';
   // Rewrite bare ESM imports â†’ absolute file URLs so the script resolves
   // packages even though it lives outside the server's node_modules tree.
-  const userCode = rewriteBareEsmImports(code);
+  const userCode = rewriteBareEsmImports(scriptMode.typescript ? stripTypeOnlyImports(code) : code);
   const codeWithInput = `let output = "";\nconst input = ${JSON.stringify(input)};\nconst __variables = ${JSON.stringify(variables)};\nimport fs from 'fs';\n${variableDeclarations}\n${userCode}\n${variableCapture}\nfs.writeFileSync(${JSON.stringify(tempOutputPath)}, JSON.stringify(output), 'utf8');\n`;
   fs.writeFileSync(tempScriptPath, codeWithInput, 'utf8');
 
@@ -763,7 +766,7 @@ function processJsBackendNode(id: string, code: string, input: any, finish: Fini
   // leave the script process without an attached console session, which
   // breaks Edge's `--remote-debugging-pipe` handshake on Windows and surfaces
   // as `browserType.launch: Target page, context or browser has been closed`.
-  const child = spawn(nodeExecutablePath, [tempScriptPath], {
+  const child = spawn(nodeExecutablePath, [...scriptMode.args, tempScriptPath], {
     cwd: execCwd,
     shell: false,
     timeout: JS_BACKEND_TIMEOUT_MS || undefined,
