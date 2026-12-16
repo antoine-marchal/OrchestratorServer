@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { apiClient, executionsApi, flowsApi } from '../api';
+import type { BulkDeleteResult } from '../api/executionsApi';
 import type { OrchestratorFlow, FlowExecution, ExecutionStatus } from '../types/flows';
 
 export type { OrchestratorFlow, FlowExecution };
@@ -113,6 +114,8 @@ interface FlowLibraryState {
   renameExecution: (execId: string, displayName: string) => void;
   clearExecutions: (flowId?: string) => Promise<void>;
   deleteExecution: (execId: string) => Promise<void>;
+  /** Delete an explicit set of executions (the filtered rows). Returns the server's report. */
+  deleteExecutions: (execIds: string[]) => Promise<BulkDeleteResult>;
   resumePolling: () => void;
 
   startScheduler: () => void;
@@ -474,6 +477,38 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
               : null }
           : f));
       }
+    },
+
+    deleteExecutions: async (execIds) => {
+      // Chunk to the server's per-request cap.
+      const total: BulkDeleteResult = { deleted: 0, deletedIds: [], skipped: { running: 0, forbidden: 0, notFound: 0 } };
+      for (let i = 0; i < execIds.length; i += 1000) {
+        const r = await executionsApi.removeMany(execIds.slice(i, i + 1000));
+        total.deleted += r.deleted;
+        total.deletedIds.push(...r.deletedIds);
+        total.skipped.running += r.skipped.running;
+        total.skipped.forbidden += r.skipped.forbidden;
+        total.skipped.notFound += r.skipped.notFound;
+      }
+      if (!total.deletedIds.length) return total;
+
+      const gone = new Set(total.deletedIds);
+      const before = getExecs();
+      before.filter(e => gone.has(e.id)).forEach(e => stopPoll(e.id));
+      const remaining = before.filter(e => !gone.has(e.id));
+      persistExecs(remaining);
+
+      // Repoint lastExecution of flows that pointed at a deleted row.
+      persistFlows(getFlows().map(f => {
+        if (!f.lastExecution || !gone.has(f.lastExecution.id)) return f;
+        const latest = remaining
+          .filter(e => e.flowId === f.id)
+          .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())[0];
+        return { ...f, lastExecution: latest
+          ? { id: latest.id, status: latest.status, startTime: latest.startTime, endTime: latest.endTime, duration: latest.duration }
+          : null };
+      }));
+      return total;
     },
 
     resumePolling: () => {

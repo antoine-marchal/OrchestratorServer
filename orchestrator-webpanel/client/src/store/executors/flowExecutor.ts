@@ -131,7 +131,7 @@ export async function executeFlow(
   updateFlowState({
     nodes: activeFlowState.nodes.map(n =>
       (n.data?._injectedInput || n.data?.executionStatus || (n.data as any)?.executionAttempt != null)
-        ? { ...n, data: { ...n.data, _injectedInput: undefined, executionStatus: undefined, executionAttempt: undefined } }
+        ? { ...n, data: { ...n.data, _injectedInput: undefined, executionStatus: undefined, executionAttempt: undefined, executionError: undefined } }
         : n
     ),
   });

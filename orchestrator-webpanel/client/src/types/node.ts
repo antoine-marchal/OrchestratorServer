@@ -48,6 +48,8 @@ export interface NodeData extends Record<string, unknown> {
   // Execution status overlay (set during live execution view)
   executionStatus?: 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'retrying';
   executionAttempt?: number;
+  // Error message of the last failed run (cleared on the next run).
+  executionError?: string;
 }
 
 export interface ConnectionItemProps {

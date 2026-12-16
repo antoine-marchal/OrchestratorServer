@@ -26,7 +26,7 @@ export function TransferModal({ transfer, onClose }: { transfer: TransferState |
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
           {allDone
             ? <CheckCircle2 size={14} style={{ color: 'var(--ok)' }} />
-            : <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent)' }} />}
+            : <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent-text)' }} />}
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
             {allDone ? `${verb} complete` : `${gerund} ${n} file${n > 1 ? 's' : ''}…`}
           </span>
@@ -43,7 +43,7 @@ export function TransferModal({ transfer, onClose }: { transfer: TransferState |
                   {u.error ? 'failed' : u.done ? 'done' : `${u.pct}%`}
                 </span>
               </div>
-              <div style={{ height: 6, background: 'var(--bg-3)', borderRadius: 3, overflow: 'hidden' }}>
+              <div style={{ height: 6, background: 'var(--surface-hi)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${u.error ? 100 : u.pct}%`, background: u.error ? 'var(--err)' : 'var(--accent)', transition: 'width 0.15s' }} />
               </div>
               {u.error && <div style={{ fontSize: 10, color: 'var(--err)', marginTop: 2 }}>{u.error}</div>}

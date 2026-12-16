@@ -389,7 +389,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                     <div className="flex items-center gap-2">
                       <code
                         className="flex-1 truncate px-2 py-1 rounded-sm text-xs"
-                        style={{ background: 'var(--bg-3)', color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}
+                        style={{ background: 'var(--surface-2)', color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}
                         title={t.url}
                       >
                         {t.url}

@@ -3,6 +3,7 @@ import { NodeResizer, NodeProps } from '@xyflow/react';
 import type { Node } from '../../types/xyflow';
 import { Trash2 } from 'lucide-react';
 import { useFlowStore } from '../../store/sessionFlowStore';
+import { DraftTextarea } from './DraftInput';
 
 const MIN_HEIGHT = 64;
 
@@ -62,11 +63,11 @@ const CommentNode = ({ data, id, selected }: NodeProps<Node>) => {
   
       {/* FLEX-1 makes this fill the remaining space */}
       <div className="flex-1 flex flex-col py-4 pb-3">
-        <textarea
+        <DraftTextarea
           className="w-full h-full flex-1 bg-transparent text-yellow-900 dark:text-yellow-100 font-medium resize-none border-none focus:ring-0 focus:outline-hidden"
           placeholder="Add your comment…"
-          value={data.value || ''}
-          onChange={e => updateNodeData(id, { value: e.target.value })}
+          value={(data.value as string) || ''}
+          onValueChange={(value) => updateNodeData(id, { value })}
           onFocus={() => setEditing(true)}
           onBlur={() => setEditing(false)}
           onMouseEnter={() => { updateNodeDraggable(id, false); updatePanOnDrag(false); }}

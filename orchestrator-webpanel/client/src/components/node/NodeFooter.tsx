@@ -49,9 +49,12 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                   e.stopPropagation();
                   removeConnection(edge.id);
                 }}
-                className="p-0.5 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+                className="tc-node-btn danger"
+                style={{ width: 20, height: 20 }}
+                aria-label={`Remove connection from ${getNodeLabel(edge.source)}`}
+                title="Remove connection"
               >
-                <X className="w-3 h-3 text-red-400" />
+                <X className="w-3 h-3" />
               </button>
               <div className="flex flex-col">
                 <button
@@ -60,11 +63,12 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                     moveConnection(nodeId, type, edge.id, 'up');
                   }}
                   disabled={index === 0}
-                  className={`p-0.5 rounded ${
-                    index === 0 ? 'opacity-30 cursor-not-allowed' : 'hover:bg-gray-400 dark:hover:bg-gray-700'
-                  }`}
+                  className="tc-node-btn"
+                  style={{ width: 16, height: 12 }}
+                  aria-label="Move input up (runs earlier)"
+                  title="Move input up"
                 >
-                  <ChevronUp className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                  <ChevronUp className="w-3 h-3" />
                 </button>
                 <button
                   onClick={(e) => {
@@ -72,17 +76,18 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                     moveConnection(nodeId, type, edge.id, 'down');
                   }}
                   disabled={index === edges.length - 1}
-                  className={`p-0.5 rounded ${
-                    index === edges.length - 1 ? 'opacity-30 cursor-not-allowed' : 'hover:bg-gray-400 dark:hover:bg-gray-700'
-                  }`}
+                  className="tc-node-btn"
+                  style={{ width: 16, height: 12 }}
+                  aria-label="Move input down (runs later)"
+                  title="Move input down"
                 >
-                  <ChevronDown className="w-3 h-3 text-gray-600 dark:text-gray-400" />
+                  <ChevronDown className="w-3 h-3" />
                 </button>
               </div>
             </>
           )}
-          <span className="text-[10px] text-gray-600 dark:text-gray-400">
-            {type === 'input' ? 'From ' : 'To '}
+          <span className="text-[11.5px] truncate" style={{ color: 'var(--text-2)' }}>
+            {type === 'input' ? '← ' : '→ '}
             {getNodeLabel(type === 'input' ? edge.source : edge.target)}
           </span>
           {align === 'right' && (
@@ -94,9 +99,11 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                   e.stopPropagation();
                   removeConnection(edge.id);
                 }}
-                className="p-0.5 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm z-50 relative"
+                className="tc-node-btn danger z-50 relative"
+                aria-label={`Remove connection to ${getNodeLabel(edge.target)}`}
+                title="Remove connection"
               >
-                <X className="w-3 h-3 text-red-400" />
+                <X className="w-3 h-3" />
               </button>
             </>
           )}
@@ -107,7 +114,7 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
 
   return (
 
-    <div className="p-4 " 
+    <div className="px-3 py-2.5" 
     onMouseEnter={() => {
       updateNodeDraggable(nodeId, false);
       setConnecting(true)
@@ -124,13 +131,11 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
               <Handle
                 type="target"
                 position={Position.Left}
-                className={`w-3 h-3 bg-blue-500!`}
+                className="w-3 h-3"
                 style={{ zIndex: 1 }}
               />
               <div className="ml-6"  >
-                <span className="text-[10px] uppercase tracking-wider text-gray-500 font-medium">
-                  Inputs
-                </span>
+                <span className="tc-node-caption">inputs</span>
                 <ConnectionList 
                   edges={inputEdges} 
                   type="input" 
@@ -145,13 +150,11 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
             <Handle
               type="source"
               position={Position.Right}
-              className={`w-3 h-3 bg-green-500!`}
+              className="w-3 h-3"
               style={{ zIndex: 1 }}
             />
             <div className="mr-6 text-right">
-              <span className="text-[10px] uppercase tracking-wider text-gray-500 font-medium">
-                Outputs
-              </span>
+              <span className="tc-node-caption">outputs</span>
               <ConnectionList 
                 edges={outputEdges} 
                 type="output" 

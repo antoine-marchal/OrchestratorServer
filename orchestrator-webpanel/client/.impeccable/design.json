@@ -1,0 +1,793 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T18:32:16+00:00",
+  "title": "Design System: Orchestrator",
+  "extensions": {
+    "colorMeta": {
+      "cobalt": {
+        "role": "primary",
+        "displayName": "Cobalt",
+        "canonical": "#1972DB",
+        "cssVar": "--accent",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.063 256)",
+          "oklch(27% 0.096 256)",
+          "oklch(39% 0.129 256)",
+          "oklch(51% 0.163 256)",
+          "oklch(63% 0.163 256)",
+          "oklch(75% 0.129 256)",
+          "oklch(86% 0.096 256)",
+          "oklch(95% 0.063 256)"
+        ]
+      },
+      "cobalt-soft": {
+        "role": "primary",
+        "displayName": "Cobalt Soft",
+        "canonical": "color-mix(in srgb, #1972DB 14%, transparent)",
+        "cssVar": "--accent-soft",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.063 256)",
+          "oklch(27% 0.096 256)",
+          "oklch(39% 0.129 256)",
+          "oklch(51% 0.163 256)",
+          "oklch(63% 0.163 256)",
+          "oklch(75% 0.129 256)",
+          "oklch(86% 0.096 256)",
+          "oklch(95% 0.063 256)"
+        ]
+      },
+      "cobalt-line": {
+        "role": "primary",
+        "displayName": "Cobalt Line",
+        "canonical": "color-mix(in srgb, #1972DB 32%, transparent)",
+        "cssVar": "--accent-line",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.063 256)",
+          "oklch(27% 0.096 256)",
+          "oklch(39% 0.129 256)",
+          "oklch(51% 0.163 256)",
+          "oklch(63% 0.163 256)",
+          "oklch(75% 0.129 256)",
+          "oklch(86% 0.096 256)",
+          "oklch(95% 0.063 256)"
+        ]
+      },
+      "cobalt-glow": {
+        "role": "primary",
+        "displayName": "Cobalt Glow",
+        "canonical": "color-mix(in srgb, #1972DB 55%, transparent)",
+        "cssVar": "--accent-glow",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.063 256)",
+          "oklch(27% 0.096 256)",
+          "oklch(39% 0.129 256)",
+          "oklch(51% 0.163 256)",
+          "oklch(63% 0.163 256)",
+          "oklch(75% 0.129 256)",
+          "oklch(86% 0.096 256)",
+          "oklch(95% 0.063 256)"
+        ]
+      },
+      "signal-ok": {
+        "role": "signal",
+        "displayName": "Signal Green",
+        "canonical": "oklch(0.72 0.13 155)",
+        "cssVar": "--ok",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.045 155)",
+          "oklch(27% 0.070 155)",
+          "oklch(39% 0.094 155)",
+          "oklch(51% 0.118 155)",
+          "oklch(63% 0.118 155)",
+          "oklch(75% 0.094 155)",
+          "oklch(86% 0.070 155)",
+          "oklch(95% 0.045 155)"
+        ]
+      },
+      "signal-warn": {
+        "role": "signal",
+        "displayName": "Signal Amber",
+        "canonical": "oklch(0.78 0.14 75)",
+        "cssVar": "--warn",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.049 75)",
+          "oklch(27% 0.075 75)",
+          "oklch(39% 0.101 75)",
+          "oklch(51% 0.127 75)",
+          "oklch(63% 0.127 75)",
+          "oklch(75% 0.101 75)",
+          "oklch(86% 0.075 75)",
+          "oklch(95% 0.049 75)"
+        ]
+      },
+      "signal-err": {
+        "role": "signal",
+        "displayName": "Signal Red",
+        "canonical": "oklch(0.66 0.18 22)",
+        "cssVar": "--err",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.063 22)",
+          "oklch(27% 0.096 22)",
+          "oklch(39% 0.130 22)",
+          "oklch(51% 0.163 22)",
+          "oklch(63% 0.163 22)",
+          "oklch(75% 0.130 22)",
+          "oklch(86% 0.096 22)",
+          "oklch(95% 0.063 22)"
+        ]
+      },
+      "signal-idle": {
+        "role": "signal",
+        "displayName": "Signal Slate",
+        "canonical": "oklch(0.65 0.04 250)",
+        "cssVar": "--idle",
+        "theme": "both",
+        "tonalRamp": [
+          "oklch(15% 0.014 250)",
+          "oklch(27% 0.021 250)",
+          "oklch(39% 0.029 250)",
+          "oklch(51% 0.036 250)",
+          "oklch(63% 0.036 250)",
+          "oklch(75% 0.029 250)",
+          "oklch(86% 0.021 250)",
+          "oklch(95% 0.014 250)"
+        ]
+      },
+      "night-bg": {
+        "role": "neutral",
+        "displayName": "Night Bg",
+        "canonical": "#0A0E14",
+        "cssVar": "--bg",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.005 258)",
+          "oklch(27% 0.008 258)",
+          "oklch(39% 0.010 258)",
+          "oklch(51% 0.013 258)",
+          "oklch(63% 0.013 258)",
+          "oklch(75% 0.010 258)",
+          "oklch(86% 0.008 258)",
+          "oklch(95% 0.005 258)"
+        ]
+      },
+      "night-bg-2": {
+        "role": "neutral",
+        "displayName": "Night Bg 2",
+        "canonical": "#0E141C",
+        "cssVar": "--bg-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.007 256)",
+          "oklch(27% 0.010 256)",
+          "oklch(39% 0.014 256)",
+          "oklch(51% 0.017 256)",
+          "oklch(63% 0.017 256)",
+          "oklch(75% 0.014 256)",
+          "oklch(86% 0.010 256)",
+          "oklch(95% 0.007 256)"
+        ]
+      },
+      "night-surface": {
+        "role": "neutral",
+        "displayName": "Night Surface",
+        "canonical": "#10161F",
+        "cssVar": "--surface",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.007 258)",
+          "oklch(27% 0.011 258)",
+          "oklch(39% 0.015 258)",
+          "oklch(51% 0.019 258)",
+          "oklch(63% 0.019 258)",
+          "oklch(75% 0.015 258)",
+          "oklch(86% 0.011 258)",
+          "oklch(95% 0.007 258)"
+        ]
+      },
+      "night-surface-2": {
+        "role": "neutral",
+        "displayName": "Night Surface 2",
+        "canonical": "#141B26",
+        "cssVar": "--surface-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.008 259)",
+          "oklch(27% 0.013 259)",
+          "oklch(39% 0.017 259)",
+          "oklch(51% 0.022 259)",
+          "oklch(63% 0.022 259)",
+          "oklch(75% 0.017 259)",
+          "oklch(86% 0.013 259)",
+          "oklch(95% 0.008 259)"
+        ]
+      },
+      "night-surface-hi": {
+        "role": "neutral",
+        "displayName": "Night Surface Hi",
+        "canonical": "#18202C",
+        "cssVar": "--surface-hi",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.009 258)",
+          "oklch(27% 0.014 258)",
+          "oklch(39% 0.019 258)",
+          "oklch(51% 0.024 258)",
+          "oklch(63% 0.024 258)",
+          "oklch(75% 0.019 258)",
+          "oklch(86% 0.014 258)",
+          "oklch(95% 0.009 258)"
+        ]
+      },
+      "night-border": {
+        "role": "neutral",
+        "displayName": "Night Border",
+        "canonical": "rgba(255, 255, 255, 0.07)",
+        "cssVar": "--border",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.004 250)",
+          "oklch(27% 0.006 250)",
+          "oklch(39% 0.009 250)",
+          "oklch(51% 0.011 250)",
+          "oklch(63% 0.011 250)",
+          "oklch(75% 0.009 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(95% 0.004 250)"
+        ]
+      },
+      "night-border-strong": {
+        "role": "neutral",
+        "displayName": "Night Border Strong",
+        "canonical": "rgba(255, 255, 255, 0.13)",
+        "cssVar": "--border-strong",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.004 250)",
+          "oklch(27% 0.006 250)",
+          "oklch(39% 0.009 250)",
+          "oklch(51% 0.011 250)",
+          "oklch(63% 0.011 250)",
+          "oklch(75% 0.009 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(95% 0.004 250)"
+        ]
+      },
+      "night-text": {
+        "role": "neutral",
+        "displayName": "Night Text",
+        "canonical": "#E6ECF2",
+        "cssVar": "--text",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.004 248)",
+          "oklch(27% 0.006 248)",
+          "oklch(39% 0.009 248)",
+          "oklch(51% 0.011 248)",
+          "oklch(63% 0.011 248)",
+          "oklch(75% 0.009 248)",
+          "oklch(86% 0.006 248)",
+          "oklch(95% 0.004 248)"
+        ]
+      },
+      "night-text-2": {
+        "role": "neutral",
+        "displayName": "Night Text 2",
+        "canonical": "#A6B0BD",
+        "cssVar": "--text-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.008 255)",
+          "oklch(27% 0.012 255)",
+          "oklch(39% 0.016 255)",
+          "oklch(51% 0.020 255)",
+          "oklch(63% 0.020 255)",
+          "oklch(75% 0.016 255)",
+          "oklch(86% 0.012 255)",
+          "oklch(95% 0.008 255)"
+        ]
+      },
+      "night-text-3": {
+        "role": "neutral",
+        "displayName": "Night Text 3",
+        "canonical": "#6E7889",
+        "cssVar": "--text-3",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.010 261)",
+          "oklch(27% 0.015 261)",
+          "oklch(39% 0.021 261)",
+          "oklch(51% 0.026 261)",
+          "oklch(63% 0.026 261)",
+          "oklch(75% 0.021 261)",
+          "oklch(86% 0.015 261)",
+          "oklch(95% 0.010 261)"
+        ]
+      },
+      "night-text-mute": {
+        "role": "neutral",
+        "displayName": "Night Text Mute",
+        "canonical": "#4A5365",
+        "cssVar": "--text-mute",
+        "theme": "dark",
+        "tonalRamp": [
+          "oklch(15% 0.011 264)",
+          "oklch(27% 0.017 264)",
+          "oklch(39% 0.023 264)",
+          "oklch(51% 0.029 264)",
+          "oklch(63% 0.029 264)",
+          "oklch(75% 0.023 264)",
+          "oklch(86% 0.017 264)",
+          "oklch(95% 0.011 264)"
+        ]
+      },
+      "paper-bg": {
+        "role": "neutral",
+        "displayName": "Paper Bg",
+        "canonical": "#F7F7F3",
+        "cssVar": "--bg",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 106)",
+          "oklch(27% 0.006 106)",
+          "oklch(39% 0.009 106)",
+          "oklch(51% 0.011 106)",
+          "oklch(63% 0.011 106)",
+          "oklch(75% 0.009 106)",
+          "oklch(86% 0.006 106)",
+          "oklch(95% 0.004 106)"
+        ]
+      },
+      "paper-bg-2": {
+        "role": "neutral",
+        "displayName": "Paper Bg 2",
+        "canonical": "#FAFAF7",
+        "cssVar": "--bg-2",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 106)",
+          "oklch(27% 0.006 106)",
+          "oklch(39% 0.009 106)",
+          "oklch(51% 0.011 106)",
+          "oklch(63% 0.011 106)",
+          "oklch(75% 0.009 106)",
+          "oklch(86% 0.006 106)",
+          "oklch(95% 0.004 106)"
+        ]
+      },
+      "paper-surface": {
+        "role": "neutral",
+        "displayName": "Paper Surface",
+        "canonical": "#FFFFFF",
+        "cssVar": "--surface",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 90)",
+          "oklch(27% 0.006 90)",
+          "oklch(39% 0.009 90)",
+          "oklch(51% 0.011 90)",
+          "oklch(63% 0.011 90)",
+          "oklch(75% 0.009 90)",
+          "oklch(86% 0.006 90)",
+          "oklch(95% 0.004 90)"
+        ]
+      },
+      "paper-surface-2": {
+        "role": "neutral",
+        "displayName": "Paper Surface 2",
+        "canonical": "#FAFAF6",
+        "cssVar": "--surface-2",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 106)",
+          "oklch(27% 0.006 106)",
+          "oklch(39% 0.009 106)",
+          "oklch(51% 0.011 106)",
+          "oklch(63% 0.011 106)",
+          "oklch(75% 0.009 106)",
+          "oklch(86% 0.006 106)",
+          "oklch(95% 0.004 106)"
+        ]
+      },
+      "paper-surface-hi": {
+        "role": "neutral",
+        "displayName": "Paper Surface Hi",
+        "canonical": "#F1F1EC",
+        "cssVar": "--surface-hi",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 107)",
+          "oklch(27% 0.006 107)",
+          "oklch(39% 0.009 107)",
+          "oklch(51% 0.011 107)",
+          "oklch(63% 0.011 107)",
+          "oklch(75% 0.009 107)",
+          "oklch(86% 0.006 107)",
+          "oklch(95% 0.004 107)"
+        ]
+      },
+      "paper-border": {
+        "role": "neutral",
+        "displayName": "Paper Border",
+        "canonical": "rgba(14, 17, 22, 0.09)",
+        "cssVar": "--border",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 250)",
+          "oklch(27% 0.006 250)",
+          "oklch(39% 0.009 250)",
+          "oklch(51% 0.011 250)",
+          "oklch(63% 0.011 250)",
+          "oklch(75% 0.009 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(95% 0.004 250)"
+        ]
+      },
+      "paper-border-strong": {
+        "role": "neutral",
+        "displayName": "Paper Border Strong",
+        "canonical": "rgba(14, 17, 22, 0.16)",
+        "cssVar": "--border-strong",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 250)",
+          "oklch(27% 0.006 250)",
+          "oklch(39% 0.009 250)",
+          "oklch(51% 0.011 250)",
+          "oklch(63% 0.011 250)",
+          "oklch(75% 0.009 250)",
+          "oklch(86% 0.006 250)",
+          "oklch(95% 0.004 250)"
+        ]
+      },
+      "paper-text": {
+        "role": "neutral",
+        "displayName": "Paper Text",
+        "canonical": "#0E1116",
+        "cssVar": "--text",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.004 261)",
+          "oklch(27% 0.006 261)",
+          "oklch(39% 0.009 261)",
+          "oklch(51% 0.011 261)",
+          "oklch(63% 0.011 261)",
+          "oklch(75% 0.009 261)",
+          "oklch(86% 0.006 261)",
+          "oklch(95% 0.004 261)"
+        ]
+      },
+      "paper-text-2": {
+        "role": "neutral",
+        "displayName": "Paper Text 2",
+        "canonical": "#424A56",
+        "cssVar": "--text-2",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.008 258)",
+          "oklch(27% 0.012 258)",
+          "oklch(39% 0.016 258)",
+          "oklch(51% 0.021 258)",
+          "oklch(63% 0.021 258)",
+          "oklch(75% 0.016 258)",
+          "oklch(86% 0.012 258)",
+          "oklch(95% 0.008 258)"
+        ]
+      },
+      "paper-text-3": {
+        "role": "neutral",
+        "displayName": "Paper Text 3",
+        "canonical": "#6A7280",
+        "cssVar": "--text-3",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.008 262)",
+          "oklch(27% 0.013 262)",
+          "oklch(39% 0.017 262)",
+          "oklch(51% 0.022 262)",
+          "oklch(63% 0.022 262)",
+          "oklch(75% 0.017 262)",
+          "oklch(86% 0.013 262)",
+          "oklch(95% 0.008 262)"
+        ]
+      },
+      "paper-text-mute": {
+        "role": "neutral",
+        "displayName": "Paper Text Mute",
+        "canonical": "#9AA1AB",
+        "cssVar": "--text-mute",
+        "theme": "light",
+        "tonalRamp": [
+          "oklch(15% 0.006 257)",
+          "oklch(27% 0.009 257)",
+          "oklch(39% 0.012 257)",
+          "oklch(51% 0.015 257)",
+          "oklch(63% 0.015 257)",
+          "oklch(75% 0.012 257)",
+          "oklch(86% 0.009 257)",
+          "oklch(95% 0.006 257)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "The <Name /> tag heading of each page."
+      },
+      "stat-value": {
+        "displayName": "Stat Value",
+        "purpose": "KPI numbers in stats strips."
+      },
+      "entity-name": {
+        "displayName": "Entity Name",
+        "purpose": "Flow and worker names in rows and cards."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descriptions and form text; base 13px."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Button labels and navigation."
+      },
+      "data": {
+        "displayName": "Data",
+        "purpose": "Ids, hashes, durations, paths, tabs, chips."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Lowercase // captions for tables, stats and sections."
+      }
+    },
+    "shadows": [
+      {
+        "name": "popover",
+        "value": "0 12px 32px -8px rgba(0,0,0,0.45), 0 2px 6px rgba(0,0,0,0.18)",
+        "purpose": "Floating layers only: filter popovers, menus."
+      },
+      {
+        "name": "theme-dark",
+        "value": "0 1px 0 rgba(255,255,255,0.02) inset, 0 8px 24px rgba(0,0,0,0.35)",
+        "purpose": "--shadow in dark theme; raised panels, sparingly."
+      },
+      {
+        "name": "theme-light",
+        "value": "0 1px 0 rgba(255,255,255,0.6) inset, 0 4px 12px rgba(14,17,22,0.05)",
+        "purpose": "--shadow in light theme."
+      },
+      {
+        "name": "cobalt-glow-button",
+        "value": "0 0 0 1px var(--accent-line), 0 4px 14px -4px var(--accent-glow)",
+        "purpose": "Primary button only."
+      },
+      {
+        "name": "cobalt-glow-marker",
+        "value": "0 0 8px var(--accent-glow)",
+        "purpose": "Active tab underline and active nav bar."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 3px var(--accent-soft)",
+        "purpose": "Focus ring on inputs and controls."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hover",
+        "value": "120ms",
+        "purpose": "Color/background/border transitions on controls."
+      },
+      {
+        "name": "row-hover",
+        "value": "100ms",
+        "purpose": "Table row background."
+      },
+      {
+        "name": "sidebar-expand",
+        "value": "220ms cubic-bezier(.2,.8,.2,1)",
+        "purpose": "Sidebar width 56px to 220px."
+      },
+      {
+        "name": "label-reveal",
+        "value": "180ms 60ms",
+        "purpose": "Nav labels fade/slide in after expand starts."
+      },
+      {
+        "name": "popover-in",
+        "value": "140ms cubic-bezier(.16,1,.3,1)",
+        "purpose": "Popover entrance (fade + 4px rise)."
+      },
+      {
+        "name": "pulse-dot",
+        "value": "1.2s ease-in-out infinite",
+        "purpose": "Running status dot; off under reduced motion."
+      },
+      {
+        "name": "heartbeat",
+        "value": "2.4s ease-in-out infinite",
+        "purpose": "Brand server-alive dot."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "home-stack",
+        "value": "1100px"
+      },
+      {
+        "name": "home-compact",
+        "value": "760px"
+      }
+    ],
+    "themes": {
+      "default": "dark",
+      "attribute": "data-theme",
+      "values": [
+        "dark",
+        "light"
+      ],
+      "storage": "localStorage.theme"
+    },
+    "removedTokens": [
+      {
+        "name": "--bg-3",
+        "replacedWith": "--surface-2 (wells), --surface-hi (progress track)"
+      },
+      {
+        "name": "--bg-1",
+        "replacedWith": "--surface-2"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Standard toolbar and form action.",
+      "html": "<button class=\"ds-btn\">Export .or</button>",
+      "css": ".ds-btn{height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border-strong);color:var(--text);font:500 12.5px var(--font-sans);cursor:pointer;transition:all 120ms;}.ds-btn:hover{background:var(--surface-hi);border-color:var(--accent-line);}.ds-btn:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-btn:active{filter:brightness(0.96);}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single main action of a view (Execute, Save).",
+      "html": "<button class=\"ds-btn ds-btn-primary\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg>Execute</button>",
+      "css": ".ds-btn{height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border-strong);color:var(--text);font:500 12.5px var(--font-sans);cursor:pointer;transition:all 120ms;}.ds-btn:hover{background:var(--surface-hi);border-color:var(--accent-line);}.ds-btn:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-btn:active{filter:brightness(0.96);}.ds-btn-primary{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 0 0 1px var(--accent-line),0 4px 14px -4px var(--accent-glow);}.ds-btn-primary:hover{background:var(--accent);border-color:var(--accent);filter:brightness(1.08);}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary toolbar action.",
+      "html": "<button class=\"ds-btn ds-btn-ghost\">Add files</button>",
+      "css": ".ds-btn{height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border-strong);color:var(--text);font:500 12.5px var(--font-sans);cursor:pointer;transition:all 120ms;}.ds-btn:hover{background:var(--surface-hi);border-color:var(--accent-line);}.ds-btn:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-btn:active{filter:brightness(0.96);}.ds-btn-ghost{background:transparent;border-color:transparent;color:var(--text-2);}.ds-btn-ghost:hover{background:var(--surface-hi);color:var(--text);border-color:transparent;}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive action, usually behind a confirm step.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Delete flow</button>",
+      "css": ".ds-btn{height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border-strong);color:var(--text);font:500 12.5px var(--font-sans);cursor:pointer;transition:all 120ms;}.ds-btn:hover{background:var(--surface-hi);border-color:var(--accent-line);}.ds-btn:focus-visible{outline:none;border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-btn:active{filter:brightness(0.96);}.ds-btn-danger{color:var(--err);border-color:oklch(0.66 0.18 22 / 0.32);}.ds-btn-danger:hover{background:oklch(0.66 0.18 22 / 0.08);border-color:oklch(0.66 0.18 22 / 0.32);}"
+    },
+    {
+      "name": "Filter Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Mono pill filters with counts; active state in cobalt.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-active\">all <span class=\"ds-count\">42</span></button><button class=\"ds-chip\">failed <span class=\"ds-count\">3</span></button></div>",
+      "css": ".ds-chips{display:flex;gap:6px;}.ds-chip{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font:11.5px var(--font-mono);display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:all 120ms;}.ds-chip:hover{border-color:var(--border-strong);color:var(--text);}.ds-chip:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);}.ds-chip-active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);}.ds-count{color:var(--text-3);font-size:10.5px;}.ds-chip-active .ds-count{color:var(--accent);opacity:.85;}"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "status-ok",
+      "description": "Execution state pills using the signal tint recipe.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-status ds-ok\"><i></i>Success</span><span class=\"ds-status ds-run\"><i></i>Running</span><span class=\"ds-status ds-err\"><i></i>Failed</span></div>",
+      "css": ".ds-row{display:flex;gap:8px;}.ds-status{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:999px;font:500 11px var(--font-mono);border:1px solid transparent;}.ds-status i{width:6px;height:6px;border-radius:50%;}.ds-ok{color:var(--ok);background:oklch(0.72 0.13 155 / 0.10);border-color:oklch(0.72 0.13 155 / 0.25);}.ds-ok i{background:var(--ok);}.ds-run{color:var(--warn);background:oklch(0.78 0.14 75 / 0.12);border-color:oklch(0.78 0.14 75 / 0.28);}.ds-run i{background:var(--warn);animation:ds-pulse 1.2s ease-in-out infinite;}.ds-err{color:var(--err);background:oklch(0.66 0.18 22 / 0.10);border-color:oklch(0.66 0.18 22 / 0.25);}.ds-err i{background:var(--err);}@keyframes ds-pulse{0%,100%{opacity:.5;transform:scale(.85);}50%{opacity:1;transform:scale(1.15);}}@media (prefers-reduced-motion:reduce){.ds-run i{animation:none;}}"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "search-input",
+      "description": "Mono search field with inset icon, kbd hint and cobalt focus halo.",
+      "html": "<label class=\"ds-search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><input placeholder=\"Search flows…\"><kbd>/</kbd></label>",
+      "css": ".ds-search{position:relative;display:block;width:320px;}.ds-search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--text-3);}.ds-search input{width:100%;height:36px;padding:0 14px 0 38px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font:12px var(--font-mono);outline:none;transition:border-color 120ms,box-shadow 120ms;box-sizing:border-box;}.ds-search input::placeholder{color:var(--text-3);}.ds-search input:hover{border-color:var(--border-strong);}.ds-search input:focus-visible{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:10.5px var(--font-mono);color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-2);}"
+    },
+    {
+      "name": "Table Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat surface card holding a dense table with // captions.",
+      "html": "<div class=\"ds-card\"><table class=\"ds-table\"><thead><tr><th>flow</th><th>status</th><th>duration</th></tr></thead><tbody><tr><td><b>e2e folders</b></td><td>ok</td><td class=\"ds-mono\">1.2<span>s</span></td></tr><tr><td><b>nightly sync</b></td><td>failed</td><td class=\"ds-mono\">41<span>s</span></td></tr></tbody></table></div>",
+      "css": ".ds-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;}.ds-table{width:100%;border-collapse:collapse;font:12.5px var(--font-sans);color:var(--text);}.ds-table th{text-align:left;font:500 10.5px var(--font-mono);letter-spacing:.04em;text-transform:lowercase;color:var(--text-3);padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);}.ds-table th::before{content:'//';color:var(--text-mute);margin-right:4px;}.ds-table td{padding:14px 16px;border-bottom:1px solid var(--border);}.ds-table tr:last-child td{border-bottom:0;}.ds-table tbody tr{transition:background 100ms;cursor:pointer;}.ds-table tbody tr:hover{background:var(--surface-2);}.ds-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;}.ds-mono span{color:var(--text-3);margin-left:2px;}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Mono tabs with a glowing cobalt underline on the active tab.",
+      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab ds-tab-active\">Executions</button><button class=\"ds-tab\">Edit</button></div>",
+      "css": ".ds-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface);}.ds-tab{height:38px;padding:0 16px;background:transparent;border:0;color:var(--text-3);font:12px var(--font-mono);position:relative;cursor:pointer;transition:color 120ms;}.ds-tab:hover{color:var(--text);}.ds-tab:focus-visible{outline:none;color:var(--text);box-shadow:inset 0 0 0 2px var(--accent-soft);}.ds-tab-active{color:var(--accent);}.ds-tab-active::after{content:'';position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--accent);border-radius:2px 2px 0 0;box-shadow:0 0 8px var(--accent-glow);}"
+    },
+    {
+      "name": "Tag Page Title",
+      "kind": "custom",
+      "description": "Signature <Name /> page heading with mono subtitle.",
+      "html": "<div class=\"ds-title\"><h1><span class=\"br\">&lt;</span><span class=\"nm\">Executions</span><span class=\"sl\">/</span><span class=\"br\">&gt;</span></h1><div class=\"sub\"><b>128</b> runs · last 24h</div></div>",
+      "css": ".ds-title h1{margin:0;font:500 26px var(--font-mono);letter-spacing:-.02em;color:var(--text);}.ds-title .br{color:var(--text-3);font-weight:400;}.ds-title .nm{padding:0 2px;}.ds-title .sl{color:var(--accent);}.ds-title .sub{color:var(--text-3);font:11.5px var(--font-mono);margin-top:4px;}.ds-title .sub b{color:var(--text);font-weight:400;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Terminal Cobalt",
+    "overview": "Orchestrator looks like a well-kept developer console. The background is near-black and the surfaces are layered blue-grey. The writing is that of an engineer's code: page titles are styled as tags (`<Executions />`), section captions are `// comments`, and ids, durations and counts are set in JetBrains Mono. One cobalt blue (#1972DB) carries every intent: the primary action, the active place, focus, and anything running under your control. Everything else stays quiet, so that a red failure or a green success stands out on its own.\n\nPeople use it in two moods: operating (what failed, what is running, which workers are up) and building (editing a flow in the visual editor and running it again). The design serves both through density and calm rather than decoration. Rows are compact, metadata is small mono text, and color means state, never ornament. The light theme (\"paper\") keeps the same structure on warm off-white surfaces. Dark is the default.\n\nA faint 32px grid sits behind the app shell. It is the one bit of texture, a nod to the canvas the flow editor lives on.",
+    "keyCharacteristics": [
+      "One accent, cobalt, on near-black layered surfaces; color is reserved for state.",
+      "Mono type for anything a machine produced: ids, hashes, durations, counts, captions, tabs.",
+      "Inter for anything a person named or reads: flow names, labels, buttons, body text.",
+      "Depth comes from surface layers and hairline borders. Shadows are for things that float.",
+      "Developer-tool voice: `<Tag />` titles, `// lowercase` captions, `[artifacts] …` log prefixes."
+    ],
+    "rules": [
+      {
+        "name": "The One Blue Rule",
+        "body": "Cobalt is the only hue that means \"act here\" or \"you are here\". Never add a second accent. A new status needs one of the four signals, not a new color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Color-Is-State Rule",
+        "body": "Green, amber, red and slate appear only when they report a state. A decorative use of a signal color is a bug.",
+        "section": "colors"
+      },
+      {
+        "name": "The Defined Token Rule",
+        "body": "Use only the tokens defined in `index.css`. A `var(--x)` with no definition renders transparent without any error. Input, select and chip wells use `--surface-2`, inset bars use `--bg-2`, and progress tracks use `--surface-hi`. `--bg-1` and `--bg-3` were never defined and have been removed; don't bring them back.",
+        "section": "colors"
+      },
+      {
+        "name": "The Machine-Speaks-Mono Rule",
+        "body": "If a value was produced by the system (an id, a sha, a duration, a count, a path, a timestamp), set it in mono. If a person named it (a flow, a worker, a button), set it in Inter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Comment Caption Rule",
+        "body": "Section and column captions are lowercase mono preceded by `//`. Never set them in uppercase sans.",
+        "section": "typography"
+      },
+      {
+        "name": "The Float-Only Shadow Rule",
+        "body": "Only things that float above the page (popovers, menus, modals) cast a shadow. Things that sit in the page use a surface step and a hairline instead.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Glow-Means-Active Rule",
+        "body": "The cobalt glow marks the one primary action or the current location. Two glowing things on screen means one of them is wrong.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** use `var(--token)` from `index.css` for every color, radius and font. Both themes switch for free.",
+      "**Do** set ids, shas, durations, counts and paths in `var(--font-mono)`, and names and actions in Inter.",
+      "**Do** caption sections and columns as lowercase mono with a `//` prefix in `--text-mute`.",
+      "**Do** report state with the signal tint recipe (10–12% fill, 25–32% border, signal-colored text).",
+      "**Do** keep controls at 28/32/36px and radii at 6/10/999px.",
+      "**Do** give every focusable field the cobalt-line border and the 3px `--accent-soft` halo.",
+      "**Do** honor `prefers-reduced-motion` for every pulse, slide and popover entrance."
+    ],
+    "donts": [
+      "**Don't** introduce a second accent hue, or use green, amber or red as decoration.",
+      "**Don't** reference a token that is not defined in `index.css` (for example the removed `--bg-1` and `--bg-3`): it renders transparent. Use `--surface-2`, `--bg-2` or `--surface-hi`.",
+      "**Don't** put drop shadows on cards, rows or panels that sit in the page; shadows are for popovers and modals.",
+      "**Don't** use more than one glowing primary element per view.",
+      "**Don't** hard-code hex values in inline styles. The only exceptions are pure white on cobalt and the Windows close-button red (#E81123).",
+      "**Don't** use uppercase sans captions or large display type; the largest type in the app is 26px mono."
+    ]
+  }
+}

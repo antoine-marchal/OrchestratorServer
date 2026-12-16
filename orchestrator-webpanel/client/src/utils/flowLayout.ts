@@ -1,16 +1,24 @@
 import type { Node } from '../types/xyflow';
 import dagre from 'dagre';
 
-
-const dagreGraph = new dagre.graphlib.Graph();
-dagreGraph.setDefaultEdgeLabel(() => ({}));
-
 const NODE_WIDTH = 320;
 const NODE_HEIGHT = 150;
 const NODE_MARGIN = 100;
 
+// React Flow v12 stores rendered sizes on `node.measured`; `node.width` /
+// `node.height` are only set for explicitly sized nodes. Reading the latter
+// alone handed dagre `undefined` sizes and every position came back NaN.
+const sizeOf = (node: Node) => ({
+  width: node.measured?.width ?? node.width ?? NODE_WIDTH,
+  height: node.measured?.height ?? node.height ?? NODE_HEIGHT,
+});
+
 export const getLayoutedElements = (nodes: Node[], edges: any[], direction = 'LR') => {
-  dagreGraph.setGraph({
+  // A fresh graph per call: a module-level graph kept nodes from earlier
+  // layouts (and from other flows) and fed them back into this one.
+  const graph = new dagre.graphlib.Graph();
+  graph.setDefaultEdgeLabel(() => ({}));
+  graph.setGraph({
     rankdir: direction,
     nodesep: NODE_MARGIN,
     ranksep: NODE_MARGIN * 1.5,
@@ -20,30 +28,23 @@ export const getLayoutedElements = (nodes: Node[], edges: any[], direction = 'LR
     ranker: 'network-simplex',
   });
 
-  nodes.forEach((node) => {
-    dagreGraph.setNode(node.id, {
-      width: node.width,
-      height: node.height,
-    });
-  });
-
+  const ids = new Set(nodes.map((n) => n.id));
+  nodes.forEach((node) => graph.setNode(node.id, sizeOf(node)));
+  // Edges to nodes left out of the layout (comments) would make dagre invent
+  // size-less nodes.
   edges.forEach((edge) => {
-    dagreGraph.setEdge(edge.source, edge.target);
+    if (ids.has(edge.source) && ids.has(edge.target)) graph.setEdge(edge.source, edge.target);
   });
 
-  dagre.layout(dagreGraph);
+  dagre.layout(graph);
 
-  const layoutedNodes = nodes.map((node) => {
-    const nodeWithPosition = dagreGraph.node(node.id);
-    return {
-      ...node,
-      position: {
-        x: nodeWithPosition.x - ((node.width || NODE_WIDTH) / 2),
-        y: nodeWithPosition.y - ((node.height || NODE_HEIGHT) / 2),
-
-      },
-    };
+  return nodes.map((node) => {
+    const laid = graph.node(node.id);
+    const { width, height } = sizeOf(node);
+    const x = laid?.x - width / 2;
+    const y = laid?.y - height / 2;
+    // Never persist a non-finite position: keep the node where it was.
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return node;
+    return { ...node, position: { x, y } };
   });
-
-  return layoutedNodes;
 };

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Plus, Play, Pencil, Trash2, Clock, Search,
   GitBranch, Loader2, AlertTriangle,
-  Download, Upload, Copy, ChevronDown, ChevronRight,
+  Upload, Copy, ChevronDown, ChevronRight,
   CornerDownRight,
 } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
@@ -12,6 +12,11 @@ import BranchSelect from './BranchSelect';
 import StatusBadge from './StatusBadge';
 import CreateFlowModal from './CreateFlowModal';
 import ScheduleModal from './ScheduleModal';
+import ExportOrButton from './ExportOrButton';
+import { importOrArtifacts, exportOrFile, artifactTotals } from '../../utils/orFile';
+import { formatBytes } from './artifactUpload';
+import { useContextMenu, type ContextMenuItem } from '../ContextMenu';
+import { History, FileDown } from 'lucide-react';
 import type { OrchestratorFlow } from '../../store/flowLibraryStore';
 import type { FlowVariant } from '../../types/flows';
 import { useAuth } from '../../hooks/useAuth';
@@ -32,38 +37,9 @@ function formatRelativeTime(iso: string): string {
   return `${Math.floor(diff / 86400000)}d ago`;
 }
 
-function exportFlowFile(flow: OrchestratorFlow) {
-  const allFlows = useFlowLibraryStore.getState().flows;
-  const resolvedNodes = (flow.nodes || []).map((node: any) => {
-    if (node.data?.flowRef) {
-      const ref = allFlows.find((f: any) => f.id === node.data.flowRef);
-      if (ref) {
-        const { flowRef, ...dataWithoutRef } = node.data;
-        return { ...node, data: { ...dataWithoutRef, code: JSON.stringify({ nodes: ref.nodes || [], edges: ref.edges || [] }) } };
-      }
-    }
-    return node;
-  });
-  const data = {
-    name: flow.name,
-    namespace: flow.namespace,
-    description: flow.description,
-    nodes: resolvedNodes,
-    edges: flow.edges || [],
-    artifacts: flow.artifacts || [],
-  };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${flow.name.replace(/\s+/g, '-')}.or`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 const FlowsList: React.FC = () => {
   const navigate = useNavigate();
-  const { flows, executions, loaded, createFlow, deleteFlow, executeFlow, updateFlow, syncBackendExecutions, loadAll } = useFlowLibraryStore();
+  const { flows, executions, loaded, createFlow, deleteFlow, executeFlow, updateFlow, updateFlowLocal, syncBackendExecutions, loadAll } = useFlowLibraryStore();
   const { workers: serverWorkers } = useServerWorkers();
   const { canEdit, isViewer, role, login, isAdmin } = useAuth();
   const [users, setUsers] = useState<Array<{ _id: string; login: string; role: string }>>([]);
@@ -269,6 +245,32 @@ const FlowsList: React.FC = () => {
     setDeleteConfirm(null);
   }, [deleteFlow, deleteConfirm]);
 
+  // Right-click on a flow row: the row's actions, plus export with/without artifacts.
+  const rowMenu = useContextMenu();
+  const openFlowMenu = (e: React.MouseEvent, flow: OrchestratorFlow, canRun: boolean) => {
+    const editable = canEditFlow(flow);
+    const fake = { stopPropagation() {} } as React.MouseEvent;
+    const { count, bytes } = artifactTotals(flow);
+    const allFlows = () => useFlowLibraryStore.getState().flows;
+    const items: ContextMenuItem[] = [
+      { label: 'Open executions', icon: History, onSelect: () => navigate(`/flows/${flow.id}?tab=executions`) },
+      ...(editable ? [{ label: 'Edit flow', icon: Pencil, onSelect: () => navigate(`/flows/${flow.id}?tab=edit`) }] : []),
+      ...(!isViewer && canRun ? [{ label: 'Execute', icon: Play, disabled: runningIds.has(flow.id), onSelect: () => { void handleExecute(flow.id, fake); } }] : []),
+      'separator',
+      ...(editable ? [{ label: 'Add variant (subrow)', icon: Plus, onSelect: () => addVariant(flow) }] : []),
+      ...(editable && isAdmin ? [{ label: 'Configure schedule', icon: Clock, onSelect: () => setScheduleFlow(flow) }] : []),
+      ...(canEdit ? [{ label: 'Duplicate', icon: Copy, onSelect: () => handleDuplicate(flow, fake) }] : []),
+      'separator',
+      { label: 'Export .or', icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows()); } },
+      ...(count ? [{ label: `Export .or with artifacts (${formatBytes(bytes)})`, icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows(), { includeArtifacts: true }).catch(err => alert(`Export failed: ${err?.message || err}`)); } }] : []),
+      ...(editable ? ['separator' as const, {
+        label: 'Delete flow…', icon: Trash2, danger: true,
+        onSelect: () => { if (window.confirm(`Delete the flow "${flow.name}"? This cannot be undone.`)) deleteFlow(flow.id); },
+      }] : []),
+    ];
+    rowMenu.open(e, items, flow.name);
+  };
+
   const handleCreate = useCallback(async (data: { name: string; namespace: string; description: string; workerId: string }) => {
     const flow = createFlow(data);
     navigate(`/flows/${flow.id}?tab=edit`);
@@ -319,8 +321,15 @@ const FlowsList: React.FC = () => {
           description: data.description || '',
           workerId: '',
         });
-        if (data.nodes || data.edges || data.artifacts) {
-          updateFlow(flow.id, { nodes: data.nodes || [], edges: data.edges || [], artifacts: data.artifacts || [] });
+        if (data.nodes || data.edges) {
+          updateFlow(flow.id, { nodes: data.nodes || [], edges: data.edges || [] });
+        }
+        // Artifacts go in their own request: embedded bodies (artifactsEmbedded)
+        // are stored by the server, which answers with the refs we keep locally.
+        if (Array.isArray(data.artifacts) && data.artifacts.length) {
+          importOrArtifacts(flow.id, data.artifacts)
+            .then((refs) => updateFlowLocal(flow.id, { artifacts: refs }))
+            .catch((err) => alert(`Flow imported, but its artifacts were not: ${err?.message || err}`));
         }
         navigate(`/flows/${flow.id}?tab=edit`);
       } catch {
@@ -329,10 +338,11 @@ const FlowsList: React.FC = () => {
     };
     reader.readAsText(file);
     if (importInputRef.current) importInputRef.current.value = '';
-  }, [createFlow, updateFlow, navigate]);
+  }, [createFlow, updateFlow, updateFlowLocal, navigate]);
 
   return (
     <div className="tc-page">
+      {rowMenu.element}
       {/* Page header */}
       <div className="tc-page-header">
         <div className="tc-page-title">
@@ -437,7 +447,7 @@ const FlowsList: React.FC = () => {
                     <td colSpan={7} style={{ padding: '8px 14px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: 12 }}>
                         {isCollapsed ? <ChevronRight size={13} style={{ color: 'var(--text-3)' }} /> : <ChevronDown size={13} style={{ color: 'var(--text-3)' }} />}
-                        <span style={{ color: 'var(--accent)' }}>[{ns}]</span>
+                        <span style={{ color: 'var(--accent-text)' }}>[{ns}]</span>
                         <span style={{ color: 'var(--text-3)' }}>{nsFlows.length} flow{nsFlows.length !== 1 ? 's' : ''}</span>
                       </div>
                     </td>
@@ -451,7 +461,7 @@ const FlowsList: React.FC = () => {
                 const variants = flow.variants || [];
                 const subUsableWorkers = serverWorkers.filter(w => canUseWorker(w, role, login));
                 const mainRow = (
-                  <tr key={flow.id} onClick={() => navigate(`/flows/${flow.id}?tab=executions`)}>
+                  <tr key={flow.id} onClick={() => navigate(`/flows/${flow.id}?tab=executions`)} onContextMenu={e => openFlowMenu(e, flow, canRun)}>
                     <td>
                       <div className="tc-flow-cell">
                         <span className="tc-flow-icon"><GitBranch size={14} /></span>
@@ -467,7 +477,7 @@ const FlowsList: React.FC = () => {
                                 if (e.key === 'Escape') setRenamingId(null);
                               }}
                               onClick={e => e.stopPropagation()}
-                              style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 13, padding: '2px 6px', width: '100%' }}
+                              style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 13, padding: '2px 6px', width: '100%' }}
                             />
                           ) : (
                             <div
@@ -489,7 +499,7 @@ const FlowsList: React.FC = () => {
                                   if (e.key === 'Escape') setRenamingNsId(null);
                                 }}
                                 onClick={e => e.stopPropagation()}
-                                style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px', width: 140 }}
+                                style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px', width: 140 }}
                               />
                             ) : (
                               <span
@@ -513,7 +523,7 @@ const FlowsList: React.FC = () => {
                                   setRenamingOwnerId(null);
                                 }}
                                 onBlur={() => setRenamingOwnerId(null)}
-                                style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px' }}
+                                style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px' }}
                               >
                                 {users.filter(u => u.role !== 'viewer').map(u => (
                                   <option key={u._id} value={u.login}>{u.login} ({u.role})</option>
@@ -551,7 +561,7 @@ const FlowsList: React.FC = () => {
                             }}
                           />
                         ) : (
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent)' }}>{flow.activeBranch || 'main'}</span>
+                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent-text)' }}>{flow.activeBranch || 'main'}</span>
                         )}
                       </div>
                     </td>
@@ -677,13 +687,7 @@ const FlowsList: React.FC = () => {
                             <Clock size={14} />
                           </button>
                         )}
-                        <button
-                          className="tc-icon-btn"
-                          onClick={e => { e.stopPropagation(); exportFlowFile(flow); }}
-                          title="Export .or file"
-                        >
-                          <Download size={14} />
-                        </button>
+                        <ExportOrButton flow={flow} />
                         {canEdit && (
                           <button
                             className="tc-icon-btn"
@@ -738,7 +742,7 @@ const FlowsList: React.FC = () => {
                                 }}
                               />
                             ) : (
-                              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent)' }}>{variant.branch}</span>
+                              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent-text)' }}>{variant.branch}</span>
                             )}
                           </div>
                         </td>

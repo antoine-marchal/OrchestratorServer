@@ -47,8 +47,8 @@ const TriggerLinkModal: React.FC<{ url: string; onClose: () => void }> = ({ url,
           Call this URL to run the flow over HTTP (GET, or POST with a body); add <code>?wait=60</code> to get its result back.
           Keep it secret — anyone with this URL can execute the flow.
         </p>
-        <div className="flex items-center gap-2 p-2 rounded-sm" style={{ background: 'var(--bg-3)', border: '1px solid var(--border)' }}>
-          <code className="text-xs flex-1 truncate" style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>{url}</code>
+        <div className="flex items-center gap-2 p-2 rounded-sm" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <code className="text-xs flex-1 truncate" style={{ color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}>{url}</code>
           <button onClick={copy} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', flexShrink: 0, gap: 4, fontSize: 11 }}>
             {copied ? <Check size={12} /> : <Copy size={12} />}
             {copied ? 'Copied' : 'Copy'}
@@ -132,7 +132,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
   };
 
   const typeIcon = (type: string) => {
-    if (type === 'cron') return <Clock size={13} style={{ color: 'var(--accent)' }} />;
+    if (type === 'cron') return <Clock size={13} style={{ color: 'var(--accent-text)' }} />;
     if (type === 'event') return <Zap size={13} style={{ color: 'var(--warn)' }} />;
     return <Globe size={13} style={{ color: 'var(--ok)' }} />;
   };
@@ -148,7 +148,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <CalendarClock size={16} style={{ color: 'var(--accent)' }} />
+          <CalendarClock size={16} style={{ color: 'var(--accent-text)' }} />
           <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>Schedules & Triggers</span>
         </div>
         <div className="flex items-center gap-2">
@@ -186,7 +186,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
                   onChange={e => setCronExpr(e.target.value)}
                   placeholder="0 * * * *"
                   className="w-full px-3 py-1.5 rounded-sm text-xs font-mono"
-                  style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
                 />
               </div>
             )}
@@ -198,7 +198,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
                   onChange={e => setEventName(e.target.value)}
                   placeholder="e.g. file.arrived"
                   className="w-full px-3 py-1.5 rounded-sm text-xs font-mono"
-                  style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
                 />
               </div>
             )}
@@ -214,7 +214,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
                 onChange={e => setDescription(e.target.value)}
                 placeholder="What triggers this?"
                 className="w-full px-3 py-1.5 rounded-sm text-xs"
-                style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
               />
             </div>
             <div className="flex gap-2 justify-end">
@@ -247,7 +247,7 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
                     {s.type === 'event' && s.eventName}
                     {s.type === 'api-trigger' && 'API Trigger'}
                   </span>
-                  <span className="text-xs px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--bg-3)', color: 'var(--text-3)' }}>
+                  <span className="text-xs px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}>
                     {typeLabel(s.type)}
                   </span>
                   {!s.enabled && (

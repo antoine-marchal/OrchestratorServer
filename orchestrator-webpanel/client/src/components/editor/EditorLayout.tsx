@@ -10,9 +10,11 @@ interface EditorLayoutProps {
   flowId?: string;
   showVersions?: boolean;
   onToggleVersions?: () => void;
+  /** Extra section shown in the file tree under the nodes (flow artifacts). */
+  treeExtra?: React.ReactNode;
 }
 
-export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, showVersions, onToggleVersions: _onToggleVersions }) => {
+export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, showVersions, onToggleVersions: _onToggleVersions, treeExtra }) => {
   void _onToggleVersions; // visibility controlled by parent; nothing to do here.
   const sessionStore = useSessionStore();
   const flowState = sessionStore.getActiveFlowState();
@@ -21,6 +23,17 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
   const [treeWidth, setTreeWidth] = useState(200);
   const [versionsWidth, setVersionsWidth] = useState(280);
   const drag = useRef<{ x: number; w: number; side: 'left' | 'right' } | null>(null);
+  // Below this width a docked version panel would squeeze the canvas to a
+  // sliver, so it floats over the canvas instead.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 1100));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -45,10 +58,10 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
   }, []);
 
   return (
-    <div className="flex h-full w-full overflow-hidden">
+    <div ref={rootRef} className="relative flex h-full w-full overflow-hidden">
       {/* Node file tree sidebar — resizable */}
       <div style={{ width: treeWidth, flexShrink: 0, overflow: 'hidden' }}>
-        <NodeFileTree />
+        <NodeFileTree extraSection={treeExtra} />
       </div>
 
       {/* Drag handle */}
@@ -76,7 +89,19 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
         )}
       </div>
 
-      {showVersions && (
+      {showVersions && narrow && (
+        <div
+          className="absolute top-0 right-0 bottom-0 z-20"
+          style={{
+            width: Math.min(versionsWidth, 320),
+            boxShadow: '0 12px 32px -8px rgba(0,0,0,0.45), 0 2px 6px rgba(0,0,0,0.18)',
+          }}
+        >
+          <VersionHistoryPanel flowId={flowId} />
+        </div>
+      )}
+
+      {showVersions && !narrow && (
         <>
           <div
             onMouseDown={e => {

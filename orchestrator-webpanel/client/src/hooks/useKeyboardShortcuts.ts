@@ -1,9 +1,6 @@
 import { useEffect } from 'react';
 
 interface KeyboardShortcutsConfig {
-  clearFlow: () => void;
-  executeFlow: () => void;
-  clearAllOutputs: () => void;
   undo: () => void;
   redo: () => void;
   canUndo: () => boolean;
@@ -11,19 +8,25 @@ interface KeyboardShortcutsConfig {
   selectedNodes: string[];
   copySelectedNodes: (nodeIds: string[]) => void;
   handlePasteNodes: () => void;
-  createNewFlow: () => void;
-  handlePrettifyFlow: () => void;
   editorModal: { isOpen: boolean };
   isOutputZoneActive: boolean;
   isTitleEditing: boolean;
   isMouseOverConsole: boolean;
 }
 
+// Canvas shortcuts. Only undo/redo/copy/paste are bound: the editor used to
+// bind Ctrl+N/D/R/P/W too, which hijacked the browser's own shortcuts (new
+// window, bookmark, reload, print, close tab) and let Ctrl+D erase the whole
+// flow in one keystroke. Those actions stay on the toolbar.
+const isEditableTarget = () => {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName.toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+};
+
 export const useKeyboardShortcuts = (config: KeyboardShortcutsConfig) => {
   const {
-    clearFlow,
-    executeFlow,
-    clearAllOutputs,
     undo,
     redo,
     canUndo,
@@ -31,8 +34,6 @@ export const useKeyboardShortcuts = (config: KeyboardShortcutsConfig) => {
     selectedNodes,
     copySelectedNodes,
     handlePasteNodes,
-    createNewFlow,
-    handlePrettifyFlow,
     editorModal,
     isOutputZoneActive,
     isTitleEditing,
@@ -41,71 +42,39 @@ export const useKeyboardShortcuts = (config: KeyboardShortcutsConfig) => {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Prevent default browser actions for our shortcuts
-      if (event.ctrlKey || event.metaKey) {
-        // Get current state of output zone, title editing, and mouse over console
-        const isModalOpen = editorModal.isOpen;
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      // Text fields keep their native undo/copy/paste.
+      if (editorModal.isOpen || isTitleEditing || isEditableTarget()) return;
+      const skipClipboard = isOutputZoneActive || isMouseOverConsole;
 
-        const activeTag = (document.activeElement as HTMLElement)?.tagName?.toLowerCase();
-        const isInputFocused = activeTag === 'input' || activeTag === 'textarea';
-        // Skip handling CTRL+C and CTRL+V when modal editor is open, output zone is active, title is being edited, mouse is over console, or an input is focused
-        const shouldSkipCopyPaste = isModalOpen || isOutputZoneActive || isTitleEditing || isMouseOverConsole || isInputFocused;
-
-        switch (event.key.toLowerCase()) {
-          case 'n':
+      switch (event.key.toLowerCase()) {
+        case 'z':
+          event.preventDefault();
+          if (event.shiftKey) { if (canRedo()) redo(); }
+          else if (canUndo()) undo();
+          break;
+        case 'y':
+          event.preventDefault();
+          if (canRedo()) redo();
+          break;
+        case 'c':
+          if (!skipClipboard && selectedNodes.length > 0) {
             event.preventDefault();
-            createNewFlow();
-            break;
-          case 'd':
+            copySelectedNodes(selectedNodes);
+          }
+          break;
+        case 'v':
+          if (!skipClipboard) {
             event.preventDefault();
-            clearFlow();
-            break;
-          case 'r':
-            event.preventDefault();
-            executeFlow();
-            break;
-          case 'p':
-            event.preventDefault();
-            handlePrettifyFlow();
-            break;
-          case 'w':
-            event.preventDefault();
-            clearAllOutputs();
-            break;
-          case 'z':
-            event.preventDefault();
-            if (canUndo()) undo();
-            break;
-          case 'y':
-            event.preventDefault();
-            if (canRedo()) redo();
-            break;
-          case 'c':
-            // Only handle copy if we're not in a special state and have selected nodes
-            if (!shouldSkipCopyPaste && selectedNodes.length > 0) {
-              event.preventDefault();
-              copySelectedNodes(selectedNodes);
-            }
-            break;
-          case 'v':
-            // Only handle paste if we're not in a special state
-            if (!shouldSkipCopyPaste) {
-              event.preventDefault();
-              handlePasteNodes();
-            }
-            break;
-        }
+            handlePasteNodes();
+          }
+          break;
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
-    clearFlow,
-    executeFlow,
-    clearAllOutputs,
     undo,
     redo,
     canUndo,
@@ -113,8 +82,6 @@ export const useKeyboardShortcuts = (config: KeyboardShortcutsConfig) => {
     selectedNodes,
     copySelectedNodes,
     handlePasteNodes,
-    createNewFlow,
-    handlePrettifyFlow,
     editorModal.isOpen,
     isOutputZoneActive,
     isTitleEditing,

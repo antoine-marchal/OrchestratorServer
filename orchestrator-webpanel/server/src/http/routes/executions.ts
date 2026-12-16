@@ -96,6 +96,67 @@ router.delete('/', async (req: Request, res: Response) => {
   }
 });
 
+// Bulk delete an explicit list of executions — what the UI's "Clear filtered"
+// sends (the ids currently shown under the active filters). Same per-row rules
+// as DELETE /:id: admins any, operators only their own, never a RUNNING one.
+// Rows that fail a rule are skipped and reported, not fatal.
+const BULK_DELETE_MAX = 1000;
+router.post('/bulk-delete', async (req: Request, res: Response) => {
+  try {
+    const ids: unknown = req.body?.ids;
+    if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: '"ids" must be an array of strings' } }) as any;
+    }
+    const unique = [...new Set(ids as string[])];
+    if (unique.length > BULK_DELETE_MAX) {
+      return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `At most ${BULK_DELETE_MAX} ids per request` } }) as any;
+    }
+    const role = req.user?.role;
+    const isAdmin = role === 'admin';
+    const login = req.user?.login;
+    if (!isAdmin && role !== 'operator') {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You cannot delete executions' } }) as any;
+    }
+
+    const execsCol = executionRepository;
+    const flowsCol = flowRepository;
+    const found: any[] = unique.length
+      ? await execsCol.find({ _id: { $in: unique } }, { projection: { _id: 1, flowId: 1, jobId: 1, status: 1, triggeredUser: 1 } })
+      : [];
+    const skipped = { running: 0, forbidden: 0, notFound: unique.length - found.length };
+    const toDelete: any[] = [];
+    for (const exec of found) {
+      if (exec.status === 'RUNNING') { skipped.running++; continue; }
+      if (!isAdmin && !(login && exec.triggeredUser === login)) { skipped.forbidden++; continue; }
+      toDelete.push(exec);
+    }
+
+    const deletedIds = toDelete.map((e) => e._id);
+    if (deletedIds.length) {
+      for (const exec of toDelete) if (exec.jobId) jobLogBuffers.delete(exec.jobId);
+      await execsCol.remove({ _id: { $in: deletedIds } }, { multi: true });
+      await deleteExecutionLogs(deletedIds);
+
+      // Repoint each affected flow's lastExecution when it referenced a deleted row.
+      const deletedSet = new Set(deletedIds);
+      const flowIds = [...new Set(toDelete.map((e) => e.flowId).filter(Boolean))];
+      for (const flowId of flowIds) {
+        const flow = await flowsCol.findOne({ _id: flowId });
+        if (!flow?.lastExecution || !deletedSet.has(flow.lastExecution.id)) continue;
+        const [latest] = await execsCol.find({ flowId }, { sort: { startTime: -1 }, limit: 1 });
+        const lastExecution = latest
+          ? { id: latest._id, status: latest.status, startTime: latest.startTime, endTime: latest.endTime, duration: latest.duration }
+          : null;
+        await flowsCol.update({ _id: flowId }, { $set: { lastExecution } });
+      }
+    }
+
+    res.json({ deleted: deletedIds.length, deletedIds, skipped });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
 // Delete a single execution. Admins may delete any; operators may delete only
 // executions they themselves triggered (exec.triggeredUser === their login);
 // viewers may delete none. Cron/api/event runs have triggeredUser=null, so only

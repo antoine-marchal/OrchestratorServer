@@ -4,9 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import FlowNodeCreationModal from './FlowNodeCreationModal';
 import FlowEditorToolbar from './FlowEditorToolbar';
 import NodeCreationMenu from './NodeCreationMenu';
+import { useContextMenu, type ContextMenuItem } from './ContextMenu';
+import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network } from 'lucide-react';
+import { nodeTypeIconClass } from '../constants/nodeTypes';
 
 import {
-  ReactFlow, Background, NodeTypes, OnNodesChange, Connection, getOutgoers, addEdge, applyNodeChanges, useReactFlow, ReactFlowProvider, IsValidConnection } from '@xyflow/react';
+  ReactFlow, Background, BackgroundVariant, Controls, MiniMap, NodeTypes, OnNodesChange, Connection, getOutgoers, addEdge, applyNodeChanges, useReactFlow, ReactFlowProvider, IsValidConnection } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useFlowStore } from '../store/sessionFlowStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -29,6 +32,14 @@ import {
 
 import CommentNode from './node/CommentNode';
 
+// Minimap: failures in the err signal, everything else neutral (Color-Is-State).
+const minimapNodeColor = (n: Node) => {
+  const s = (n.data as any)?.executionStatus;
+  if (s === 'failed') return 'var(--err)';
+  if (s === 'running' || s === 'retrying') return 'var(--warn)';
+  return 'var(--border-strong)';
+};
+
 const nodeTypes: NodeTypes = {
   custom: CustomNode,
   comment: CommentNode,
@@ -46,14 +57,14 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   const navigate = useNavigate();
   const { theme } = useTheme();
   const edgeLabelStyles = useMemo(() => {
-    const isDark = theme === 'dark';
     return {
       labelStyle: {
         fontSize: 10,
-        fill: isDark ? '#e5e7eb' /* gray-200 */ : '#475569' /* slate-600 */,
+        fontFamily: 'var(--font-mono)',
+        fill: 'var(--text-2)',
       },
       labelBgStyle: {
-        fill: isDark ? 'rgba(17,24,39,0.9)' /* gray-900 */ : 'rgba(255,255,255,0.9)',
+        fill: 'var(--surface)',
       },
       labelBgPadding: [8, 4] as [number, number],
       labelBgBorderRadius: 4,
@@ -89,7 +100,16 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     editorModal,
     isMouseOverConsole,
     addToHistory,
+    setNodesWithHistory,
+    executeNode,
+    stopNodeExecution,
+    nodeLoading,
+    setStarterNode,
+    removeNode,
+    removeConnection,
+    setGraphWithHistory,
   } = useFlowStore();
+  const nodeMenu = useContextMenu();
 
   // Add state for edge animations
   const { fitView, getNodes, getEdges, screenToFlowPosition } = useReactFlow();
@@ -186,10 +206,18 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
 
   // Function to create a new flow
   const createNewFlow = () => {
+    if (nodes.length > 0 && !window.confirm('Start a new flow? The current canvas is cleared (Ctrl+Z restores it).')) return;
     clearFlow(); // This clears nodes, edges, and sets flowPath to null
     // TODO: Replace with browser API for title management
     // window.electronAPI?.setTitle?.('New Flow');
   };
+
+  // Toolbar "Erase Flow": confirm, and stay undoable (clearFlow keeps history).
+  const eraseFlow = useCallback(() => {
+    if (nodes.length === 0) return;
+    if (!window.confirm(`Erase all ${nodes.length} node${nodes.length > 1 ? 's' : ''} from this flow? Ctrl+Z restores them.`)) return;
+    clearFlow();
+  }, [nodes.length, clearFlow]);
 
   // Handle copy selected nodes
   const handleCopyNodes = useCallback(() => {
@@ -216,7 +244,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       return nodes.findIndex((n) => n.id === a.id) - nodes.findIndex((n) => n.id === b.id);
     });
 
-    setNodes(allNodes);
+    setNodesWithHistory(allNodes); // one undoable step
 
     setTimeout(() => {
       fitView({
@@ -230,9 +258,6 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
 
   // Add keyboard shortcuts
   useKeyboardShortcuts({
-    clearFlow,
-    executeFlow,
-    clearAllOutputs,
     undo,
     redo,
     canUndo,
@@ -240,8 +265,6 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     selectedNodes,
     copySelectedNodes,
     handlePasteNodes,
-    createNewFlow,
-    handlePrettifyFlow,
     editorModal,
     isOutputZoneActive,
     isTitleEditing,
@@ -348,14 +371,31 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       return arr.length === 1 ? arr[0] : arr.map((s) => `(${s})`).join(' OR ');
     };
 
+    // Edge state follows its source node (Color-Is-State): motion only while
+    // the source runs, the err signal when it failed, a calm line otherwise.
+    const statusOf = new Map(nodes.map((n) => [n.id, n.data?.executionStatus]));
+    const stateStyle = (source: string) => {
+      const s = statusOf.get(source);
+      if (s === 'running' || s === 'retrying') return { animated: true, stroke: 'var(--warn)' };
+      if (s === 'failed') return { animated: false, stroke: 'var(--err)' };
+      return { animated: false, stroke: 'var(--text-3)' };
+    };
+
     // Restyle any existing edges that match a forward pair + attach label
     const restyled = edges.map((e) => {
       const key = `${e.source}->${e.target}`;
-      if (!forwardLabels.has(key)) return e;
+      const st = stateStyle(e.source);
+      if (!forwardLabels.has(key)) {
+        return {
+          ...e,
+          animated: st.animated,
+          style: { ...(e.style || {}), strokeDasharray: st.animated ? '6 4' : undefined, strokeWidth: 1.5, stroke: st.stroke },
+        };
+      }
       return {
         ...e,
-        style: { ...(e.style || {}), strokeDasharray: '4 6', strokeWidth: 1.25 },
-        animated: true,
+        style: { ...(e.style || {}), strokeDasharray: '4 6', strokeWidth: 1.25, stroke: st.stroke },
+        animated: st.animated,
         label: labelFor(key),
         data: { ...(e.data || {}), __forwardOverlay: false },
       };
@@ -372,8 +412,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         source,
         target,
         type: 'smoothstep',
-        style: { strokeDasharray: '4 6', strokeWidth: 1.25, opacity: 0.9 },
-        animated: true,
+        style: { strokeDasharray: '4 6', strokeWidth: 1.25, opacity: 0.9, stroke: stateStyle(source).stroke },
+        animated: stateStyle(source).animated,
         focusable: false,
         deletable: false,
         interactionWidth: 0,
@@ -457,16 +497,13 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   const handlePaneContextMenu = useCallback(
     (event: MouseEvent | React.MouseEvent) => {
       event.preventDefault();
-      const bounds = (event.currentTarget as Element).getBoundingClientRect();
-      const flowPoint = screenToFlowPosition({
-        x: event.clientX - bounds.left,
-        y: event.clientY - bounds.top,
-      });
+      // screenToFlowPosition takes screen (client) coordinates as they are.
+      const flowPoint = screenToFlowPosition({ x: event.clientX, y: event.clientY });
       setContextMenu({
         x: event.clientX, // <- screen X for menu position
-        y: event.clientY - 46, // <- screen Y for menu position
+        y: event.clientY, // <- screen Y; the menu keeps itself inside the window
         flowX: flowPoint.x, // <- if you want to use for node creation
-        flowY: flowPoint.y + 23,
+        flowY: flowPoint.y,
       });
       setDropdownMenu(false);
     },
@@ -484,9 +521,97 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     setDropdownMenu(false);
   };
 
+  // Escape closes whichever add-node menu is open.
+  useEffect(() => {
+    if (!contextMenu && !dropdownMenu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setContextMenu(null); setDropdownMenu(false); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [contextMenu, dropdownMenu]);
+
   // When clicking anywhere else, close all menus
   const handlePaneClick = () => {
     closeMenus();
+  };
+
+  // ── Right-click menus on nodes and edges ──────────────────────────────────
+  const duplicateNodes = (ids: string[]) => {
+    const picked = nodes.filter((n) => ids.includes(n.id));
+    if (!picked.length) return;
+    const stamp = Date.now();
+    const copies = picked.map((n, i) => ({
+      ...n,
+      id: `node-${stamp}-${i}`,
+      selected: true,
+      position: { x: n.position.x + 40, y: n.position.y + 40 },
+      data: {
+        ...n.data,
+        label: n.type === 'comment' ? n.data.label : getUniqueNodeLabel(String(n.data?.label || 'Node')),
+        isStarterNode: false,
+        output: undefined, executionStatus: undefined, executionError: undefined, executionTime: undefined,
+      },
+    }));
+    setNodesWithHistory([...nodes.map((n) => ({ ...n, selected: false })), ...copies] as any);
+  };
+  const focusNodeTitle = (id: string) => {
+    const input = document.querySelector<HTMLInputElement>(`.react-flow__node[data-id="${CSS.escape(id)}"] input[aria-label="Node name"]`);
+    input?.focus();
+    input?.select();
+  };
+
+  const handleNodeContextMenu = (event: React.MouseEvent, node: Node) => {
+    const selection = selectedNodes.includes(node.id) && selectedNodes.length > 1 ? selectedNodes : [node.id];
+    if (selection.length > 1) {
+      nodeMenu.open(event, [
+        { caption: `${selection.length} nodes` },
+        { label: 'Duplicate', icon: CopyPlus, onSelect: () => duplicateNodes(selection) },
+        { label: 'Copy', icon: Copy, hint: 'Ctrl+C', onSelect: () => copySelectedNodes(selection) },
+        { label: 'Auto-layout', icon: Network, onSelect: () => handlePrettifyFlow() },
+        'separator',
+        {
+          label: `Delete ${selection.length} nodes`, icon: Trash2, danger: true,
+          disabled: selection.some((id) => nodeLoading?.[id]),
+          onSelect: () => {
+            const keep = new Set(selection);
+            setGraphWithHistory(
+              nodes.filter((n) => !keep.has(n.id)),
+              edges.filter((e) => !keep.has(e.source) && !keep.has(e.target)),
+            );
+          },
+        },
+      ], 'Node selection');
+      return;
+    }
+    const type = String(node.data?.type || node.type || '');
+    const isComment = node.type === 'comment';
+    const hasCode = !isComment && !['variable', 'flow', 'goto'].includes(type);
+    const runnable = !isComment && !['variable', 'goto'].includes(type) && type !== 'flow';
+    const running = !!nodeLoading?.[node.id];
+    const items: ContextMenuItem[] = [];
+    if (hasCode) items.push({ label: 'Edit code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => useSessionStore.getState().openNodeEditor(node.id) });
+    if (type === 'flow') items.push({ label: 'Open sub-flow', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleNodeDoubleClick(event, node) });
+    if (runnable) items.push(running
+      ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
+      : { label: 'Run this node', icon: Play, onSelect: () => executeNode(node.id) });
+    if (!isComment) items.push({ label: 'Rename', icon: PencilLine, onSelect: () => focusNodeTitle(node.id) });
+    items.push('separator');
+    items.push({ label: 'Duplicate', icon: CopyPlus, onSelect: () => duplicateNodes([node.id]) });
+    items.push({ label: 'Copy', icon: Copy, hint: 'Ctrl+C', onSelect: () => copySelectedNodes([node.id]) });
+    if (!isComment) items.push({
+      label: node.data?.isStarterNode ? 'Unset starter node' : 'Set as starter node', icon: Flag,
+      onSelect: () => setStarterNode(node.id),
+    });
+    items.push('separator');
+    items.push({ label: 'Delete', icon: Trash2, danger: true, hint: 'Del', disabled: running, onSelect: () => removeNode(node.id) });
+    nodeMenu.open(event, items, String(node.data?.label || 'Node'));
+  };
+
+  const handleEdgeContextMenu = (event: React.MouseEvent, edge: Edge) => {
+    const label = (id: string) => String(nodes.find((n) => n.id === id)?.data?.label || id);
+    nodeMenu.open(event, [
+      { caption: `${label(edge.source)} → ${label(edge.target)}` },
+      { label: 'Delete connection', icon: Unlink, danger: true, onSelect: () => removeConnection(edge.id) },
+    ], 'Connection');
   };
 
   const addNewNode = async (type: string, pos?: { x: number; y: number }) => {
@@ -541,7 +666,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         draggable: true,
       };
 
-      setNodes((nds) => [...nds, newNode]);
+      setNodesWithHistory([...nodes, newNode]); // undoable with Ctrl+Z
       closeMenus();
       return;
     }
@@ -573,7 +698,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
             draggable: true,
           };
 
-    setNodes((nds) => [...nds, newNode]);
+    setNodesWithHistory([...nodes, newNode]); // undoable with Ctrl+Z
     closeMenus();
   };
 
@@ -618,9 +743,9 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         code = ref?.data?.code || JSON.stringify({ nodes: [], edges: [] });
       }
       const newNode = makeFlowNode({ label: sessionName, linkedSessionId: sessionId, code, position });
-      setNodes((nds) => [...nds, newNode]);
+      setNodesWithHistory([...nodes, newNode]); // undoable with Ctrl+Z
     },
-    [flowNodeModal.position, setNodes, nodes]
+    [flowNodeModal.position, setNodesWithHistory, nodes]
   );
 
   // Handle flow node creation from file upload (create new session)
@@ -759,24 +884,38 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         isValidConnection={isValidConnection}
         onPaneContextMenu={readOnly ? undefined : handlePaneContextMenu}
         onNodeDoubleClick={readOnly ? undefined : handleNodeDoubleClick}
+        onNodeContextMenu={readOnly ? undefined : (e, n) => { closeMenus(); handleNodeContextMenu(e, n as Node); }}
+        onEdgeContextMenu={readOnly ? undefined : (e, ed) => { closeMenus(); handleEdgeContextMenu(e, ed as Edge); }}
         onSelectionChange={readOnly ? undefined : onSelectionChange}
         multiSelectionKeyCode="Shift"
         panActivationKeyCode={null}
         defaultEdgeOptions={{
           type: 'smoothstep',
-          style: { strokeDasharray: '6 4', strokeWidth: 2 },
-          animated: true,
+          style: { strokeWidth: 1.5 },
+          animated: false,
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background />
+        <Background variant={BackgroundVariant.Dots} gap={15} size={1} color="var(--border-strong)" />
+        <Controls position="bottom-right" showInteractive={false} aria-label="Zoom controls" />
+        <MiniMap
+          position="bottom-right"
+          style={{ marginBottom: 128 }}
+          pannable
+          zoomable
+          ariaLabel="Flow overview"
+          nodeColor={minimapNodeColor}
+          nodeStrokeWidth={0}
+          maskColor="color-mix(in srgb, var(--bg) 70%, transparent)"
+          bgColor="var(--surface)"
+        />
         <FlowEditorToolbar
           embedded={embedded}
           readOnly={readOnly}
           createNewFlow={createNewFlow}
           saveFlow={saveFlow}
           loadFlow={loadFlow}
-          clearFlow={clearFlow}
+          clearFlow={eraseFlow}
           executeFlow={executeFlow}
           stopFlow={stopFlow}
           undo={undo}
@@ -801,10 +940,12 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
             position={{ x: contextMenu.x, y: contextMenu.y }}
             flowPosition={{ x: contextMenu.flowX, y: contextMenu.flowY }}
             type="context"
+            onClose={closeMenus}
           />
         )}
       </ReactFlow>
       {!readOnly && <Console />}
+      {nodeMenu.element}
 
       {/* Flow Node Creation Modal */}
       {!readOnly && <FlowNodeCreationModal

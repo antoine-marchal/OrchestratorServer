@@ -32,7 +32,7 @@ export type NodeExecStatus = 'pending' | 'running' | 'success' | 'failed' | 'ski
 
 export function StatusIcon({ status }: { status?: NodeExecStatus }) {
   switch (status) {
-    case 'running': return <Loader2 className="w-3 h-3 animate-spin" style={{ color: 'var(--accent)' }} />;
+    case 'running': return <Loader2 className="w-3 h-3 animate-spin" style={{ color: 'var(--accent-text)' }} />;
     case 'success': return <CheckCircle2 className="w-3 h-3" style={{ color: 'var(--ok)' }} />;
     case 'failed': return <AlertCircle className="w-3 h-3" style={{ color: 'var(--err)' }} />;
     case 'retrying': return <RefreshCw className="w-3 h-3 animate-spin" style={{ color: 'var(--warn)' }} />;
@@ -106,7 +106,7 @@ export function RelationBadge({ direction, items }: { direction: 'in' | 'out'; i
     <span
       title={tooltip}
       className="flex items-center gap-0.5 shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm"
-      style={{ background: 'var(--bg-3)', color: direction === 'in' ? 'var(--text-3)' : 'var(--accent)', fontFamily: 'var(--font-mono)' }}
+      style={{ background: 'var(--surface-2)', color: direction === 'in' ? 'var(--text-3)' : 'var(--accent)', fontFamily: 'var(--font-mono)' }}
     >
       <Icon className="w-2.5 h-2.5" />
       <span className="truncate" style={{ maxWidth: 60 }}>{summarize(items)}</span>
@@ -192,7 +192,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
         {multiRun && (
           <span
             className="shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm"
-            style={{ background: 'var(--bg-3)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}
+            style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}
             title={`${runs.length} run instances`}
           >×{runs.length}</span>
         )}
@@ -268,7 +268,7 @@ const ExecutionNodeTree: React.FC<ExecutionNodeTreeProps> = ({ nodes, edges, sel
           <button
             onClick={() => onSelect(null)}
             className="text-[10px] px-1.5 py-0.5 rounded-sm"
-            style={{ background: 'var(--bg-3)', color: 'var(--text-3)' }}
+            style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
             title="Clear filter — show logs for all nodes"
           >
             clear

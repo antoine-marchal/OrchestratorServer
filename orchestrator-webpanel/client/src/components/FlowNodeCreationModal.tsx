@@ -105,7 +105,7 @@ export default function FlowNodeCreationModal({
               {onCreateNewSession && (
                 <button
                   onClick={handleCreateNewSession}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
                 >
                   <FilePlus size={18} style={{ color: 'var(--ok)', flexShrink: 0 }} />
                   <div>
@@ -116,9 +116,9 @@ export default function FlowNodeCreationModal({
               )}
               <button
                 onClick={() => setSelectedOption('library')}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
               >
-                <GitBranch size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                <GitBranch size={18} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
                 <div>
                   <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>Reference Library Flow</div>
                   <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Link to an existing flow — edit opens the referenced flow</div>
@@ -127,7 +127,7 @@ export default function FlowNodeCreationModal({
 
               <button
                 onClick={() => setSelectedOption('session')}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
               >
                 <List size={18} style={{ color: 'var(--ok)', flexShrink: 0 }} />
                 <div>
@@ -138,7 +138,7 @@ export default function FlowNodeCreationModal({
 
               <button
                 onClick={handleFileUpload}
-                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
               >
                 <Upload size={18} style={{ color: 'var(--text-2)', flexShrink: 0 }} />
                 <div>
@@ -151,7 +151,7 @@ export default function FlowNodeCreationModal({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, color: 'var(--text-3)' }}>Select a flow from the library:</span>
-                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent)', fontSize: 11 }}>Back</button>
+                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>Back</button>
               </div>
               <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {libraryFlows.length === 0 ? (
@@ -161,9 +161,9 @@ export default function FlowNodeCreationModal({
                     <button
                       key={f.id}
                       onClick={() => handleLibrarySelect(f.id, f.name)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 5, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 5, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
                     >
-                      <GitBranch size={13} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+                      <GitBranch size={13} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
                       <div>
                         <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{f.name}</div>
                         <div style={{ fontSize: 10, color: 'var(--text-3)' }}>{f.namespace} · {f.nodes?.length ?? 0} nodes</div>
@@ -177,7 +177,7 @@ export default function FlowNodeCreationModal({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, color: 'var(--text-3)' }}>Select a session:</span>
-                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent)', fontSize: 11 }}>Back</button>
+                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>Back</button>
               </div>
               <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {sessions.length === 0 ? (
@@ -187,7 +187,7 @@ export default function FlowNodeCreationModal({
                     <button
                       key={session.id}
                       onClick={() => handleSessionSelect(session.id, session.name)}
-                      style={{ display: 'flex', flexDirection: 'column', padding: '8px 10px', background: 'var(--bg-3)', border: `1px solid ${session.id === currentLinkedSessionId ? 'var(--ok)' : 'var(--border)'}`, borderRadius: 5, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
+                      style={{ display: 'flex', flexDirection: 'column', padding: '8px 10px', background: 'var(--surface-2)', border: `1px solid ${session.id === currentLinkedSessionId ? 'var(--ok)' : 'var(--border)'}`, borderRadius: 5, cursor: 'pointer', textAlign: 'left', color: 'var(--text)' }}
                     >
                       <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                         {session.name}

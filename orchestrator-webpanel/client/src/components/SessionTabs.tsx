@@ -3,6 +3,7 @@ import { useSessionStore } from '../store/sessionStore';
 import { useFlowLibraryStore } from '../store/flowLibraryStore';
 import { sanitizeNodesForSave, sanitizeEdgesForSave } from '../utils/flowSanitize';
 import { X, Plus, Edit2, Server, GripVertical, KeyRound, Star } from 'lucide-react';
+import { useContextMenu } from './ContextMenu';
 import { apiClient } from '../utils/apiClient';
 import {
   DndContext,
@@ -67,6 +68,16 @@ const SortableTab: React.FC<SortableTabProps> = ({
     transition,
     isDragging,
   } = useSortable({ id: session.id });
+  const menu = useContextMenu();
+  // Keep the right-click's event: the handlers stop its propagation themselves.
+  const openMenu = (e: React.MouseEvent) => {
+    e.persist?.();
+    menu.open(e, [
+      { label: 'Rename', icon: Edit2, onSelect: () => onEdit(e) },
+      { label: isMain ? 'Unset main session' : 'Set as main session', icon: Star, onSelect: () => onSetMain(e) },
+      ...(canClose ? ['separator' as const, { label: 'Close session', icon: X, danger: true, disabled: isLoading, onSelect: () => onClose(e) }] : []),
+    ], session.name);
+  };
 
   const style: React.CSSProperties = {
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
@@ -77,7 +88,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
       ? {
           background: 'var(--accent-soft)',
           borderColor: 'var(--accent)',
-          color: 'var(--accent)',
+          color: 'var(--accent-text)',
         }
       : {}),
   };
@@ -100,7 +111,9 @@ const SortableTab: React.FC<SortableTabProps> = ({
           : 'bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500'
       }`}
       onClick={onSwitch}
+      onContextMenu={openMenu}
     >
+      {menu.element}
       {/* Drag handle */}
       <div
         {...attributes}
@@ -143,7 +156,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
             isMain ? 'opacity-100' : 'opacity-60 hover:opacity-100'
           }`}
           title={isMain ? 'Unset main session' : 'Set as main session (loaded on Run Flow)'}
-          style={isMain ? { color: 'var(--accent)' } : undefined}
+          style={isMain ? { color: 'var(--accent-text)' } : undefined}
         >
           <Star size={12} fill={isMain ? 'currentColor' : 'none'} />
         </button>

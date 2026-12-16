@@ -17,7 +17,6 @@ import {
   GripHorizontal,
   GripVertical,
   Loader2,
-  Paperclip,
   Play,
   RefreshCw,
   Search,
@@ -25,6 +24,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
+import { ClearExecutionsButton } from './ClearExecutionsButton';
 import { useServerWorkers, canUseWorker } from '../../hooks/useServerWorkers';
 import { useNodeStatuses, type NodeExecStatus } from '../../hooks/useNodeStatuses';
 import BranchSelect from './BranchSelect';
@@ -35,6 +35,7 @@ import StatusBadge from './StatusBadge';
 import ScheduleModal from './ScheduleModal';
 import { TransferModal } from './TransferModal';
 import ArtifactsPanel from './ArtifactsPanel';
+import ExportOrButton from './ExportOrButton';
 import FlowEditor from '../FlowEditor';
 import SessionTabs from '../SessionTabs';
 import { EditorLayout } from '../editor/EditorLayout';
@@ -262,7 +263,6 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
     try { localStorage.setItem(HIDDEN_LOG_TYPES_KEY, JSON.stringify([...hiddenTypes])); } catch { /* storage unavailable */ }
   }, [hiddenTypes]);
   const [collapsedFlowNodes, setCollapsedFlowNodes] = useState<Set<string>>(new Set());
-  const [clearConfirm, setClearConfirm] = useState(false);
   // Cap how many log rows we mount at once. A run with thousands of lines mounts
   // thousands of (non-trivial) DOM rows, which janks the panel and on big runs
   // made it look like the logs never loaded. By default we render the most
@@ -507,26 +507,15 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
             </button>
-            {isAdmin && (
-              <button
-                onClick={() => {
-                  if (!clearConfirm) {
-                    setClearConfirm(true);
-                    setTimeout(() => setClearConfirm(false), 3000);
-                  } else {
-                    clearExecutions(flowId);
-                    setSelectedId(null);
-                    setClearConfirm(false);
-                  }
-                }}
-                className={`tc-btn${clearConfirm ? ' danger' : ''}`}
-                style={{ flex: 1, justifyContent: 'center', height: 30, fontSize: 11 }}
-                title={clearConfirm ? 'Click again to confirm' : 'Clear execution history'}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                {clearConfirm ? 'Confirm clear?' : 'Clear history'}
-              </button>
-            )}
+            <ClearExecutionsButton
+              shown={shownExecs}
+              filtered={Object.keys(execFilters).length > 0}
+              isAdmin={isAdmin}
+              canDelete={canDeleteExec}
+              onClearAll={async () => { await clearExecutions(flowId); setSelectedId(null); }}
+              onDeleted={(ids) => { if (selectedId && ids.includes(selectedId)) setSelectedId(null); }}
+              style={{ flex: 1, justifyContent: 'center', height: 30, fontSize: 11 }}
+            />
           </div>
         </div>
         <div className="tc-flow-filters">
@@ -598,7 +587,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
               {exec.branch && (
                 <>
                   <span>·</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--accent)' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: 'var(--accent-text)' }}>
                     <GitBranch size={10} />{exec.branch}
                   </span>
                 </>
@@ -657,7 +646,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                 {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               </button>
               {selectedExec.status === 'RUNNING' && (
-                <span className="ml-auto flex items-center gap-1 text-xs" style={{ color: 'var(--accent)', fontFamily: 'var(--font-mono)' }}>
+                <span className="ml-auto flex items-center gap-1 text-xs" style={{ color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}>
                   <Loader2 size={11} className="animate-spin" />Live
                 </span>
               )}
@@ -773,7 +762,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                         {selectedNodeId ? (
                           <>
                             <span style={{ color: 'var(--text-3)' }}>Node:</span>
-                            <code style={{ color: 'var(--accent)' }}>{nodeNameMap.get(nodeIdOfScope(selectedNodeId)) ?? nodeIdOfScope(selectedNodeId)}</code>
+                            <code style={{ color: 'var(--accent-text)' }}>{nodeNameMap.get(nodeIdOfScope(selectedNodeId)) ?? nodeIdOfScope(selectedNodeId)}</code>
                             {selectedRun && (
                               <code style={{ color: 'var(--warn)' }}>
                                 · run {selectedRun.idx + 1}/{(runsByNode.get(selectedRun.scope) ?? []).length}
@@ -799,7 +788,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                                 padding: '1px 6px',
                                 borderRadius: 3,
                                 border: `1px solid ${hiddenTypes.has(t.key) ? 'var(--border)' : t.color}`,
-                                background: hiddenTypes.has(t.key) ? 'transparent' : 'var(--bg-3)',
+                                background: hiddenTypes.has(t.key) ? 'transparent' : 'var(--surface-2)',
                                 color: hiddenTypes.has(t.key) ? 'var(--text-mute)' : t.color,
                                 fontSize: 10,
                                 fontFamily: 'var(--font-mono)',
@@ -814,7 +803,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                       {visibleLogs.length === 0 ? (
                         (logsLoading && (selectedExec.logs?.length ?? 0) === 0) ? (
                           <div className="flex items-center gap-2" style={{ color: 'var(--text-3)', fontStyle: 'italic' }}>
-                            <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent)' }} />
+                            <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent-text)' }} />
                             Loading logs…
                           </div>
                         ) : (
@@ -829,8 +818,8 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                               onClick={() => setShowAllLogs(true)}
                               style={{
                                 width: '100%', marginBottom: 6, padding: '4px 8px', borderRadius: 4,
-                                border: '1px solid var(--border)', background: 'var(--bg-3)',
-                                color: 'var(--accent)', fontSize: 10, fontFamily: 'var(--font-mono)',
+                                border: '1px solid var(--border)', background: 'var(--surface-2)',
+                                color: 'var(--accent-text)', fontSize: 10, fontFamily: 'var(--font-mono)',
                                 cursor: 'pointer', letterSpacing: '0.04em',
                               }}
                               title="Mount every log line (may be slow on very large runs)"
@@ -939,7 +928,6 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
   // Fingerprint of the definition the session was last synced to (hydrate or
   // autosave). Lets us detect external changes (e.g. a git push) vs local edits.
   const lastSyncedRef = useRef<string>('');
-  const [showArtifacts, setShowArtifacts] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
   const [transfer, setTransfer] = useState<{ mode: 'upload' | 'download'; items: Array<{ name: string; pct: number; done: boolean; error?: string }> } | null>(null);
   const artifacts = flow.artifacts || [];
@@ -1086,29 +1074,9 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
               <CheckCircle2 size={12} />Saved
             </span>
           )}
-          <button
-            onClick={() => setShowArtifacts(v => !v)}
-            // Dragging files over the button opens the panel so they can be dropped.
-            onDragEnter={(e) => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) setShowArtifacts(true); }}
-            aria-expanded={showArtifacts}
-            className={`tc-btn ghost`}
-            style={{ height: 24, padding: '0 8px', gap: 4, fontSize: 11, color: artifacts.length ? 'var(--accent)' : undefined }}
-            title="Manage flow artifacts"
-          >
-            <Paperclip size={11} />
-            Artifacts{artifacts.length > 0 ? ` (${artifacts.length})` : ''}
-          </button>
         </div>
       </div>
 
-      {showArtifacts && (
-        <ArtifactsPanel
-          flowId={flow.id}
-          artifacts={artifacts}
-          onArtifacts={(next) => updateFlowLocal(flow.id, { artifacts: next })}
-          onDownload={handleArtifactDownload}
-        />
-      )}
 
       <TransferModal transfer={transfer} onClose={() => setTransfer(null)} />
 
@@ -1126,6 +1094,15 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
           flowId={flow.id}
           showVersions={showVersions}
           onToggleVersions={() => setShowVersions(v => !v)}
+          treeExtra={
+            <ArtifactsPanel
+              variant="tree"
+              flowId={flow.id}
+              artifacts={artifacts}
+              onArtifacts={(next) => updateFlowLocal(flow.id, { artifacts: next })}
+              onDownload={handleArtifactDownload}
+            />
+          }
         />
       </div>
     </div>
@@ -1251,7 +1228,7 @@ const FlowDetail: React.FC = () => {
       <div className="h-full flex flex-col items-center justify-center gap-4" style={{ color: 'var(--text-3)' }}>
         <AlertCircle className="w-10 h-10" style={{ color: 'var(--err)' }} />
         <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>Flow not found</p>
-        <button onClick={() => navigate('/flows')} style={{ color: 'var(--accent)', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer' }}>Back to Flows</button>
+        <button onClick={() => navigate('/flows')} style={{ color: 'var(--accent-text)', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer' }}>Back to Flows</button>
       </div>
     );
   }
@@ -1289,7 +1266,7 @@ const FlowDetail: React.FC = () => {
                 if (e.key === 'Enter') { const t = nsValue.trim(); if (t && t !== (flow.namespace || 'default')) updateFlow(flow.id, { namespace: t }); setRenamingNs(false); }
                 if (e.key === 'Escape') setRenamingNs(false);
               }}
-              style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: '1px 5px', width: 140 }}
+              style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: '1px 5px', width: 140 }}
             />
           ) : (
             <span
@@ -1318,7 +1295,7 @@ const FlowDetail: React.FC = () => {
                     if (e.key === 'Enter') { const t = nameValue.trim(); if (t && t !== flow.name) updateFlow(flow.id, { name: t }); setRenamingName(false); }
                     if (e.key === 'Escape') setRenamingName(false);
                   }}
-                  style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontWeight: 500, fontSize: 15, padding: '1px 6px', minWidth: 120 }}
+                  style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontWeight: 500, fontSize: 15, padding: '1px 6px', minWidth: 120 }}
                 />
               ) : (
                 <h1
@@ -1355,34 +1332,7 @@ const FlowDetail: React.FC = () => {
                 <Clock size={14} />
               </button>
             )}
-            <button
-              onClick={() => {
-                const allFlows = useFlowLibraryStore.getState().flows;
-                const resolvedNodes = (flow.nodes || []).map((node: any) => {
-                  if (node.data?.flowRef) {
-                    const ref = allFlows.find((f: any) => f.id === node.data.flowRef);
-                    if (ref) {
-                      const { flowRef, ...dataWithoutRef } = node.data;
-                      return { ...node, data: { ...dataWithoutRef, code: JSON.stringify({ nodes: ref.nodes || [], edges: ref.edges || [] }) } };
-                    }
-                  }
-                  return node;
-                });
-                const data = { name: flow.name, namespace: flow.namespace, description: flow.description, nodes: resolvedNodes, edges: flow.edges || [], artifacts: flow.artifacts || [] };
-                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `${flow.name.replace(/\s+/g, '-')}.or`;
-                a.click();
-                URL.revokeObjectURL(url);
-              }}
-              className="tc-btn ghost"
-              title="Export .or file"
-              style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }}
-            >
-              <Download size={14} />
-            </button>
+            <ExportOrButton flow={flow} className="tc-btn ghost" style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }} />
             {canEdit && (
               <button
                 onClick={handleDelete}

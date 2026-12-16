@@ -86,7 +86,7 @@ export async function executeNode(
   activeFlowState = sessionStore().getActiveFlowState()!;
   updateFlowState({
     nodes: activeFlowState.nodes.map(n =>
-      n.id === nodeId ? { ...n, data: { ...n.data, executionStatus: 'running' } } : n
+      n.id === nodeId ? { ...n, data: { ...n.data, executionStatus: 'running', executionError: undefined } } : n
     ),
   });
 
@@ -147,7 +147,7 @@ export async function executeNode(
     // Update node data with result, status overlay and clear jobId
     updateFlowState({
       nodes: activeFlowState.nodes.map(n =>
-        n.id === nodeId ? { ...n, data: { ...n.data, output: result, jobId: undefined, executionStatus: error ? 'failed' : 'success' } } : n
+        n.id === nodeId ? { ...n, data: { ...n.data, output: result, jobId: undefined, executionStatus: error ? 'failed' : 'success', executionError: error ? String(error) : undefined } } : n
       ),
     });
 
@@ -159,7 +159,7 @@ export async function executeNode(
     // Clear the job ID when an error occurs
     updateFlowState({
       nodes: activeFlowState.nodes.map(n =>
-        n.id === nodeId ? { ...n, data: { ...n.data, jobId: undefined, executionStatus: 'failed' } } : n
+        n.id === nodeId ? { ...n, data: { ...n.data, jobId: undefined, executionStatus: 'failed', executionError: error instanceof Error ? error.message : String(error) } } : n
       ),
     });
 

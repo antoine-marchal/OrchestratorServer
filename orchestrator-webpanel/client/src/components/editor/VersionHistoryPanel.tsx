@@ -259,7 +259,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--bg-2)', borderLeft: '1px solid var(--border)' }}>
       <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--border)' }}>
-        <History size={13} style={{ color: 'var(--accent)' }} />
+        <History size={13} style={{ color: 'var(--accent-text)' }} />
         <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text)' }}>Version History</span>
         <span style={{ fontSize: 10, color: 'var(--text-3)' }}>{versions.length}</span>
         <button
@@ -279,14 +279,14 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       {/* Git: branch switcher + clone URL */}
       <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 6 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <GitBranch size={12} style={{ color: 'var(--accent)' }} />
+          <GitBranch size={12} style={{ color: 'var(--accent-text)' }} />
           <select
             value={activeBranch}
             onChange={e => checkout(e.target.value)}
             title="Active branch (executor runs its HEAD)"
             style={{
               flex: 1, height: 24, fontSize: 11, fontFamily: 'var(--font-mono)',
-              background: 'var(--bg-1)', color: 'var(--text)', border: '1px solid var(--border)',
+              background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)',
               borderRadius: 4, padding: '0 6px', cursor: 'pointer',
             }}
           >
@@ -332,7 +332,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
             title="git clone URL — user = your login, password = an API key"
             style={{
               flex: 1, height: 24, fontSize: 10, fontFamily: 'var(--font-mono)',
-              background: 'var(--bg-1)', color: 'var(--text-2)', border: '1px solid var(--border)',
+              background: 'var(--surface-2)', color: 'var(--text-2)', border: '1px solid var(--border)',
               borderRadius: 4, padding: '0 6px',
             }}
           />

@@ -1,49 +1,118 @@
-import React from 'react';
-import { NODE_TYPES } from '../constants/nodeTypes';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { NODE_TYPES, nodeTypeIconClass } from '../constants/nodeTypes';
 
 interface NodeCreationMenuProps {
   onAddNode: (type: string, position?: { x: number; y: number }) => void;
+  /** Screen point (clientX/Y) the context menu opens at. */
   position?: { x: number; y: number };
   flowPosition?: { x: number; y: number };
   type: 'dropdown' | 'context';
+  onClose?: () => void;
 }
 
-const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position, flowPosition, type }) => {
+// Node types grouped by what they do, so the 11 entries scan as three short lists.
+const GROUPS: { label: string; ids: string[] }[] = [
+  { label: 'code', ids: ['javascript', 'jsbackend', 'python', 'groovy', 'shell', 'batch', 'powershell'] },
+  { label: 'control', ids: ['goto', 'flow'] },
+  { label: 'data & notes', ids: ['variable', 'comment'] },
+];
+
+const MARGIN = 8;
+
+const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position, flowPosition, type, onClose }) => {
   const isContextMenu = type === 'context';
+  const ref = useRef<HTMLDivElement>(null);
+  // Correction applied after measuring, so the menu opens at the pointer but
+  // never runs past the window edge (it flips up / left when it would).
+  const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
+
+  const grouped = GROUPS.map(g => ({ ...g, types: g.ids.map(id => NODE_TYPES.find(t => t.id === id)).filter(Boolean) as typeof NODE_TYPES }));
+  const listed = new Set(GROUPS.flatMap(g => g.ids));
+  const others = NODE_TYPES.filter(t => !listed.has(t.id));
+  if (others.length) grouped.push({ label: 'other', ids: [], types: others });
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    let dx = 0;
+    let dy = 0;
+    if (isContextMenu && position) {
+      // Land the top-left corner on the pointer whatever the containing block is.
+      dx = position.x - r.left;
+      dy = position.y - r.top;
+      const maxBottom = window.innerHeight - MARGIN;
+      const maxRight = window.innerWidth - MARGIN;
+      if (position.y + r.height > maxBottom) {
+        // Open upward from the pointer when there is room, else pin to the bottom edge.
+        dy = position.y - r.height >= MARGIN ? position.y - r.height - r.top : maxBottom - r.height - r.top;
+      }
+      if (position.x + r.width > maxRight) {
+        dx = position.x - r.width >= MARGIN ? position.x - r.width - r.left : maxRight - r.width - r.left;
+      }
+      if (r.top + dy < MARGIN) dy = MARGIN - r.top;
+      if (r.left + dx < MARGIN) dx = MARGIN - r.left;
+    }
+    setShift({ dx, dy });
+    // Keyboard users land on the first entry. Deferred a frame: the canvas
+    // takes focus back on the right-click's mouseup otherwise.
+    const raf = requestAnimationFrame(() =>
+      (el.querySelector('[role="menuitem"]') as HTMLElement | null)?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(raf);
+  }, [isContextMenu, position?.x, position?.y]);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose?.(); }
+  };
+
+  const style: React.CSSProperties = isContextMenu && position
+    ? {
+        position: 'fixed',
+        left: 0,
+        top: 0,
+        right: 'auto',
+        transform: shift ? `translate(${shift.dx}px, ${shift.dy}px)` : undefined,
+        visibility: shift ? 'visible' : 'hidden',
+        pointerEvents: 'auto',
+        maxHeight: `calc(100vh - ${MARGIN * 2}px)`,
+      }
+    : { maxHeight: 'calc(100vh - 180px)' };
 
   return (
     <div
-      className="absolute right-0 mt-2 w-48
-        bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700
-        rounded-lg shadow-2xl py-2 z-50"
-      style={
-        isContextMenu && position
-          ? {
-              position: 'fixed',
-              left: position.x,
-              top: position.y,
-              right: 'auto',
-              pointerEvents: 'auto',
-            }
-          : undefined
-      }
+      ref={ref}
+      role="menu"
+      aria-label="Add node"
+      className="tc-canvas-menu absolute right-0 mt-2"
+      style={style}
+      onKeyDown={onKeyDown}
       onClick={(e) => isContextMenu && e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
     >
-      {NODE_TYPES.map((nodeType) => (
-        <button
-          key={nodeType.id}
-          className="w-full text-left px-4 py-2
-            text-gray-800 dark:text-gray-100
-            hover:bg-gray-100 dark:hover:bg-gray-700
-            focus:bg-gray-200 dark:focus:bg-gray-600
-            transition-colors flex items-center gap-2"
-          onClick={() => onAddNode(nodeType.id, isContextMenu ? flowPosition : undefined)}
-        >
-          {nodeType.icon && React.createElement(nodeType.icon, {
-            className: `w-4 h-4 ${nodeType.iconColor}`,
-          })}
-          {nodeType.label}
-        </button>
+      {grouped.map((g, gi) => (
+        <div key={g.label} role="group" aria-label={g.label} className={gi ? 'tc-canvas-menu-group' : undefined}>
+          <div className="tc-canvas-menu-caption" aria-hidden="true">{g.label}</div>
+          {g.types.map((nodeType) => (
+            <button
+              key={nodeType.id}
+              type="button"
+              role="menuitem"
+              onClick={() => onAddNode(nodeType.id, isContextMenu ? flowPosition : undefined)}
+            >
+              {nodeType.icon && React.createElement(nodeType.icon, {
+                size: 14,
+                className: nodeTypeIconClass(nodeType.id),
+              })}
+              {nodeType.label}
+            </button>
+          ))}
+        </div>
       ))}
     </div>
   );

@@ -273,7 +273,7 @@ export const AdminLayout: React.FC = () => {
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">admin</span>
-              <span className="tc-stat-value" style={{ color: 'var(--accent)' }}>{userStats.admin}</span>
+              <span className="tc-stat-value" style={{ color: 'var(--accent-text)' }}>{userStats.admin}</span>
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">operator</span>
@@ -551,7 +551,7 @@ export const AdminLayout: React.FC = () => {
           {/* Hint */}
           <div className="text-xs mb-3" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
             AES-256-GCM encrypted at rest · reference with{' '}
-            <code style={{ color: 'var(--accent)' }}>{'${{ secrets.NAME }}'}</code> in node code
+            <code style={{ color: 'var(--accent-text)' }}>{'${{ secrets.NAME }}'}</code> in node code
           </div>
 
           {/* Create secret form */}

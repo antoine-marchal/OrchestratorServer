@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Editor, { OnMount, BeforeMount } from '@monaco-editor/react';
 import type { editor, IDisposable } from 'monaco-editor';
-import { ArrowLeft, FileCode, Save, HelpCircle, X } from 'lucide-react';
+import { ArrowLeft, FileCode, Save, HelpCircle, X, Play, Square, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useTheme } from '../../context/ThemeContext';
@@ -48,6 +48,52 @@ function configureTypeScript(monaco: any): void {
   ts.typescriptDefaults.addExtraLib(JSBACKEND_LIB, 'file:///orchestrator/jsbackend-globals.d.ts');
 }
 
+// Monaco cannot read CSS variables, so the Terminal Cobalt theme is built from
+// the computed tokens of the current theme when the editor mounts.
+function defineTerminalCobaltTheme(monaco: any, mode: 'dark' | 'light'): string {
+  const css = getComputedStyle(document.documentElement);
+  const hex = (name: string, fallback: string) => {
+    const v = css.getPropertyValue(name).trim();
+    return /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
+  };
+  const dark = mode === 'dark';
+  const bg = hex('--bg-2', dark ? '#0E141C' : '#FAFAF7');
+  const text = hex('--text', dark ? '#E6ECF2' : '#0E1116');
+  const text2 = hex('--text-2', dark ? '#A6B0BD' : '#424A56');
+  const text3 = hex('--text-3', dark ? '#6E7889' : '#6A7280');
+  const mute = hex('--text-mute', dark ? '#4A5365' : '#9AA1AB');
+  const hi = hex('--surface-hi', dark ? '#18202C' : '#F1F1EC');
+  const surface = hex('--surface', dark ? '#10161F' : '#FFFFFF');
+  const accent = hex('--accent', '#1972DB');
+  const name = dark ? 'terminal-cobalt-dark' : 'terminal-cobalt-light';
+  monaco.editor.defineTheme(name, {
+    base: dark ? 'vs-dark' : 'vs',
+    inherit: true,
+    rules: [{ token: 'comment', foreground: text3.slice(1), fontStyle: 'italic' }],
+    colors: {
+      'editor.background': bg,
+      'editor.foreground': text,
+      'editorLineNumber.foreground': mute,
+      'editorLineNumber.activeForeground': text2,
+      'editor.lineHighlightBackground': hi,
+      'editor.lineHighlightBorder': hi,
+      'editorCursor.foreground': accent,
+      'editor.selectionBackground': accent + '55',
+      'editor.inactiveSelectionBackground': accent + '30',
+      'editorIndentGuide.background1': hi,
+      'editorWidget.background': surface,
+      'editorSuggestWidget.background': surface,
+      'editorSuggestWidget.selectedBackground': hi,
+      'editorGutter.background': bg,
+      'minimap.background': bg,
+      'scrollbarSlider.background': text3 + '33',
+      'scrollbarSlider.hoverBackground': text3 + '55',
+      'focusBorder': accent + '80',
+    },
+  });
+  return name;
+}
+
 async function prettierFormat(code: string, language: string): Promise<string> {
   if (language === 'jsbackend') {
     // TypeScript parser (lazy-loaded) — also accepts plain JS.
@@ -63,7 +109,7 @@ interface NodeCodePanelProps {
 
 export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
   const { theme } = useTheme();
-  const { nodes, updateNodeData } = useFlowStore();
+  const { nodes, updateNodeData, executeNode, stopNodeExecution, nodeLoading } = useFlowStore();
   const sessionStore = useSessionStore();
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const disposablesRef = useRef<IDisposable[]>([]);
@@ -75,6 +121,9 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [formatError, setFormatError] = useState<string | null>(null);
+  const [monacoTheme, setMonacoTheme] = useState<string>(theme === 'dark' ? 'vs-dark' : 'light');
+  const monacoRef = useRef<any>(null);
+  const isRunning = !!nodeLoading?.[nodeId];
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -98,14 +147,26 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
     return () => { disposablesRef.current.forEach(d => d.dispose()); disposablesRef.current = []; };
   }, []);
 
-  const handleClose = () => sessionStore.closeNodeEditor();
-
-  // Save & return to graph (Ctrl+S, save button, or auto-triggered).
-  // Cancels any pending autosave so we don't fire a redundant write.
-  const handleSave = () => {
+  // Write the pending code now (Ctrl+S). Cancels any pending autosave so we
+  // don't fire a redundant write. Stays in the editor.
+  const flushCode = () => {
     if (autosaveTimer.current) { clearTimeout(autosaveTimer.current); autosaveTimer.current = null; }
-    updateNodeData(nodeId, { code: value });
+    if ((node?.data?.code || '') !== value) updateNodeData(nodeId, { code: value });
+  };
+  const handleSave = () => {
+    flushCode();
+    setSavedAt(Date.now());
+  };
+  // "Done": save and return to the graph.
+  const handleDone = () => {
+    flushCode();
     sessionStore.closeNodeEditor();
+  };
+  // Run this node from the editor: flush first so the run uses what is on screen.
+  const handleRun = () => {
+    if (isRunning) { stopNodeExecution(nodeId); return; }
+    flushCode();
+    setTimeout(() => executeNode(nodeId), 0);
   };
 
   const formatWithPrettier = async () => {
@@ -150,14 +211,22 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
   // was racing with the first keystroke being delivered to Monaco, causing the
   // initial character to be dropped.
   const handleSaveRef = useRef(handleSave);
-  const handleCloseRef = useRef(handleClose);
+  const handleCloseRef = useRef(handleDone);
   handleSaveRef.current = handleSave;
-  handleCloseRef.current = handleClose;
+  handleCloseRef.current = handleDone;
 
   const handleMount: OnMount = (ed, monaco) => {
     editorRef.current = ed;
+    monacoRef.current = monaco;
+    setMonacoTheme(defineTerminalCobaltTheme(monaco, theme === 'dark' ? 'dark' : 'light'));
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => handleSaveRef.current());
-    ed.addCommand(monaco.KeyCode.Escape, () => handleCloseRef.current());
+    // Escape leaves the editor only when Monaco has nothing of its own to
+    // dismiss (suggestions, find, parameter hints, snippet or multi-cursor).
+    ed.addCommand(
+      monaco.KeyCode.Escape,
+      () => handleCloseRef.current(),
+      '!suggestWidgetVisible && !findWidgetVisible && !parameterHintsVisible && !inSnippetMode && !hasMultipleSelections && !renameInputVisible && !markersNavigationVisible',
+    );
     if (FORMATTABLE.has(language)) {
       ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => formatWithPrettier());
     }
@@ -172,9 +241,16 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
     });
   };
 
+  // Re-theme Monaco when the app theme flips.
+  useEffect(() => {
+    if (monacoRef.current) setMonacoTheme(defineTerminalCobaltTheme(monacoRef.current, theme === 'dark' ? 'dark' : 'light'));
+  }, [theme]);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); handleCloseRef.current(); }
+      // Inside Monaco, Escape belongs to the editor (see the command above).
+      const inMonaco = (e.target as HTMLElement | null)?.closest?.('.monaco-editor');
+      if (e.key === 'Escape' && !inMonaco) { e.preventDefault(); handleCloseRef.current(); }
       const isSave = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
       if (isSave) { e.preventDefault(); handleSaveRef.current(); }
     };
@@ -189,12 +265,12 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
-        <button onClick={handleClose} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
+        <button onClick={handleDone} className="tc-btn ghost" style={{ height: 28, padding: '0 8px', gap: 4, fontSize: 12 }} title="Save and return to the graph (Esc)">
           <ArrowLeft size={12} />
           Graph
         </button>
         <span className="text-sm font-medium flex-1 truncate" style={{ color: 'var(--text)' }}>{node.data?.label || nodeId}</span>
-        <span className="text-xs px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--bg-3)', color: 'var(--text-3)' }}>{language}</span>
+        <span className="px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{language}</span>
         {FORMATTABLE.has(language) && (
           <button onClick={formatWithPrettier} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
             <FileCode size={12} />
@@ -212,18 +288,20 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
             JS / TS
           </button>
         )}
-        {savedAt && (Date.now() - savedAt) < 2500 && (
-          <span className="text-xs flex items-center gap-1" style={{ color: 'var(--ok)', fontFamily: 'var(--font-mono)' }}>
-            <Save size={11} /> Saved
-          </span>
-        )}
-        <button onClick={handleSave} className="tc-btn" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
-          <Save size={12} />
-          Save
+        <span className="text-xs flex items-center gap-1" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)', minWidth: 64 }} aria-live="polite">
+          {savedAt ? <><Save size={11} /> saved</> : 'autosave'}
+        </span>
+        <button onClick={handleRun} className={`tc-btn${isRunning ? ' danger' : ''}`} style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title={isRunning ? 'Stop this node' : 'Run this node with the code on screen'}>
+          {isRunning ? <Square size={12} /> : <Play size={12} />}
+          {isRunning ? 'Stop' : 'Run node'}
+        </button>
+        <button onClick={handleDone} className="tc-btn" style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title="Save and return to the graph (Esc)">
+          <Check size={12} />
+          Done
         </button>
       </div>
       {formatError && (
-        <div className="flex items-center gap-2 px-3 py-1 text-xs shrink-0" style={{ background: 'rgba(239,68,68,0.08)', borderBottom: '1px solid var(--border)', color: 'var(--err)', fontFamily: 'var(--font-mono)' }}>
+        <div className="flex items-center gap-2 px-3 py-1 text-xs shrink-0" style={{ background: 'oklch(0.66 0.18 22 / 0.10)', borderBottom: '1px solid var(--border)', color: 'var(--err)', fontFamily: 'var(--font-mono)' }}>
           <span className="flex-1 truncate" title={formatError}>Format failed: {formatError}</span>
           <button onClick={() => setFormatError(null)} title="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}><X size={12} /></button>
         </div>
@@ -237,12 +315,13 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
           path={monacoLang === 'typescript' ? `file:///orchestrator/nodes/${nodeId}.ts` : undefined}
           language={monacoLang}
           value={value}
-          theme={theme === 'dark' ? 'vs-dark' : 'light'}
+          theme={monacoTheme}
           onChange={(val) => setValue(val ?? '')}
           beforeMount={handleWillMount}
           onMount={handleMount}
           options={{
-            fontSize: 13, minimap: { enabled: true, side: 'right' }, lineNumbers: 'on', tabSize: 2,
+            fontSize: 13, fontFamily: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontLigatures: false,
+            minimap: { enabled: true, side: 'right' }, lineNumbers: 'on', tabSize: 2,
             wordWrap: 'on', automaticLayout: true, scrollBeyondLastLine: false,
             snippetSuggestions: 'top', suggestOnTriggerCharacters: true, quickSuggestions: true,
             acceptSuggestionOnEnter: 'on', tabCompletion: 'on', parameterHints: { enabled: true },
@@ -250,11 +329,47 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
           }}
         />
       </div>
+      <NodeRunOutput
+        running={isRunning}
+        status={node.data?.executionStatus}
+        error={node.data?.executionError}
+        output={node.data?.output}
+        executionTime={node.data?.executionTime}
+      />
     </div>
   );
 };
 
-const code: React.CSSProperties = { fontFamily: 'var(--font-mono)', background: 'var(--bg-3)', padding: '0 4px', borderRadius: 2, color: 'var(--text)' };
+// Last run of this node, docked under the code so a test run never needs a
+// trip back to the graph.
+const NodeRunOutput: React.FC<{ running: boolean; status?: string; error?: string; output?: any; executionTime?: number }> = ({ running, status, error, output, executionTime }) => {
+  if (!running && status === undefined && output === undefined) return null;
+  const failed = status === 'failed';
+  const text = failed
+    ? (error || 'The node failed. Open the console for details.')
+    : output === undefined ? ''
+    : typeof output === 'object' && output !== null && 'output' in output
+      ? (typeof output.output === 'string' ? output.output : JSON.stringify(output.output, null, 2))
+      : (typeof output === 'string' ? output : JSON.stringify(output, null, 2));
+  const caption = running ? 'running…' : failed ? 'failed' : 'output';
+  return (
+    <div className="shrink-0 flex flex-col" style={{ maxHeight: '32%', minHeight: 72, borderTop: '1px solid var(--border)', background: 'var(--bg-2)' }}>
+      <div className="flex items-center gap-1.5 px-3 py-1.5 shrink-0" style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, letterSpacing: '0.04em', color: failed ? 'var(--err)' : 'var(--text-3)' }}>
+        {running ? <Loader2 size={11} className="animate-spin" /> : failed ? <AlertCircle size={11} /> : null}
+        <span><span style={{ color: 'var(--text-mute)' }}>// </span>{caption}{!running && executionTime !== undefined ? ` · ${(executionTime / 1000).toFixed(1)} s` : ''}</span>
+      </div>
+      {!running && (
+        <pre
+          role={failed ? 'alert' : undefined}
+          className="flex-1 overflow-auto px-3 pb-2 m-0 whitespace-pre-wrap"
+          style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.5, color: failed ? 'var(--err)' : 'var(--text-2)' }}
+        >{text}</pre>
+      )}
+    </div>
+  );
+};
+
+const code: React.CSSProperties = { fontFamily: 'var(--font-mono)', background: 'var(--surface-2)', padding: '0 4px', borderRadius: 2, color: 'var(--text)' };
 
 const HELP_EXAMPLE = `import type { Stats } from 'fs';      // type-only: erased
 
@@ -281,7 +396,7 @@ const JsBackendHelp: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       <li>Requires <b>Node ≥ 22.6</b> where the node runs (server or assigned worker). Older Node: plain JavaScript only.</li>
       <li>The editor reports syntax errors only. <b>Format</b> (Ctrl+Shift+F) handles both JS and TS.</li>
     </ul>
-    <pre className="p-2 rounded-sm overflow-auto" style={{ background: 'var(--bg-3)', color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, margin: 0 }}>{HELP_EXAMPLE}</pre>
+    <pre className="p-2 rounded-sm overflow-auto" style={{ background: 'var(--surface-2)', color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, margin: 0 }}>{HELP_EXAMPLE}</pre>
   </div>
 );
 

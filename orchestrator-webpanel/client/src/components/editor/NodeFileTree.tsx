@@ -1,6 +1,8 @@
 import type { Edge, Node } from '../../types/xyflow';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Code2, Hash, GitBranch, FileCode, Server, Coffee, Terminal, TerminalSquare, MessageSquare, CornerRightDown, ChevronRight, ChevronDown, Circle, ArrowDownLeft, ArrowUpRight, Loader2, CheckCircle2, AlertCircle, RefreshCw, Folder as FolderIcon, FolderOpen, FileText, Download, } from 'lucide-react';
+import { nodeTypeIconClass } from '../../constants/nodeTypes';
+import { Code2, Hash, GitBranch, FileCode, Server, Coffee, Terminal, TerminalSquare, MessageSquare, CornerRightDown, ChevronRight, ChevronDown, Circle, ArrowDownLeft, ArrowUpRight, Loader2, CheckCircle2, AlertCircle, RefreshCw, Folder as FolderIcon, FolderOpen, FileText, Download, Eye, Play, Square, Trash2, } from 'lucide-react';
+import { useContextMenu } from '../ContextMenu';
 import { useSessionStore } from '../../store/sessionStore';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
@@ -58,7 +60,7 @@ const isFile = (n: Node) => !isFlowSession(n) && typeof n?.data?.code === 'strin
 
 function StatusIcon({ status }: { status?: string }) {
   switch (status) {
-    case 'running': return <Loader2 className="w-3 h-3 animate-spin shrink-0" style={{ color: 'var(--accent)' }} />;
+    case 'running': return <Loader2 className="w-3 h-3 animate-spin shrink-0" style={{ color: 'var(--accent-text)' }} />;
     case 'retrying': return <RefreshCw className="w-3 h-3 animate-spin shrink-0" style={{ color: 'var(--warn)' }} />;
     case 'success': return <CheckCircle2 className="w-3 h-3 shrink-0" style={{ color: 'var(--ok)' }} />;
     case 'failed': return <AlertCircle className="w-3 h-3 shrink-0" style={{ color: 'var(--err)' }} />;
@@ -68,17 +70,17 @@ function StatusIcon({ status }: { status?: string }) {
 
 function NodeIcon({ type }: { type: string }) {
   switch (type) {
-    case 'variable': return <Hash className="w-3.5 h-3.5 text-purple-500 shrink-0" />;
-    case 'flow': return <GitBranch className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
-    case 'javascript': return <FileCode className="w-3.5 h-3.5 text-yellow-500 shrink-0" />;
-    case 'jsbackend': return <Server className="w-3.5 h-3.5 text-blue-500 shrink-0" />;
-    case 'groovy': return <Coffee className="w-3.5 h-3.5 text-red-500 shrink-0" />;
-    case 'batch': return <Terminal className="w-3.5 h-3.5 text-gray-400 shrink-0" />;
-    case 'powershell': return <TerminalSquare className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
-    case 'python': return <Code2 className="w-3.5 h-3.5 text-yellow-400 shrink-0" />;
-    case 'goto': return <CornerRightDown className="w-3.5 h-3.5 text-yellow-600 shrink-0" />;
-    case 'comment': return <MessageSquare className="w-3.5 h-3.5 text-gray-500 shrink-0" />;
-    default: return <Code2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
+    case 'variable': return <Hash className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('variable')}`} />;
+    case 'flow': return <GitBranch className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('flow')}`} />;
+    case 'javascript': return <FileCode className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('javascript')}`} />;
+    case 'jsbackend': return <Server className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('jsbackend')}`} />;
+    case 'groovy': return <Coffee className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('groovy')}`} />;
+    case 'batch': return <Terminal className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('batch')}`} />;
+    case 'powershell': return <TerminalSquare className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('powershell')}`} />;
+    case 'python': return <Code2 className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('python')}`} />;
+    case 'goto': return <CornerRightDown className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('goto')}`} />;
+    case 'comment': return <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass('comment')}`} />;
+    default: return <Code2 className={`w-3.5 h-3.5 shrink-0 ${nodeTypeIconClass(type)}`} />;
   }
 }
 
@@ -140,8 +142,8 @@ function RelationBadge({ direction, items }: { direction: 'in' | 'out'; items: {
   return (
     <span
       title={tooltip}
-      className="flex items-center gap-0.5 shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm"
-      style={{ background: 'var(--bg-3)', color: direction === 'in' ? 'var(--text-3)' : 'var(--accent)', fontFamily: 'var(--font-mono)' }}
+      className="flex items-center gap-0.5 shrink-0 leading-none px-1 py-0.5 rounded-sm"
+      style={{ background: 'var(--surface-2)', color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
     >
       <Icon className="w-2.5 h-2.5" />
       <span className="truncate" style={{ maxWidth: 60 }}>{summarize(items)}</span>
@@ -155,12 +157,12 @@ function Folder({ name, depth, children, defaultOpen = true }: { name: string; d
   return (
     <div>
       <div
-        className="flex items-center gap-1 px-2 py-1 cursor-pointer rounded-xs text-xs select-none hover:bg-white/5"
-        style={{ paddingLeft: `${8 + depth * 14}px`, color: 'var(--text-3)' }}
+        className="tc-tree-row flex items-center gap-1 px-2 cursor-pointer select-none"
+        style={{ paddingLeft: `${8 + depth * 14}px`, color: 'var(--text-2)' }}
         onClick={() => setOpen(o => !o)}
       >
         {open ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
-        {open ? <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} /> : <FolderIcon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent)' }} />}
+        {open ? <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} /> : <FolderIcon className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} />}
         <span className="truncate ml-1" style={{ fontFamily: 'var(--font-mono)' }}>{name}</span>
       </div>
       {open && <div>{children}</div>}
@@ -172,9 +174,10 @@ interface Handlers {
   editingNodeId: string | null;
   modifiedNodeIds: Set<string>;
   onSelect: (node: Node, parentFlow: Node | null) => void;
+  onContextMenu: (e: React.MouseEvent, node: Node, parentFlow: Node | null) => void;
 }
 
-function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modifiedNodeIds, onSelect }: Handlers & {
+function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modifiedNodeIds, onSelect, onContextMenu }: Handlers & {
   name: string; node: Node; depth: number; parentFlow: Node | null; relations: Record<string, NodeRelations>;
 }) {
   const type = node.data?.type || 'javascript';
@@ -183,16 +186,20 @@ function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modi
   const rel = relations[node.id] || { preds: [], succs: [] };
   return (
     <div
-      className={`flex items-center gap-1 px-2 py-1 cursor-pointer rounded-xs text-xs select-none ${isEditing ? 'bg-blue-600/20 text-blue-400' : 'hover:bg-white/5 text-gray-300'}`}
+      className="tc-tree-row flex items-center gap-1 px-2 cursor-pointer select-none"
+      data-active={isEditing || undefined}
+      data-status={(node.data as any)?.executionStatus || undefined}
+      title={(node.data as any)?.executionStatus === 'failed' ? `${name} — last run failed` : name}
       style={{ paddingLeft: `${8 + depth * 14}px` }}
       onClick={() => onSelect(node, parentFlow)}
+      onContextMenu={(e) => onContextMenu(e, node, parentFlow)}
     >
       <span className="w-3 h-3 shrink-0" />
       <NodeIcon type={type} />
       <span className="truncate flex-1 ml-1" style={{ fontFamily: 'var(--font-mono)' }}>{name}</span>
       <RelationBadge direction="in" items={rel.preds} />
       <RelationBadge direction="out" items={rel.succs} />
-      {isModified && <Circle className="w-1.5 h-1.5 fill-orange-400 text-orange-400 shrink-0" />}
+      {isModified && <Circle className="w-1.5 h-1.5 shrink-0" style={{ color: 'var(--warn)', fill: 'var(--warn)' }} aria-label="Unsaved changes" />}
       <StatusIcon status={(node.data as any)?.executionStatus} />
     </div>
   );
@@ -261,11 +268,18 @@ function Level({ nodes, edges, depth, parentFlow, handlers }: {
 function ExtraFileRow({ entry, depth, onOpen, onDownload }: {
   entry: ExtraEntry; depth: number; onOpen: (e: ExtraEntry) => void; onDownload: (e: ExtraEntry) => void;
 }) {
+  const menu = useContextMenu();
   return (
+    <>
+    {menu.element}
     <div
-      className="group flex items-center gap-1 px-2 py-1 cursor-pointer rounded-xs text-xs select-none hover:bg-white/5 text-gray-300"
+      className="tc-tree-row group flex items-center gap-1 px-2 cursor-pointer select-none"
       style={{ paddingLeft: `${8 + depth * 14}px` }}
       onClick={() => onOpen(entry)}
+      onContextMenu={(e) => menu.open(e, [
+        { label: 'Open', icon: Eye, onSelect: () => onOpen(entry) },
+        { label: 'Download', icon: Download, onSelect: () => onDownload(entry) },
+      ], entry.name)}
     >
       <span className="w-3 h-3 shrink-0" />
       <FileText className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} />
@@ -279,6 +293,7 @@ function ExtraFileRow({ entry, depth, onOpen, onDownload }: {
         <Download className="w-3 h-3" />
       </button>
     </div>
+    </>
   );
 }
 
@@ -300,9 +315,10 @@ function ExtraTree({ entries, depth, onOpen, onDownload }: {
   );
 }
 
-export const NodeFileTree: React.FC = () => {
+// extraSection: rendered under the node folders (the flow's artifacts/ folder).
+export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ extraSection }) => {
   const sessionStore = useSessionStore();
-  const { nodes, edges } = useFlowStore();
+  const { nodes, edges, nodeLoading, executeNode, stopNodeExecution, removeNode } = useFlowStore();
   const flowState = sessionStore.getActiveFlowState();
   const editingNodeId = flowState?.editingNodeId ?? null;
   const modifiedNodeIds = useMemo(() => new Set<string>(), []);
@@ -415,24 +431,39 @@ export const NodeFileTree: React.FC = () => {
     sessionStore.openNodeEditor(node.id);
   };
 
-  const handlers: Handlers = { editingNodeId, modifiedNodeIds, onSelect: handleSelect };
+  // Right-click on a node file. Run and Delete act on the graph that is open,
+  // so they are offered only for top-level files (not inside sessions/).
+  const treeMenu = useContextMenu();
+  const handleContextMenu = (e: React.MouseEvent, node: Node, parentFlow: Node | null) => {
+    const type = String((node.data as any)?.type || '');
+    const top = parentFlow === null;
+    const running = !!nodeLoading?.[node.id];
+    const runnable = top && !['variable', 'goto', 'flow', 'comment'].includes(type);
+    treeMenu.open(e, [
+      { label: 'Open code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleSelect(node, parentFlow) },
+      ...(runnable ? [running
+        ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
+        : { label: 'Run this node', icon: Play, onSelect: () => executeNode(node.id) }] : []),
+      ...(top ? ['separator' as const, { label: 'Delete node', icon: Trash2, danger: true, disabled: running, onSelect: () => removeNode(node.id) }] : []),
+    ], String((node.data as any)?.label || 'Node'));
+  };
+
+  const handlers: Handlers = { editingNodeId, modifiedNodeIds, onSelect: handleSelect, onContextMenu: handleContextMenu };
 
   return (
     <div className="h-full overflow-y-auto py-2" style={{ background: 'var(--bg-2)', borderRight: '1px solid var(--border)' }}>
-      <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>
-        Files
-      </div>
+      <div className="tc-tree-caption px-3 py-1.5">files</div>
       {nodes.length === 0 ? (
-        <div className="px-3 py-2 text-xs" style={{ color: 'var(--text-3)' }}>No nodes</div>
+        <div className="px-3 py-2" style={{ color: 'var(--text-3)', fontSize: 12 }}>No nodes yet. Right-click the canvas to add one.</div>
       ) : (
         <Level nodes={nodes} edges={edges} depth={0} parentFlow={null} handlers={handlers} />
       )}
 
+      {extraSection}
+
       {extra.length > 0 && (
         <>
-          <div className="px-3 py-1.5 mt-2 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)', borderTop: '1px solid var(--border)' }}>
-            Repository files
-          </div>
+          <div className="tc-tree-caption px-3 py-1.5 mt-2" style={{ borderTop: '1px solid var(--border)' }}>repository files</div>
           <ExtraTree entries={extra} depth={0} onOpen={openExtraFile} onDownload={downloadExtraFile} />
         </>
       )}
@@ -441,6 +472,7 @@ export const NodeFileTree: React.FC = () => {
         <RepoFileViewer file={viewer} onClose={() => setViewer(null)} onDownload={() => downloadExtraFile({ name: viewer.name, path: viewer.path, type: 'file' })} />
       )}
       <TransferModal transfer={transfer} onClose={() => setTransfer(null)} />
+      {treeMenu.element}
     </div>
   );
 };

@@ -305,7 +305,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
                 : <NodeIcon type={row.type || 'javascript'} />}
               <span className="truncate flex-1 ml-1">{row.label}</span>
               {row.runs.length > 1 && (
-                <span className="shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm" style={{ background: 'var(--bg-3)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}>×{row.runs.length}</span>
+                <span className="shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}>×{row.runs.length}</span>
               )}
               {/**
               <RelationBadge direction="in" items={row.preds} />

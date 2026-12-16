@@ -50,7 +50,7 @@ interface NodeStatus {
 
 function StatusIcon({ status, size = 14 }: { status: NodeExecStatus; size?: number }) {
   switch (status) {
-    case 'running': return <Loader2 size={size} className="animate-spin" style={{ color: 'var(--accent)' }} />;
+    case 'running': return <Loader2 size={size} className="animate-spin" style={{ color: 'var(--accent-text)' }} />;
     case 'success': return <CheckCircle2 size={size} style={{ color: 'var(--ok)' }} />;
     case 'failed': return <AlertCircle size={size} style={{ color: 'var(--err)' }} />;
     case 'retrying': return <RefreshCw size={size} className="animate-spin" style={{ color: 'var(--warn)' }} />;
@@ -219,7 +219,7 @@ function ExecutionNode({ data }: { data: ExecutionNodeData }) {
         )}
         <StatusIcon status={status} size={13} />
         {data.executionAttempt != null && data.executionAttempt > 1 && (
-          <span className="text-xs px-1 rounded-sm" style={{ background: 'var(--bg-3)', color: 'var(--warn)', fontSize: 10 }}>
+          <span className="text-xs px-1 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontSize: 10 }}>
             #{data.executionAttempt}
           </span>
         )}

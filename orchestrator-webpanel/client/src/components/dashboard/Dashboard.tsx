@@ -466,45 +466,47 @@ const Dashboard: React.FC = () => {
           {execScope.length === 0 ? (
             <div className="tc-empty">{loaded ? 'No executions yet. Run a flow and it shows up here.' : 'Loading…'}</div>
           ) : (
-            <table className="tc-table tc-home-table">
-              <thead>
-                <tr>
-                  {EXEC_COL_LIST.map(c => <th key={c.key}><FilterHeader col={c} {...fh} /></th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {recentExecs.length === 0 && (
-                  <tr className="tc-home-norows">
-                    <td colSpan={EXEC_COL_LIST.length}>
-                      No executions match these filters · <button className="tc-filter-link" onClick={clearExecFilters}>clear filters</button>
-                    </td>
+            <div className="tc-table-scroll">
+              <table className="tc-table tc-home-table">
+                <thead>
+                  <tr>
+                    {EXEC_COL_LIST.map(c => <th key={c.key}><FilterHeader col={c} {...fh} /></th>)}
                   </tr>
-                )}
-                {recentExecs.map(e => (
-                  <tr
-                    key={e.id}
-                    tabIndex={0}
-                    onClick={() => navigate(execLink(e))}
-                    onKeyDown={ev => { if (ev.key === 'Enter') navigate(execLink(e)); }}
-                  >
-                    <td><ExecIdCell id={e.id} /></td>
-                    <td>
-                      <div className="tc-flow-name">{e.flowName}</div>
-                      <div className="tc-flow-ns">{e.namespace}</div>
-                    </td>
-                    <td><StatusBadge status={e.status} /></td>
-                    <td><span className="tc-trigger">{e.triggeredBy}</span></td>
-                    <td>
-                      {e.triggeredUser
-                        ? <span className={looksLikeIp(e.triggeredUser) ? 'tc-by-ip' : 'tc-by-user'}>{e.triggeredUser}</span>
-                        : <span className="tc-dash">—</span>}
-                    </td>
-                    <td><span className="tc-duration">{e.status === 'RUNNING' ? formatDuration(Date.now() - new Date(e.startTime).getTime()) : formatDuration(e.duration)}</span></td>
-                    <td><span className="tc-home-rel">{formatRelative(e.startTime)}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {recentExecs.length === 0 && (
+                    <tr className="tc-home-norows">
+                      <td colSpan={EXEC_COL_LIST.length}>
+                        No executions match these filters · <button className="tc-filter-link" onClick={clearExecFilters}>clear filters</button>
+                      </td>
+                    </tr>
+                  )}
+                  {recentExecs.map(e => (
+                    <tr
+                      key={e.id}
+                      tabIndex={0}
+                      onClick={() => navigate(execLink(e))}
+                      onKeyDown={ev => { if (ev.key === 'Enter') navigate(execLink(e)); }}
+                    >
+                      <td><ExecIdCell id={e.id} /></td>
+                      <td>
+                        <div className="tc-flow-name">{e.flowName}</div>
+                        <div className="tc-flow-ns">{e.namespace}</div>
+                      </td>
+                      <td><StatusBadge status={e.status} /></td>
+                      <td><span className="tc-trigger">{e.triggeredBy}</span></td>
+                      <td>
+                        {e.triggeredUser
+                          ? <span className={looksLikeIp(e.triggeredUser) ? 'tc-by-ip' : 'tc-by-user'}>{e.triggeredUser}</span>
+                          : <span className="tc-dash">—</span>}
+                      </td>
+                      <td><span className="tc-duration">{e.status === 'RUNNING' ? formatDuration(Date.now() - new Date(e.startTime).getTime()) : formatDuration(e.duration)}</span></td>
+                      <td><span className="tc-home-rel">{formatRelative(e.startTime)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </section>
 

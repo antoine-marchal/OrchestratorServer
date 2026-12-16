@@ -38,7 +38,7 @@ const Logo = () => (
       <span
         style={{
           display: 'inline-block',
-          color: 'var(--accent)',
+          color: 'var(--accent-text)',
           position: 'relative',
           fontFamily: 'var(--font-mono)',
           fontWeight: 600,

@@ -187,7 +187,7 @@ const WorkerCard: React.FC<{
                   value={groupVal}
                   onChange={e => setGroupVal(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') saveGroup(); if (e.key === 'Escape') setEditingGroup(false); }}
-                  style={{ background: 'var(--bg-3)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px', width: 100 }}
+                  style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 3, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, padding: '1px 4px', width: 100 }}
                 />
                 <button onClick={saveGroup} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ok)', padding: 0 }}><Check size={11} /></button>
                 <button onClick={() => setEditingGroup(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}><X size={11} /></button>
@@ -409,7 +409,7 @@ const WorkersPanel: React.FC = () => {
                       style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 12, padding: 0 }}
                     >
                       {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
-                      <span style={{ color: 'var(--accent)' }}>[{groupKey}]</span>
+                      <span style={{ color: 'var(--accent-text)' }}>[{groupKey}]</span>
                       <span style={{ color: 'var(--text-3)' }}>{groupWorkers.length} worker{groupWorkers.length !== 1 ? 's' : ''}</span>
                     </button>
                     {isAdmin && (

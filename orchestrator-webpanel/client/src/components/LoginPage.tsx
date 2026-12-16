@@ -22,7 +22,7 @@ const Logo = () => (
   <span className="tc-brand">
     <span className="word-group">
       <span className="bracket">&lt;</span>
-      <span style={{ display: 'inline-block', color: 'var(--accent)', position: 'relative', fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: 13, lineHeight: 1 }}>
+      <span style={{ display: 'inline-block', color: 'var(--accent-text)', position: 'relative', fontFamily: 'var(--font-mono)', fontWeight: 600, fontSize: 13, lineHeight: 1 }}>
         O
         <BoltMark size={13} />
       </span>
@@ -148,7 +148,7 @@ const LoginPage: React.FC = () => {
               autoComplete="username"
               required
               className="w-full px-3 py-2 rounded-sm text-sm"
-              style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', color: 'var(--text)' }}
+              style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
             />
           </div>
           <div>
@@ -161,7 +161,7 @@ const LoginPage: React.FC = () => {
                 autoComplete="current-password"
                 required
                 className="w-full px-3 py-2 rounded-sm text-sm pr-9"
-                style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
               />
               <button
                 type="button"

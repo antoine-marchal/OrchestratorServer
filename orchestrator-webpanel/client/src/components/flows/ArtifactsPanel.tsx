@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { ChevronRight, Download, File as FileIcon, Folder, FolderOpen, FolderUp, FilePlus2, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, File as FileIcon, Folder, FolderOpen, FolderUp, FilePlus2, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
 import type { FlowArtifact } from '../../types/flows';
+import { useContextMenu } from '../ContextMenu';
 import {
   entriesFromDrop, filesFromEntries, filesFromInput, formatBytes, removeArtifacts, uploadArtifacts,
   type PickedFile, type UploadProgress,
@@ -47,9 +48,18 @@ export interface ArtifactsPanelProps {
   artifacts: FlowArtifact[];
   onArtifacts: (next: FlowArtifact[]) => void;
   onDownload: (a: FlowArtifact) => void;
+  /** 'panel' = standalone strip; 'tree' = an artifacts/ folder inside the editor's file tree. */
+  variant?: 'panel' | 'tree';
 }
 
-export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownload }: ArtifactsPanelProps) {
+export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownload, variant = 'panel' }: ArtifactsPanelProps) {
+  const inTree = variant === 'tree';
+  const menu = useContextMenu();
+  const pickInto = (prefix: string, folder: boolean) => {
+    dragTargetPrefix.current = prefix;
+    (folder ? folderInput : filesInput).current?.click();
+  };
+  const [rootOpen, setRootOpen] = useState(false);
   const tree = useMemo(() => buildTree(artifacts), [artifacts]);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const [dragTarget, setDragTarget] = useState<string | null>(null); // '' = root
@@ -120,24 +130,37 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
   /* ─── rows ─── */
 
   const ConfirmInline = ({ label, onYes }: { label: string; onYes: () => void }) => (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto', fontSize: 11 }}>
-      <span style={{ color: 'var(--err)' }}>{label}</span>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: inTree ? 4 : 6, marginLeft: 'auto', fontSize: 11, flexShrink: 0 }}>
+      <span style={{ color: 'var(--err)' }}>{inTree ? 'Remove?' : label}</span>
       <button className="tc-btn danger" style={{ height: 20, padding: '0 8px', fontSize: 11 }} onClick={onYes} autoFocus>Remove</button>
-      <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11 }} onClick={() => setConfirm(null)}>Cancel</button>
+      {inTree
+        ? <button style={iconBtn} onClick={() => setConfirm(null)} title="Cancel" aria-label="Cancel"><X size={12} /></button>
+        : <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11 }} onClick={() => setConfirm(null)}>Cancel</button>}
     </span>
   );
 
   const fileRow = (a: FlowArtifact, depth: number, label: string) => {
     const key = `f:${a.name}`;
     return (
-      <div key={key} className="art-row" style={{ paddingLeft: 8 + depth * 14 + 16 }}>
+      <div
+        key={key}
+        className="art-row"
+        style={{ paddingLeft: 8 + depth * 14 + 16 }}
+        title={inTree && a.size != null ? `${a.name} · ${formatBytes(a.size)}` : undefined}
+        onContextMenu={(e) => menu.open(e, [
+          { caption: a.size != null ? formatBytes(a.size) : a.name },
+          { label: 'Download', icon: Download, onSelect: () => onDownload(a) },
+          'separator',
+          { label: 'Remove', icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
+        ], a.name)}
+      >
         <FileIcon size={12} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
-        <span className="art-name" title={a.name}>{label}</span>
+        <span className="art-name" title={inTree ? undefined : a.name}>{label}</span>
         {confirm === key ? (
           <ConfirmInline label="Remove this file?" onYes={() => remove([a.name], [])} />
         ) : (
           <>
-            <span className="art-meta">{a.size != null ? formatBytes(a.size) : ''}</span>
+            {!inTree && <span className="art-meta">{a.size != null ? formatBytes(a.size) : ''}</span>}
             <span className="art-actions">
               <button style={iconBtn} onClick={() => onDownload(a)} title={`Download ${a.name}`} aria-label={`Download ${a.name}`}><Download size={12} /></button>
               <button style={iconBtn} onClick={() => setConfirm(key)} title="Remove file" aria-label={`Remove ${a.name}`} disabled={busy}><Trash2 size={12} /></button>
@@ -163,17 +186,25 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
           onDragEnter={(e) => { if (isFileDrag(e)) { e.preventDefault(); e.stopPropagation(); setDragTarget(d.path); } }}
           onDragOver={(e) => { if (isFileDrag(e)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={dropOn(d.path)}
+          onContextMenu={(e) => menu.open(e, [
+            { caption: `${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}` },
+            { label: isOpen ? 'Collapse' : 'Expand', icon: isOpen ? FolderOpen : Folder, onSelect: () => toggle(d.path) },
+            { label: 'Add files here', icon: FilePlus2, disabled: busy, onSelect: () => pickInto(d.path, false) },
+            { label: 'Add folder here', icon: FolderUp, disabled: busy, onSelect: () => pickInto(d.path, true) },
+            'separator',
+            { label: 'Remove folder', icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
+          ], d.path)}
         >
           <button style={{ ...iconBtn, padding: 0 }} onClick={() => toggle(d.path)} aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${d.path}`}>
             <ChevronRight size={12} style={{ transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform 120ms cubic-bezier(.2,.8,.2,1)' }} />
           </button>
-          {isOpen ? <FolderOpen size={12} style={{ color: 'var(--accent)', flexShrink: 0 }} /> : <Folder size={12} style={{ color: 'var(--accent)', flexShrink: 0 }} />}
+          {isOpen ? <FolderOpen size={12} style={{ color: inTree ? 'var(--text-3)' : 'var(--accent)', flexShrink: 0 }} /> : <Folder size={12} style={{ color: inTree ? 'var(--text-3)' : 'var(--accent)', flexShrink: 0 }} />}
           <span className="art-name" onClick={() => toggle(d.path)} style={{ cursor: 'pointer' }} title={d.path}>{d.name}/</span>
           {confirm === key ? (
             <ConfirmInline label={`Remove ${nf.format(d.count)} file${d.count > 1 ? 's' : ''}?`} onYes={() => remove([], [d.path])} />
           ) : (
             <>
-              <span className="art-meta">{target ? 'drop to add here' : `${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}`}</span>
+              <span className="art-meta" title={`${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}`}>{target ? (inTree ? 'drop here' : 'drop to add here') : inTree ? nf.format(d.count) : `${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}`}</span>
               <span className="art-actions">
                 <button style={iconBtn} onClick={() => setConfirm(key)} title="Remove folder" aria-label={`Remove folder ${d.path}`} disabled={busy}><Trash2 size={12} /></button>
               </span>
@@ -243,18 +274,84 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
   const rootDrop = dragTarget === '';
   const empty = artifacts.length === 0;
 
+  const dropZone = {
+    onDragEnter: (e: React.DragEvent) => { if (!isFileDrag(e)) return; e.preventDefault(); dragDepth.current++; if (dragTarget === null) setDragTarget(''); if (inTree) setRootOpen(true); },
+    onDragOver: (e: React.DragEvent) => { if (!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dragTarget !== '' && (e.target as HTMLElement).closest?.('.art-dir') == null) setDragTarget(''); },
+    onDragLeave: () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragTarget(null); },
+    onDrop: dropOn(''),
+  };
+  const pickers = (
+    <>
+      <input ref={filesInput} type="file" multiple hidden onChange={onPickFiles} />
+      <input ref={folderInput} type="file" hidden onChange={onPickFiles} {...({ webkitdirectory: '', directory: '' } as any)} />
+    </>
+  );
+
+  if (inTree) {
+    return (
+      <div className={`art-in-tree${rootDrop ? ' art-panel-drop' : ''}`} {...dropZone}>
+        <style>{ARTIFACT_CSS}</style>
+        {pickers}
+      {menu.element}
+        {menu.element}
+        <div
+          className="tc-tree-row art-root flex items-center gap-1 px-2 cursor-pointer select-none"
+          style={{ paddingLeft: 8, color: 'var(--text-2)' }}
+          onClick={() => setRootOpen((o) => !o)}
+          onContextMenu={(e) => menu.open(e, [
+            { caption: empty ? 'no artifacts yet' : `${nf.format(tree.count)} file${tree.count > 1 ? 's' : ''} · ${formatBytes(tree.size)}` },
+            { label: 'Add files', icon: FilePlus2, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', false); } },
+            { label: 'Add folder', icon: FolderUp, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', true); } },
+          ], 'Artifacts')}
+          role="treeitem"
+          aria-expanded={rootOpen}
+          title="Flow artifacts: deployed to ORCHESTRATOR_EXECUTION_DIR before each run. Drop files or folders here."
+        >
+          {rootOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
+          {rootOpen ? <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} /> : <Folder className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} />}
+          <span className="truncate ml-1" style={mono}>artifacts/</span>
+          <span className="art-meta">{rootDrop ? 'drop here' : empty ? '' : nf.format(tree.count)}</span>
+          <span className="art-actions" onClick={(e) => e.stopPropagation()}>
+            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; filesInput.current?.click(); }} title="Add files" aria-label="Add artifact files"><FilePlus2 size={12} /></button>
+            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; folderInput.current?.click(); }} title="Add folder" aria-label="Add artifact folder"><FolderUp size={12} /></button>
+          </span>
+        </div>
+        {progress && <div style={{ padding: '4px 10px 0 22px' }}>{progressView}</div>}
+        {rootOpen && (
+          <>
+            {artifacts.length > 30 && (
+              <label className="art-search" style={{ margin: '2px 8px 4px 22px' }}>
+                <Search size={11} />
+                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter paths" aria-label="Filter artifact paths" />
+              </label>
+            )}
+            {empty ? (
+              <div className={`art-tree-empty${rootDrop ? ' is-drop' : ''}`}>
+                {rootDrop ? 'Drop to add' : 'Drop files or folders here, or use + above.'}
+              </div>
+            ) : (
+              <div role="group" aria-label="Flow artifacts">
+                {filtered
+                  ? (filtered.length
+                      ? filtered.slice(0, 500).map((a) => fileRow(a, 0, a.name))
+                      : <div style={{ fontSize: 11, color: 'var(--text-3)', padding: '4px 22px' }}>No path matches “{filter}”.</div>)
+                  : renderDir(tree, 1)}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`shrink-0 border-b art-panel${rootDrop ? ' art-panel-drop' : ''}`}
       style={{ background: 'var(--bg-2)', borderColor: 'var(--border)', padding: '8px 12px' }}
-      onDragEnter={(e) => { if (!isFileDrag(e)) return; e.preventDefault(); dragDepth.current++; if (dragTarget === null) setDragTarget(''); }}
-      onDragOver={(e) => { if (!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dragTarget !== '' && (e.target as HTMLElement).closest?.('.art-dir') == null) setDragTarget(''); }}
-      onDragLeave={() => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragTarget(null); }}
-      onDrop={dropOn('')}
+      {...dropZone}
     >
       <style>{ARTIFACT_CSS}</style>
-      <input ref={filesInput} type="file" multiple hidden onChange={onPickFiles} />
-      <input ref={folderInput} type="file" hidden onChange={onPickFiles} {...({ webkitdirectory: '', directory: '' } as any)} />
+      {pickers}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, ...mono }}>
         <span style={{ fontSize: 11, color: 'var(--text-3)' }}>// artifacts</span>
@@ -317,11 +414,24 @@ const ARTIFACT_CSS = `
 .art-row button:hover { color: var(--text); background: var(--surface-2); }
 .art-row button:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 .art-dir.art-drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
-.art-dir.art-drop .art-meta { color: var(--accent); }
+.art-dir.art-drop .art-meta { color: var(--accent-text); }
 .art-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 12px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); text-align: center; transition: border-color 140ms, background 140ms; }
 .art-empty.is-drop { border-color: var(--accent); background: var(--accent-soft); }
-.art-drop-hint { position: sticky; bottom: 0; margin: 4px 6px 2px; padding: 4px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 4px; text-align: center; }
+.art-drop-hint { position: sticky; bottom: 0; margin: 4px 6px 2px; padding: 4px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--accent-text); background: var(--accent-soft); border-radius: 4px; text-align: center; }
 .art-search { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-3); }
 .art-search input { background: transparent; border: none; outline: none; color: var(--text); font-family: var(--font-mono); font-size: 11px; width: 130px; }
 .art-search:focus-within { border-color: var(--accent-line); }
+/* Inside the editor's file tree: rows match .tc-tree-row. */
+.art-in-tree { position: relative; transition: box-shadow 140ms cubic-bezier(.2,.8,.2,1); }
+.art-in-tree.art-panel-drop { box-shadow: inset 0 0 0 1px var(--accent-line); background: var(--accent-soft) !important; }
+.art-in-tree .art-row { min-height: 26px; font-size: 11.5px; color: var(--text-2); border-radius: 0; }
+.art-in-tree .art-row:hover { color: var(--text); }
+.art-in-tree .art-root .art-meta { margin-left: auto; padding-left: 8px; font: 10.5px var(--font-mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.art-in-tree .art-root .art-actions { display: inline-flex; gap: 2px; opacity: 0; transition: opacity 100ms; }
+.art-in-tree .art-root:hover .art-actions, .art-in-tree .art-root:focus-within .art-actions { opacity: 1; }
+.art-in-tree .art-root:hover .art-meta { display: none; }
+.art-in-tree button:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.art-in-tree .art-search input { width: 100%; }
+.art-tree-empty { margin: 2px 8px 6px 22px; padding: 8px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); font-size: 11px; color: var(--text-3); text-align: center; transition: border-color 140ms, background 140ms; }
+.art-tree-empty.is-drop { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
 `;

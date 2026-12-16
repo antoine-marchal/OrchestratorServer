@@ -106,6 +106,10 @@ export interface FlowStoreInterface {
   updatePanOnDrag: (isDraggable: boolean) => void;
   updateZoomOnScroll: (isDraggable: boolean) => void;
   setNodes: (nodes: Node[] | ((nodes: Node[]) => Node[])) => void;
+  // Replace the nodes as one undoable step (e.g. auto-layout).
+  setNodesWithHistory: (nodes: Node[]) => void;
+  // Replace nodes and edges as one undoable step (e.g. deleting a selection).
+  setGraphWithHistory: (nodes: Node[], edges: Edge[]) => void;
   setEdges: (edges: Edge[] | ((edges: Edge[]) => Edge[])) => void;
   addNode: (node: Node) => void;
   removeNode: (nodeId: string) => void;

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, RefreshCw, Trash2, Eye, Play, Loader2, GitBranch } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
+import { ClearExecutionsButton } from './ClearExecutionsButton';
 import StatusBadge from './StatusBadge';
 import ExecIdCell from './ExecIdCell';
 import ExecutionsChart from './ExecutionsChart';
@@ -61,7 +62,6 @@ const ExecutionsList: React.FC = () => {
   const setStatusFilter = (s: ExecutionStatus | 'ALL') => setFilter('status', s === 'ALL' ? undefined : { kind: 'facet', values: [s] });
   const [, setTick] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [clearConfirm, setClearConfirm] = useState(false);
   const [rerunningId, setRerunningId] = useState<string | null>(null);
 
   const handleDelete = async (execId: string) => {
@@ -132,24 +132,13 @@ const ExecutionsList: React.FC = () => {
           </span>
         </div>
         <div className="tc-toolbar">
-          {isAdmin && (
-            <button
-              className={`tc-btn${clearConfirm ? ' danger' : ''}`}
-              onClick={() => {
-                if (!clearConfirm) {
-                  setClearConfirm(true);
-                  setTimeout(() => setClearConfirm(false), 3000);
-                } else {
-                  clearExecutions();
-                  setClearConfirm(false);
-                }
-              }}
-              disabled={executions.length === 0}
-              title={clearConfirm ? 'Click again to confirm' : 'Clear execution history'}
-            >
-              <Trash2 size={13} />{clearConfirm ? 'Confirm clear?' : 'Clear history'}
-            </button>
-          )}
+          <ClearExecutionsButton
+            shown={filtered}
+            filtered={!!search || Object.keys(filters).length > 0}
+            isAdmin={isAdmin}
+            canDelete={canDeleteExec}
+            onClearAll={() => clearExecutions()}
+          />
           <button
             className="tc-btn ghost"
             onClick={handleRefresh}
@@ -199,111 +188,113 @@ const ExecutionsList: React.FC = () => {
         </div>
       ) : (
         <div className="tc-card">
-          <table className="tc-table">
-            <thead>
-              <tr>
-                <th><FilterHeader col={COLS.id} {...fh} /></th>
-                <th><FilterHeader col={COLS.flow} {...fh} /></th>
-                <th><FilterHeader col={COLS.status} {...fh} /></th>
-                <th><FilterHeader col={COLS.worker} {...fh} /></th>
-                <th><FilterHeader col={COLS.branch} {...fh} /></th>
-                <th><FilterHeader col={COLS.trigger} {...fh} /></th>
-                <th><FilterHeader col={COLS.by} {...fh} /></th>
-                <th><FilterHeader col={COLS.started} {...fh} /></th>
-                <th><FilterHeader col={COLS.duration} {...fh} /></th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(exec => {
-                return (
-                  <tr
-                    key={exec.id}
-                    onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
-                  >
-                    <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                        <ExecIdCell id={exec.id} />
-                        {exec.displayName && (
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>
-                            {exec.displayName}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <div className="tc-flow-name">{exec.flowName}</div>
-                      <div className="tc-flow-ns">{exec.namespace}</div>
-                    </td>
-                    <td><StatusBadge status={exec.status} /></td>
-                    <td>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: exec.workerName ? 'var(--text-2)' : 'var(--text-3)' }}>
-                        {exec.workerName || 'server'}
-                      </span>
-                    </td>
-                    <td>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontFamily: 'var(--font-mono)', fontSize: 11, color: exec.branch ? 'var(--accent)' : 'var(--text-3)' }}>
-                        {exec.branch ? <><GitBranch size={11} />{exec.branch}</> : '—'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className="tc-trigger">{exec.triggeredBy}</span>
-                    </td>
-                    <td>
-                      {exec.triggeredUser
-                        ? <span className={looksLikeIp(exec.triggeredUser) ? 'tc-by-ip' : 'tc-by-user'}>{exec.triggeredUser}</span>
-                        : <span className="tc-dash">—</span>}
-                    </td>
-                    <td>
-                      <span className="tc-reltime">{formatRelative(exec.startTime)}</span>
-                    </td>
-                    <td>
-                      <span className="tc-duration">{formatDuration(exec.duration)}</span>
-                    </td>
-                    <td onClick={e => e.stopPropagation()}>
-                      <div className="tc-row-actions">
-                        <button
-                          className="tc-icon-btn"
-                          onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
-                          title="View execution"
-                        >
-                          <Eye size={14} />
-                        </button>
-                        {exec.status === 'RUNNING' && canEdit && (
-                          <button
-                            className="tc-icon-btn danger"
-                            onClick={() => killExecution(exec.id)}
-                            title="Kill execution"
-                          >
-                            <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>Kill</span>
-                          </button>
-                        )}
-                        {exec.status !== 'RUNNING' && canEdit && canRunExec(exec) && (
+          <div className="tc-table-scroll">
+            <table className="tc-table">
+              <thead>
+                <tr>
+                  <th><FilterHeader col={COLS.id} {...fh} /></th>
+                  <th><FilterHeader col={COLS.flow} {...fh} /></th>
+                  <th><FilterHeader col={COLS.status} {...fh} /></th>
+                  <th><FilterHeader col={COLS.worker} {...fh} /></th>
+                  <th><FilterHeader col={COLS.branch} {...fh} /></th>
+                  <th><FilterHeader col={COLS.trigger} {...fh} /></th>
+                  <th><FilterHeader col={COLS.by} {...fh} /></th>
+                  <th><FilterHeader col={COLS.started} {...fh} /></th>
+                  <th><FilterHeader col={COLS.duration} {...fh} /></th>
+                  <th style={{ textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(exec => {
+                  return (
+                    <tr
+                      key={exec.id}
+                      onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
+                    >
+                      <td>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                          <ExecIdCell id={exec.id} />
+                          {exec.displayName && (
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>
+                              {exec.displayName}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="tc-flow-name">{exec.flowName}</div>
+                        <div className="tc-flow-ns">{exec.namespace}</div>
+                      </td>
+                      <td><StatusBadge status={exec.status} /></td>
+                      <td>
+                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: exec.workerName ? 'var(--text-2)' : 'var(--text-3)' }}>
+                          {exec.workerName || 'server'}
+                        </span>
+                      </td>
+                      <td>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, fontFamily: 'var(--font-mono)', fontSize: 11, color: exec.branch ? 'var(--accent)' : 'var(--text-3)' }}>
+                          {exec.branch ? <><GitBranch size={11} />{exec.branch}</> : '—'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="tc-trigger">{exec.triggeredBy}</span>
+                      </td>
+                      <td>
+                        {exec.triggeredUser
+                          ? <span className={looksLikeIp(exec.triggeredUser) ? 'tc-by-ip' : 'tc-by-user'}>{exec.triggeredUser}</span>
+                          : <span className="tc-dash">—</span>}
+                      </td>
+                      <td>
+                        <span className="tc-reltime">{formatRelative(exec.startTime)}</span>
+                      </td>
+                      <td>
+                        <span className="tc-duration">{formatDuration(exec.duration)}</span>
+                      </td>
+                      <td onClick={e => e.stopPropagation()}>
+                        <div className="tc-row-actions">
                           <button
                             className="tc-icon-btn"
-                            onClick={() => handleRerun(exec)}
-                            disabled={rerunningId === exec.id}
-                            title="Re-run (same worker & branch)"
+                            onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
+                            title="View execution"
                           >
-                            {rerunningId === exec.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                            <Eye size={14} />
                           </button>
-                        )}
-                        {canDeleteExec(exec) && (
-                          <button
-                            className="tc-icon-btn danger"
-                            onClick={() => handleDelete(exec.id)}
-                            title="Delete execution"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                          {exec.status === 'RUNNING' && canEdit && (
+                            <button
+                              className="tc-icon-btn danger"
+                              onClick={() => killExecution(exec.id)}
+                              title="Kill execution"
+                            >
+                              <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>Kill</span>
+                            </button>
+                          )}
+                          {exec.status !== 'RUNNING' && canEdit && canRunExec(exec) && (
+                            <button
+                              className="tc-icon-btn"
+                              onClick={() => handleRerun(exec)}
+                              disabled={rerunningId === exec.id}
+                              title="Re-run (same worker & branch)"
+                            >
+                              {rerunningId === exec.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                            </button>
+                          )}
+                          {canDeleteExec(exec) && (
+                            <button
+                              className="tc-icon-btn danger"
+                              onClick={() => handleDelete(exec.id)}
+                              title="Delete execution"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

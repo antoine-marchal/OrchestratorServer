@@ -1,6 +1,6 @@
 {
   "name": "orchestrator-worker",
-  "version": "4.1.1",
+  "version": "4.2.0",
   "description": "Orchestrator remote execution agent",
   "main": "dist/agent.js",
   "scripts": {

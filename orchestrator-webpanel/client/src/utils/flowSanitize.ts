@@ -12,7 +12,7 @@
 // session's localStorage (full nodes are persisted there), so the canvas keeps
 // them across reloads; they just never reach the DB or the git history:
 //   top-level: selected, dragging, resizing, positionAbsolute, width, height, draggable
-//   data:      executionStatus, executionAttempt, output (a node's run result), executionTime
+//   data:      executionStatus, executionAttempt, executionError, output (a node's run result), executionTime
 const stripNode = (n: any) => {
   const { selected, dragging, resizing, positionAbsolute, width, height, draggable, ...rest } = n;
   return {
@@ -21,6 +21,7 @@ const stripNode = (n: any) => {
       ...n.data,
       executionStatus: undefined,
       executionAttempt: undefined,
+      executionError: undefined,
       output: undefined,
       executionTime: undefined,
     },

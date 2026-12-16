@@ -64,24 +64,25 @@ const CustomNode = ({ data, id, selected }: NodeProps<NodeType>) => {
   }, [outputClearCounter]);
   return (
     <div
-      className={`relative ${data.type === 'flow' ? 'bg-emerald-300 dark:bg-emerald-900' : 'bg-gray-300 dark:bg-gray-800'} rounded-lg ${
-        selected
-          ? data.type === 'flow'
-            ? 'ring-2 ring-emerald-500'
-            : 'ring-2 ring-blue-500'
-          : ''
-      }`}
+      className="tc-node relative"
+      data-selected={selected || undefined}
+      data-status={data.executionStatus || undefined}
       onDoubleClick={data.type === 'flow' ? handleFlowNodeDoubleClick : undefined}
     >
       {/* External file indicator */}
       {data.codeFilePath && (
-        <div className="absolute -top-2 -right-2 bg-blue-600 rounded-full p-1 z-20 shadow-md" title={`External file: ${data.codeFilePath}`}>
-          <ExternalLink className="w-3 h-3 text-white" />
+        <div
+          className="absolute -top-2 -right-2 rounded-full p-1 z-20"
+          style={{ background: 'var(--surface-hi)', border: '1px solid var(--border-strong)', color: 'var(--text-2)' }}
+          title={`External file: ${data.codeFilePath}`}
+          aria-label={`External file: ${data.codeFilePath}`}
+        >
+          <ExternalLink className="w-3 h-3" />
         </div>
       )}
       <div
         ref={contentRef}
-        className={`flex flex-col transition-[height] duration-200 'opacity-50  select-none'`}
+        className="flex flex-col transition-[height] duration-200 select-none"
       >
         <NodeResizer
           color="#00000000"
@@ -125,9 +126,12 @@ const CustomNode = ({ data, id, selected }: NodeProps<NodeType>) => {
 
       {isLoading && (
         <div
-          className="absolute inset-0 flex items-center justify-center bg-black/30 rounded-lg pointer-events-none z-10"
+          className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
+          style={{ background: 'color-mix(in srgb, var(--bg) 35%, transparent)', borderRadius: 'var(--r)' }}
+          role="status"
+          aria-label="Node running"
         >
-          <Loader2 className="text-blue-400 animate-spin w-10 h-10" />
+          <Loader2 className="animate-spin w-8 h-8" style={{ color: 'var(--accent-text)' }} />
         </div>
       )}
     </div>

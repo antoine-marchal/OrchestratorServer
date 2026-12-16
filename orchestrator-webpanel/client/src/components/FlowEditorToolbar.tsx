@@ -1,22 +1,23 @@
 import React from 'react';
 import { Panel } from '@xyflow/react';
-import ToolbarButton from './ToolbarButton';
 import NodeCreationMenu from './NodeCreationMenu';
 import {
   Save,
   Upload,
   Trash2,
   PlayCircle,
-  Layout,
+  Network,
   Plus,
   FilePlus,
-  XCircle,
-  Undo,
-  Redo,
+  Square,
+  Undo2,
+  Redo2,
   Copy,
-  Clipboard,
+  ClipboardPaste,
   History,
   BookmarkPlus,
+  Eraser,
+  type LucideIcon,
 } from 'lucide-react';
 
 interface FlowEditorToolbarProps {
@@ -60,6 +61,33 @@ interface FlowEditorToolbarProps {
   onForceSaveVersion?: () => void;
 }
 
+// One flat, tokenised bar (DESIGN.md: The One Blue Rule, Color-Is-State).
+// Icons are neutral; only a pressed toggle takes the cobalt, only the
+// destructive actions turn red, and only on hover.
+const ToolButton: React.FC<{
+  icon: LucideIcon;
+  label: string;
+  shortcut?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  pressed?: boolean;
+  danger?: boolean;
+}> = ({ icon: Icon, label, shortcut, onClick, disabled, pressed, danger }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    aria-label={label}
+    aria-pressed={pressed}
+    title={shortcut ? `${label} (${shortcut})` : label}
+    className={`tc-icon-btn tc-canvas-tool${danger ? ' danger' : ''}${pressed ? ' is-pressed' : ''}`}
+  >
+    <Icon size={15} strokeWidth={1.75} />
+  </button>
+);
+
+const Divider = () => <span className="tc-canvas-toolbar-sep" aria-hidden="true" />;
+
 const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
   embedded = false,
   readOnly = false,
@@ -88,143 +116,52 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
   if (readOnly) return null;
 
   return (
-    <Panel position="top-right" className="flex gap-2 flex-wrap">
-      {/* File Operations Group */}
-      {!embedded && (
-      <div className="flex gap-2 mr-2">
-        <ToolbarButton
-          onClick={createNewFlow}
-          icon={FilePlus}
-          label="New Flow"
-          color="bg-teal-500 hover:bg-teal-600"
-          title="New Flow (Ctrl+N)"
-        />
-        <ToolbarButton
-          onClick={saveFlow}
-          icon={Save}
-          label="Save Flow"
-          color="bg-blue-500 hover:bg-blue-600"
-          title="Save Flow (Ctrl+S)"
-        />
-        <ToolbarButton
-          onClick={loadFlow}
-          icon={Upload}
-          label="Load Flow"
-          color="bg-green-500 hover:bg-green-600"
-          title="Load Flow (Ctrl+O)"
-        />
-      </div>
-      )}
-
-      {/* Flow Operations Group */}
-      <div className="flex gap-2 mr-2">
+    <Panel position="top-right">
+      <div className="tc-canvas-toolbar" role="toolbar" aria-label="Canvas tools">
         {!embedded && (
-          <ToolbarButton
-            onClick={clearFlow}
-            icon={Trash2}
-            label="Erase Flow"
-            color="bg-red-500 hover:bg-red-600"
-            title="Erase Flow (Ctrl+D)"
-          />
+          <>
+            <ToolButton icon={FilePlus} label="New flow" onClick={createNewFlow} />
+            <ToolButton icon={Save} label="Save flow" onClick={saveFlow} />
+            <ToolButton icon={Upload} label="Load flow" onClick={loadFlow} />
+            <Divider />
+          </>
         )}
-        <ToolbarButton
-          onClick={executeFlow}
-          icon={PlayCircle}
-          label="Run Flow"
-          color="bg-yellow-500 hover:bg-yellow-600"
-          title="Run Flow (Ctrl+R)"
-        />
-        <ToolbarButton
-          onClick={stopFlow}
-          icon={XCircle}
-          label="Stop Flow"
-          color="bg-red-600 hover:bg-red-700"
-          title="Stop Flow Execution"
-        />
-      </div>
-
-      {/* History Navigation Group */}
-      <div className="flex gap-2 mr-2">
-        <ToolbarButton
-          onClick={undo}
-          icon={Undo}
-          label="Undo"
-          color={canUndo() ? 'bg-gray-500 hover:bg-gray-600' : 'bg-gray-400'}
-          title="Undo (Ctrl+Z)"
-        />
-        <ToolbarButton
-          onClick={redo}
-          icon={Redo}
-          label="Redo"
-          color={canRedo() ? 'bg-gray-500 hover:bg-gray-600' : 'bg-gray-400'}
-          title="Redo (Ctrl+Y)"
-        />
+        {/* Debug run inside the editor (outputs land on the nodes). The page
+            header's Execute dispatches a recorded server execution instead. */}
+        <ToolButton icon={PlayCircle} label="Run in editor" onClick={executeFlow} />
+        <ToolButton icon={Square} label="Stop running nodes" onClick={stopFlow} danger />
+        <Divider />
+        <ToolButton icon={Undo2} label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo()} />
+        <ToolButton icon={Redo2} label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo()} />
+        <Divider />
+        <ToolButton icon={Copy} label="Copy selected nodes" shortcut="Ctrl+C" onClick={handleCopyNodes} disabled={selectedNodes.length === 0} />
+        <ToolButton icon={ClipboardPaste} label="Paste nodes" shortcut="Ctrl+V" onClick={handlePasteNodes} />
+        <Divider />
+        <ToolButton icon={Network} label="Auto-layout nodes" onClick={handlePrettifyFlow} />
+        <ToolButton icon={Eraser} label="Clear all node outputs" onClick={clearAllOutputs} />
+        {!embedded && <ToolButton icon={Trash2} label="Erase flow" onClick={clearFlow} danger />}
+        {(onToggleVersions || onForceSaveVersion) && <Divider />}
         {onToggleVersions && (
-          <ToolbarButton
-            onClick={onToggleVersions}
-            icon={History}
-            label="Versions"
-            color={versionsVisible ? 'bg-cyan-600 hover:bg-cyan-700' : 'bg-cyan-500 hover:bg-cyan-600'}
-            title="Toggle version history"
-          />
+          <ToolButton icon={History} label={versionsVisible ? 'Hide version history' : 'Show version history'} onClick={onToggleVersions} pressed={!!versionsVisible} />
         )}
         {onForceSaveVersion && (
-          <ToolbarButton
-            onClick={onForceSaveVersion}
-            icon={BookmarkPlus}
-            label="Save Version"
-            color="bg-cyan-500 hover:bg-cyan-600"
-            title="Save a version snapshot now (don't wait for the next autosave)"
-          />
+          <ToolButton icon={BookmarkPlus} label="Save a version now" onClick={onForceSaveVersion} />
         )}
-      </div>
-
-      {/* Clipboard Operations Group */}
-      <div className="flex gap-2 mr-2">
-        <ToolbarButton
-          onClick={handleCopyNodes}
-          icon={Copy}
-          label="Copy"
-          color={selectedNodes.length > 0 ? 'bg-purple-500 hover:bg-purple-600' : 'bg-purple-400'}
-          title="Copy Selected Nodes (Ctrl+C)"
-        />
-        <ToolbarButton
-          onClick={handlePasteNodes}
-          icon={Clipboard}
-          label="Paste"
-          color="bg-purple-500 hover:bg-purple-600"
-          title="Paste Nodes (Ctrl+V)"
-        />
-      </div>
-
-      {/* Utility Operations Group */}
-      <div className="flex gap-2 mr-2">
-        <ToolbarButton
-          onClick={handlePrettifyFlow}
-          icon={Layout}
-          label="Prettify"
-          color="bg-indigo-500 hover:bg-indigo-600"
-          title="Prettify (Ctrl+P)"
-        />
-        <ToolbarButton
-          onClick={clearAllOutputs}
-          icon={XCircle}
-          label="Clear Output"
-          color="bg-orange-500 hover:bg-orange-600"
-          title="Clear All Node Outputs (Ctrl+W)"
-        />
-      </div>
-
-      {/* Add Node Button with Dropdown */}
-      <div className="relative">
-        <ToolbarButton
-          onClick={handleAddNodeClick}
-          icon={Plus}
-          label="Add Node"
-          color="bg-purple-500 hover:bg-purple-600"
-          title="Add Node"
-        />
-        {dropdownMenu && <NodeCreationMenu onAddNode={addNewNode} type="dropdown" />}
+        <Divider />
+        <div className="relative">
+          <button
+            type="button"
+            onClick={handleAddNodeClick}
+            aria-haspopup="menu"
+            aria-expanded={dropdownMenu}
+            className="tc-btn"
+            style={{ height: 28, padding: '0 10px', gap: 6 }}
+          >
+            <Plus size={14} />
+            Add node
+          </button>
+          {dropdownMenu && <NodeCreationMenu onAddNode={addNewNode} type="dropdown" />}
+        </div>
       </div>
     </Panel>
   );

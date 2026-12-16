@@ -1,4 +1,6 @@
 import React from 'react';
+import DraftInput from './DraftInput';
+import { nodeTypeIconClass } from '../../constants/nodeTypes';
 import { useNavigate } from 'react-router-dom';
 import {
   Code2,
@@ -61,9 +63,9 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
     updateNodeData(nodeId, next === 'retry' && !data.retry ? { onError: next, retry: retryCfg } : { onError: next });
   };
   const errorModeMeta = {
-    stop: { Icon: Ban, color: 'text-gray-500', label: 'On error: stop flow (click to change)' },
-    continue: { Icon: ChevronsRight, color: 'text-amber-500', label: 'On error: continue flow (click to change)' },
-    retry: { Icon: RotateCw, color: 'text-blue-500', label: 'On error: retry, then stop (click to change)' },
+    stop: { Icon: Ban, label: 'On error: stop the flow — click for "continue"' },
+    continue: { Icon: ChevronsRight, label: 'On error: continue the flow — click for "retry"' },
+    retry: { Icon: RotateCw, label: 'On error: retry, then stop — click for "stop"' },
   }[onErrorMode];
 
   const handleEditFlowNode = async () => {
@@ -74,41 +76,38 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
   // Re-point a flow node at a different sub-flow AFTER creation (issue 3):
   // opens the "Modify Flow Node" modal (same UI as Create Flow Node).
   const setRepointNodeId = useUIStore(s => s.setRepointNodeId);
-  return (
-    <div className="p-4 border-b border-gray-700 dark:border-gray-300">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+  // Hovering an editable control must not drag the node or pan the canvas.
+  const lockCanvas = {
+    onMouseEnter: () => { updateNodeDraggable(nodeId, false); updatePanOnDrag(false); },
+    onMouseLeave: () => { updateNodeDraggable(nodeId, true); updatePanOnDrag(true); },
+  };
+  const TypeIcon = (() => {
+    switch (data.type) {
+      case 'variable': return Hash;
+      case 'flow': return GitBranch;
+      case 'javascript': return FileCode;
+      case 'jsbackend': return Server;
+      case 'groovy': return Coffee;
+      case 'batch': return Terminal;
+      case 'powershell': return TerminalSquare;
+      case 'python': return Code2;
+      case 'goto': return CornerRightDown;
+      case 'comment': return MessageSquare;
+      default: return Code2;
+    }
+  })();
+  const label = data.label || 'node';
 
-          {(() => {
-            switch (data.type) {
-              case 'variable':
-                return <Hash className="w-5 h-5 text-purple-500 shrink-0" />;
-              case 'flow':
-                return <GitBranch className="w-5 h-5 text-emerald-500 shrink-0" />;
-              case 'javascript':
-                return <FileCode className="w-5 h-5 text-yellow-600 dark:text-yellow-500 shrink-0" />;
-              case 'jsbackend':
-                return <Server className="w-5 h-5 text-blue-500 shrink-0" />;
-              case 'groovy':
-                return <Coffee className="w-5 h-5 text-red-500 shrink-0" />;
-              case 'batch':
-                return <Terminal className="w-5 h-5 text-gray-400 shrink-0" />;
-              case 'powershell':
-                return <TerminalSquare className="w-5 h-5 text-blue-400 shrink-0" />;
-              case 'python':
-                return <Code2 className="w-5 h-5 text-yellow-500 shrink-0" />;
-              case 'goto':
-                return <CornerRightDown className="w-5 h-5 text-yellow-600 dark:text-yellow-400 shrink-0" />;   
-              case 'comment':
-                return <MessageSquare className="w-5 h-5 text-gray-500 shrink-0" />;
-              default:
-                return <Code2 className="w-5 h-5 text-blue-500 shrink-0" />;
-            }
-          })()}
-          <input
+  return (
+    <div className="tc-node-section px-3 py-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <TypeIcon className={`w-4 h-4 shrink-0 ${nodeTypeIconClass(data.type)}`} aria-hidden="true" />
+          <DraftInput
             type="text"
-            value={data.label}
-            onChange={(e) => onLabelChange(e.target.value)}
+            value={data.label || ''}
+            aria-label="Node name"
+            onValueChange={onLabelChange}
             onFocus={(e) => {
               e.target.select();
               setTitleEditing(true);
@@ -117,112 +116,118 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               setTitleEditing(false);
               updateCodeFilePath(nodeId,e.target.value);
             }}
-            onMouseEnter={() => {
-              updateNodeDraggable(nodeId, false);
-              updatePanOnDrag(false);
-            }}
-            onMouseLeave={() => {
-              updateNodeDraggable(nodeId, true);
-              updatePanOnDrag(true);
-            }}
-            className="font-semibold text-black dark:text-white bg-transparent border-none focus:outline-hidden focus:ring-2 focus:ring-blue-500 rounded-sm px-2 w-full"
+            {...lockCanvas}
+            className="tc-node-title bg-transparent border border-transparent rounded-sm px-1.5 py-0.5 w-full min-w-0"
+            style={{ font: '600 13px var(--font-sans)', color: 'var(--text)' }}
           />
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-0.5 shrink-0">
           {data.type !== 'variable' && data.type !== 'flow' && data.type !== 'goto' && (
             <button
-              className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+              type="button"
+              className="tc-node-btn"
               onClick={() => sessionStore.openNodeEditor(nodeId)}
+              aria-label={`Edit code of ${label}`}
+              title="Edit code"
             >
-              <Edit2 className="w-4 h-4 text-blue-500" />
+              <Edit2 className="w-3.5 h-3.5" />
             </button>
           )}
           {data.type === 'flow' && (
             <button
-              className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+              type="button"
+              className="tc-node-btn"
               onClick={handleEditFlowNode}
-              title={data.linkedSessionId ? "Switch to linked session" : "Create session from flow content"}
+              aria-label={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
+              title={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
             >
-              <Edit2 className="w-4 h-4 text-blue-500" />
+              <Edit2 className="w-3.5 h-3.5" />
             </button>
           )}
           {data.type === 'flow' && (
             <button
-              className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+              type="button"
+              className="tc-node-btn"
               onClick={() => setRepointNodeId(nodeId)}
-              title="Modify flow node — re-point to another session or flow"
+              aria-label="Point this node at another flow"
+              title="Point this node at another session or flow"
             >
-              <Link2 className="w-4 h-4 text-emerald-500" />
+              <Link2 className="w-3.5 h-3.5" />
             </button>
           )}
-          {data.type !== 'goto' && (
-          <button
-            className={`p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm ${isNodeExecuting ? 'cursor-not-allowed opacity-50' : ''}`}
-            onClick={onExecute}
-            title={isNodeExecuting ? "Node is already running" : "Execute node"}
-          >
-            <Play className="w-4 h-4 text-green-500" />
-          </button>
+          {data.type !== 'goto' && !isNodeExecuting && (
+            <button
+              type="button"
+              className="tc-node-btn run"
+              onClick={onExecute}
+              aria-label={`Run ${label}`}
+              title="Run this node"
+            >
+              <Play className="w-3.5 h-3.5" />
+            </button>
           )}
-          {data.type !== 'goto' && (
-          <button
-            className={`p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm ${data.isStarterNode ? 'bg-gray-400 dark:bg-gray-700' : ''}`}
-            onClick={() => setStarterNode(nodeId)}
-            title={data.isStarterNode ? "Unset as starter node" : "Set as starter node"}
-          >
-            <Flag className={`w-4 h-4 ${data.isStarterNode ? 'text-yellow-500' : 'text-gray-500'}`} />
-          </button>
-          )}
-          {/* Stop button (shown when node is executing) */}
+          {/* Stop replaces Run while the node executes */}
           {data.type !== 'goto' && isNodeExecuting && (
             <button
-              className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+              type="button"
+              className="tc-node-btn danger"
               onClick={() => stopNodeExecution(nodeId)}
+              aria-label={`Stop ${label}`}
               title="Stop execution"
             >
-              <Square className="w-4 h-4 text-red-500" />
+              <Square className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {data.type !== 'goto' && (
+            <button
+              type="button"
+              className={`tc-node-btn${data.isStarterNode ? ' is-pressed' : ''}`}
+              onClick={() => setStarterNode(nodeId)}
+              aria-pressed={!!data.isStarterNode}
+              aria-label={data.isStarterNode ? 'Starter node — click to unset' : 'Set as starter node'}
+              title={data.isStarterNode ? 'Starter node (click to unset)' : 'Set as starter node'}
+            >
+              <Flag className="w-3.5 h-3.5" />
             </button>
           )}
           {data.type !== 'goto' && data.type !== 'comment' && data.type !== 'variable' && !isNodeExecuting && (
             <button
-              className={`p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm ${onErrorMode !== 'stop' ? 'bg-gray-400 dark:bg-gray-700' : ''}`}
+              type="button"
+              className={`tc-node-btn${onErrorMode !== 'stop' ? ' is-pressed' : ''}`}
               onClick={cycleErrorMode}
+              aria-label={errorModeMeta.label}
               title={errorModeMeta.label}
             >
-              <errorModeMeta.Icon className={`w-4 h-4 ${errorModeMeta.color}`} />
+              <errorModeMeta.Icon className="w-3.5 h-3.5" />
             </button>
           )}
-          {isNodeExecuting ? (
           <button
-            className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
-          >
-            <Trash2 className="w-4 h-4 text-red-500" />
-          </button>
-           ) : (
-            <button
-            className="p-1 hover:bg-gray-400 dark:hover:bg-gray-700 rounded-sm"
+            type="button"
+            className="tc-node-btn danger"
             onClick={onDelete}
+            disabled={isNodeExecuting}
+            aria-label={`Delete ${label}`}
+            title={isNodeExecuting ? 'Stop the node before deleting it' : 'Delete node (Ctrl+Z restores it)'}
           >
-            <Trash2 className="w-4 h-4 text-red-500" />
+            <Trash2 className="w-3.5 h-3.5" />
           </button>
-          )}
         </div>
       </div>
       {/* Retry config row — only when the on-error policy is "retry" */}
       {onErrorMode === 'retry' && data.type !== 'goto' && (
         <div
-          className="mt-2 flex items-center gap-2 text-xs text-black dark:text-white"
-          onMouseEnter={() => { updateNodeDraggable(nodeId, false); updatePanOnDrag(false); }}
-          onMouseLeave={() => { updateNodeDraggable(nodeId, true); updatePanOnDrag(true); }}
+          className="mt-2 flex items-center gap-2 text-xs"
+          style={{ color: 'var(--text-2)' }}
+          {...lockCanvas}
         >
-          <RotateCw className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+          <RotateCw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} aria-hidden="true" />
           <label className="flex items-center gap-1">
             ×
             <input
               type="number" min={1}
               value={retryCfg.maxAttempts}
               onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, maxAttempts: Math.max(1, parseInt(e.target.value) || 1) } })}
-              className="w-12 bg-gray-200 dark:bg-gray-700 border-none rounded-sm px-1 py-0.5 font-mono"
+              className="tc-node-field w-12 px-1 py-0.5"
               title="Total attempts (1 = no retry)"
             />
           </label>
@@ -232,14 +237,15 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="number" min={0}
               value={retryCfg.delaySec}
               onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, delaySec: Math.max(0, parseInt(e.target.value) || 0) } })}
-              className="w-12 bg-gray-200 dark:bg-gray-700 border-none rounded-sm px-1 py-0.5 font-mono"
+              className="tc-node-field w-12 px-1 py-0.5"
               title="Delay before each retry, in seconds"
             />s
           </label>
           <select
             value={retryCfg.backoff}
             onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, backoff: e.target.value as 'fixed' | 'linear' | 'exponential' } })}
-            className="bg-gray-200 dark:bg-gray-700 border-none rounded-sm px-1 py-0.5"
+            className="tc-node-field px-1 py-0.5"
+            aria-label="Retry backoff"
             title="Backoff: fixed (constant), linear (×attempt), exponential (×2^attempt)"
           >
             <option value="fixed">fixed</option>
@@ -251,11 +257,12 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
 
       {/* Value input below title for variables */}
       {data.type === 'variable' && onValueChange && (
-        <input
+        <DraftInput
           type="text"
           value={data.value || ''}
-          onChange={(e) => onValueChange(e.target.value)}
-          className="mt-2 text-base bg-gray-200 dark:bg-gray-700 border-none rounded-sm px-2 py-1 text-black dark:text-white w-full font-mono"
+          onValueChange={onValueChange}
+          className="tc-node-field mt-2 px-2 py-1 w-full"
+          aria-label="Variable value"
           placeholder="Value…"
           onFocus={(e) => {
             e.target.select();

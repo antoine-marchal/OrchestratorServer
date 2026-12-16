@@ -68,6 +68,8 @@ export const useFlowStore = (): FlowStoreInterface => {
       updatePanOnDrag: () => {},
       updateZoomOnScroll: () => {},
       setNodes: () => {},
+      setNodesWithHistory: () => {},
+      setGraphWithHistory: () => {},
       setEdges: () => {},
       addNode: () => {},
       removeNode: () => {},
@@ -105,6 +107,14 @@ export const useFlowStore = (): FlowStoreInterface => {
   // Helper function to update flow state
   const updateFlowState = (updates: Partial<FlowState>) => {
     sessionStore.updateActiveFlowState(updates);
+  };
+
+  // Replace the graph as one undoable step: push the current graph, then the
+  // result, so a single Ctrl+Z brings the previous graph back.
+  const commitGraphWithHistory = (nodes: FlowState['nodes'], edges: FlowState['edges']) => {
+    const before = historyActions.addToHistoryWithState(activeFlowState.nodes, activeFlowState.edges, activeFlowState);
+    const after = historyActions.addToHistoryWithState(nodes, edges, { ...activeFlowState, ...before });
+    updateFlowState({ nodes, edges, ...after });
   };
 
   // Create a session store getter for executors
@@ -206,12 +216,19 @@ export const useFlowStore = (): FlowStoreInterface => {
 
     // Flow management
     clearFlow: () => {
+      // Push the graph, then the empty result, so history[index] is the empty
+      // canvas and a single undo (Ctrl+Z) brings the erased graph back.
+      const before = historyActions.addToHistoryWithState(
+        activeFlowState.nodes,
+        activeFlowState.edges,
+        activeFlowState
+      );
+      const historyUpdate = historyActions.addToHistoryWithState([], [], { ...activeFlowState, ...before });
       updateFlowState({
         nodes: [],
         edges: [],
         flowPath: null,
-        history: [],
-        historyIndex: -1
+        ...historyUpdate
       });
     },
 
@@ -230,6 +247,12 @@ export const useFlowStore = (): FlowStoreInterface => {
         node.id === nodeId ? { ...node, draggable: isDraggable } : node
       ),
     }),
+    setGraphWithHistory: (nodes, edges) => commitGraphWithHistory(nodes, edges),
+    setNodesWithHistory: (nodes) => {
+      const before = historyActions.addToHistoryWithState(activeFlowState.nodes, activeFlowState.edges, activeFlowState);
+      const after = historyActions.addToHistoryWithState(nodes, activeFlowState.edges, { ...activeFlowState, ...before });
+      updateFlowState({ nodes, ...after });
+    },
     setNodes: (nodes) => {
       const newNodes = typeof nodes === 'function' ? nodes(activeFlowState.nodes) : nodes;
       updateFlowState({ nodes: newNodes });
@@ -242,11 +265,10 @@ export const useFlowStore = (): FlowStoreInterface => {
       updateFlowState({ nodes: [...activeFlowState.nodes, node] });
     },
     removeNode: (nodeId) => {
-      console.log(`Removing node ${nodeId}`);
-      updateFlowState({
-        nodes: activeFlowState.nodes.filter(n => n.id !== nodeId),
-        edges: activeFlowState.edges.filter(e => e.source !== nodeId && e.target !== nodeId)
-      });
+      commitGraphWithHistory(
+        activeFlowState.nodes.filter(n => n.id !== nodeId),
+        activeFlowState.edges.filter(e => e.source !== nodeId && e.target !== nodeId),
+      );
     },
     updateNodeData: (nodeId, data, addHistory = true) => {
       if (addHistory) {
@@ -319,16 +341,19 @@ export const useFlowStore = (): FlowStoreInterface => {
         ...node,
         data: {
           ...node.data,
-          output: undefined
+          output: undefined,
+          executionStatus: undefined,
+          executionError: undefined,
         }
       })),
       outputClearCounter: activeFlowState.outputClearCounter + 1,
     }),
 
     // Connection management
-    removeConnection: (edgeId) => updateFlowState({
-      edges: activeFlowState.edges.filter((edge) => edge.id !== edgeId)
-    }),
+    removeConnection: (edgeId) => commitGraphWithHistory(
+      activeFlowState.nodes,
+      activeFlowState.edges.filter((edge) => edge.id !== edgeId),
+    ),
     moveConnection: (nodeId, type, edgeId, direction) => {
       const relevantEdges = activeFlowState.edges.filter(edge =>
         type === 'input' ? edge.target === nodeId : edge.source === nodeId

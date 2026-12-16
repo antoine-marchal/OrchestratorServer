@@ -106,3 +106,21 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
     iconColor: 'text-yellow-400',
   }
 ];
+
+// Icon colour per node type: the editor's long-standing colour code
+// (JS yellow, Backend JS blue, Groovy red, Python yellow, …). Used by the node
+// header, the file tree and the add-node menu so the three always agree.
+export const NODE_TYPE_ICON_CLASS: Record<string, string> = {
+  variable: 'text-purple-500',
+  flow: 'text-emerald-500',
+  javascript: 'text-yellow-600',
+  jsbackend: 'text-blue-500',
+  groovy: 'text-red-500',
+  batch: 'text-gray-400',
+  powershell: 'text-blue-400',
+  python: 'text-yellow-500',
+  shell: 'text-green-500',
+  goto: 'text-yellow-600',
+  comment: 'text-gray-500',
+};
+export const nodeTypeIconClass = (type?: string): string => NODE_TYPE_ICON_CLASS[type || ''] || 'text-blue-500';
