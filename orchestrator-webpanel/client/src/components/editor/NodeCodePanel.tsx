@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Bot } from 'lucide-react';
+import { AssistantContext } from './assistant/context';
 import Editor, { OnMount, BeforeMount } from '@monaco-editor/react';
 import type { editor, IDisposable } from 'monaco-editor';
 import { ArrowLeft, FileCode, Save, HelpCircle, X, Play, Square, Check, AlertCircle, Loader2 } from 'lucide-react';
@@ -14,7 +16,7 @@ const languageToMonacoLang: Record<string, string> = {
   // jsbackend runs as .mts on Node >= 22.6 (types stripped), so it is edited
   // as TypeScript: TS syntax is highlighted and valid; plain JS stays valid.
   javascript: 'javascript', jsbackend: 'typescript', playwright: 'javascript',
-  groovy: 'java', batch: 'bat', powershell: 'powershell', python: 'python',
+  groovy: 'java', batch: 'bat', powershell: 'powershell', python: 'python', shell: 'shell',
 };
 
 const FORMATTABLE = new Set(['javascript', 'jsbackend', 'playwright']);
@@ -105,13 +107,13 @@ async function prettierFormat(code: string, language: string): Promise<string> {
 
 interface NodeCodePanelProps {
   nodeId: string;
+  editorRef: React.RefObject<editor.IStandaloneCodeEditor | null>;
 }
 
-export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
+export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef }) => {
   const { theme } = useTheme();
   const { nodes, updateNodeData, executeNode, stopNodeExecution, nodeLoading } = useFlowStore();
   const sessionStore = useSessionStore();
-  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
   const disposablesRef = useRef<IDisposable[]>([]);
 
   const node = nodes.find(n => n.id === nodeId);
@@ -120,6 +122,7 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
   const [value, setValue] = useState(node?.data?.code || '');
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
+  const assistant = React.useContext(AssistantContext);
   const [formatError, setFormatError] = useState<string | null>(null);
   const [monacoTheme, setMonacoTheme] = useState<string>(theme === 'dark' ? 'vs-dark' : 'light');
   const monacoRef = useRef<any>(null);
@@ -250,13 +253,18 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
     const handler = (e: KeyboardEvent) => {
       // Inside Monaco, Escape belongs to the editor (see the command above).
       const inMonaco = (e.target as HTMLElement | null)?.closest?.('.monaco-editor');
-      if (e.key === 'Escape' && !inMonaco) { e.preventDefault(); handleCloseRef.current(); }
+      if (document.querySelector('dialog[open]') || (e.target as HTMLElement)?.closest?.('.ai-panel')) return;
+      if (e.key === 'Escape' && !inMonaco) {
+        e.preventDefault();
+        if (assistant?.open) assistant.toggle();
+        else handleCloseRef.current();
+      }
       const isSave = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
       if (isSave) { e.preventDefault(); handleSaveRef.current(); }
     };
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, []);
+  }, [assistant]);
 
   if (!node) return (
     <div className="flex items-center justify-center h-full text-sm" style={{ color: 'var(--text-3)' }}>Node not found</div>
@@ -264,13 +272,17 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId }) => {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
+      <div className="flex flex-wrap items-center gap-3 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
         <button onClick={handleDone} className="tc-btn ghost" style={{ height: 28, padding: '0 8px', gap: 4, fontSize: 12 }} title="Save and return to the graph (Esc)">
           <ArrowLeft size={12} />
           Graph
         </button>
         <span className="text-sm font-medium flex-1 truncate" style={{ color: 'var(--text)' }}>{node.data?.label || nodeId}</span>
         <span className="px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{language}</span>
+        <button className="tc-btn ghost" aria-expanded={assistant?.open} onClick={assistant?.toggle}
+          style={{ height: 26, padding: '0 8px', gap: 5, color: assistant?.open ? 'var(--accent-text)' : undefined }}>
+          <Bot size={15}/> AI
+        </button>
         {FORMATTABLE.has(language) && (
           <button onClick={formatWithPrettier} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
             <FileCode size={12} />

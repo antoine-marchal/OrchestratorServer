@@ -39,3 +39,4 @@ export const userRepository = new UserRepository();
 export const secretRepository = new SecretRepository();
 export const scheduleRepository = new ScheduleRepository();
 export const triggerTokenRepository = new TriggerTokenRepository();
+export const aiSettingsRepository = new BaseRepository('ai_settings');

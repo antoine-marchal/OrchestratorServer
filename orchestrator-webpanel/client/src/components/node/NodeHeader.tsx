@@ -136,8 +136,12 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           {data.type === 'flow' && (
             <button
               type="button"
-              className="tc-node-btn"
-              onClick={handleEditFlowNode}
+              className="tc-node-btn nodrag"
+              onClick={event => {
+                // React Flow selects the parent on bubble, after the child has opened.
+                event.stopPropagation();
+                void handleEditFlowNode();
+              }}
               aria-label={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
               title={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
             >

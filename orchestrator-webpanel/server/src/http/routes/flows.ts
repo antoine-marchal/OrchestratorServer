@@ -155,6 +155,10 @@ router.put('/:id', requireFlowEditAccess, async (req: Request, res: Response) =>
     }
     const col = flowRepository;
     let flow = await col.findOne({ _id: req.params.id });
+    const expected = req.body.expectedUpdatedAt;
+    const conflict = () => res.status(409).json({ error: { code: 'CONFLICT', message: 'This flow changed. Refresh and review the latest version.' } }) as any;
+    if (expected !== undefined && (typeof expected !== 'string' || flow?.updatedAt !== expected ||
+        (flow.activeBranch || 'main') !== req.body.expectedBranch)) return conflict();
     if (!flow) {
       const { name = 'Untitled', namespace = 'default', description = '', nodes = [], edges = [], workerId = '', artifacts = [] } = req.body;
       const owner = (req as any).user?.login || 'unknown';
@@ -165,7 +169,9 @@ router.put('/:id', requireFlowEditAccess, async (req: Request, res: Response) =>
       for (const key of ['name', 'namespace', 'description', 'nodes', 'edges', 'workerId', 'artifacts', 'owner', 'variants']) {
         if (req.body[key] !== undefined) updates[key] = req.body[key];
       }
-      await col.update({ _id: req.params.id }, { $set: updates });
+      const condition = expected === undefined ? {} : { updatedAt: expected, activeBranch: flow.activeBranch ?? { $exists: false } };
+      const count = await col.update({ _id: req.params.id, ...condition }, { $set: updates });
+      if (expected !== undefined && !count) return conflict();
       flow = await col.findOne({ _id: req.params.id });
     }
     // History now lives in git: commit the saved state onto the active branch.

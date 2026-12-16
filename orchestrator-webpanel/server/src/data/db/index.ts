@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 
 const COLLECTION_NAMES = [
-  'users', 'roles', 'secrets', 'flows', 'executions', 'execution_logs',
+  'ai_settings', 'users', 'roles', 'secrets', 'flows', 'executions', 'execution_logs',
   'schedules', 'trigger_tokens', 'workers', 'worker_jobs', 'artifact_blobs', 'artifact_chunks', 'artifact_manifests', 'sessions',
   'git_objects', 'git_object_chunks', 'git_refs',
 ] as const;
@@ -54,10 +54,10 @@ class MongoCollection implements ICollection {
     return doc;
   }
 
-  async update(query: object, update: object, options: { multi?: boolean } = {}): Promise<number> {
+  async update(query: object, update: object, options: { multi?: boolean; upsert?: boolean } = {}): Promise<number> {
     const result = options.multi
       ? await this.col.updateMany(query, update)
-      : await this.col.updateOne(query, update);
+      : await this.col.updateOne(query, update, { upsert: options.upsert ?? false });
     return result.modifiedCount ?? result.matchedCount ?? 0;
   }
 

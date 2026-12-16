@@ -1,5 +1,6 @@
 import type { Node } from '../types/xyflow';
 
+import { replayLinked } from './linkedHistory';
 import { useSessionStore } from './sessionStore';
 import { pathUtils } from '../utils/pathUtils';
 import { apiClient } from '../utils/apiClient';
@@ -203,8 +204,8 @@ export const useFlowStore = (): FlowStoreInterface => {
     canUndo: () => historyActions.canUndo(activeFlowState),
     canRedo: () => historyActions.canRedo(activeFlowState),
     addToHistory: () => historyActions.addToHistory(activeFlowState, updateFlowState),
-    undo: () => historyActions.undo(activeFlowState, updateFlowState),
-    redo: () => historyActions.redo(activeFlowState, updateFlowState),
+    undo: () => replayLinked(activeFlowState, -1) && historyActions.undo(activeFlowState, updateFlowState),
+    redo: () => replayLinked(activeFlowState, 1) && historyActions.redo(activeFlowState, updateFlowState),
 
     // Clipboard actions
     copySelectedNodes: (nodeIds: string[]) =>

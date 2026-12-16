@@ -1,0 +1,34 @@
+.ai-dialog {
+  margin: auto;
+  width: min(510px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+  border-radius: 10px;
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px #0004;
+  font-size: 13px;
+}
+.ai-dialog::backdrop { background: #070e1980; }
+.ai-dialog p { color: var(--text-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ai-dialog label { display: block; margin: 16px 0 6px; font-weight: 500; }
+.ai-dialog label.flex { display: flex; }
+.ai-dialog input:not([type=checkbox]), .ai-dialog select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  background: var(--bg-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  color: var(--text);
+  accent-color: var(--accent);
+}
+.ai-dialog label input:not([type=checkbox]), .ai-dialog p:not(:empty) { margin-top: 6px; }
+.ai-dialog [aria-pressed=true], .ai-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ai-dialog [role=alert] { color: var(--err); }
+.ai-dialog input::placeholder { color: var(--text-2); }

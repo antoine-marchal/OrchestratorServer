@@ -931,6 +931,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
   const [showVersions, setShowVersions] = useState(false);
   const [transfer, setTransfer] = useState<{ mode: 'upload' | 'download'; items: Array<{ name: string; pct: number; done: boolean; error?: string }> } | null>(null);
   const artifacts = flow.artifacts || [];
+  const artifactPaths = useMemo(() => flow.artifacts?.map(a => a.name) ?? [], [flow.artifacts]);
 
   useEffect(() => {
     if (initializedRef.current === flow.id) return;
@@ -1083,6 +1084,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
 
       <div className="flex-1 min-h-0">
         <EditorLayout
+          artifactPaths={artifactPaths}
           graphPanel={
             <FlowEditor
               embedded

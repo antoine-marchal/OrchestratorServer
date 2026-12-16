@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSessionStore } from '../../store/sessionStore';
+import type { editor } from 'monaco-editor';
+import { AssistantContext } from './assistant/context';
+import { AssistantPanel } from './assistant/AssistantPanel';
 import NodeFileTree from './NodeFileTree';
 import NodeCodePanel from './NodeCodePanel';
 import VersionHistoryPanel from './VersionHistoryPanel';
 
 interface EditorLayoutProps {
   graphPanel: React.ReactNode;
+  artifactPaths?: string[];
   embedded?: boolean;
   flowId?: string;
   showVersions?: boolean;
@@ -14,8 +18,17 @@ interface EditorLayoutProps {
   treeExtra?: React.ReactNode;
 }
 
-export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, showVersions, onToggleVersions: _onToggleVersions, treeExtra }) => {
-  void _onToggleVersions; // visibility controlled by parent; nothing to do here.
+export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, showVersions, onToggleVersions, treeExtra, artifactPaths = [] }) => {
+  const [open, setOpen] = useState(false);
+  const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const assistant = React.useMemo(() => ({
+    open,
+    toggle: () => {
+      if (!open && showVersions) onToggleVersions?.();
+      setOpen(!open);
+    },
+  }), [open, showVersions, onToggleVersions]);
+  useEffect(() => { if (showVersions) setOpen(false); }, [showVersions]);
   const sessionStore = useSessionStore();
   const flowState = sessionStore.getActiveFlowState();
   const activeCard = flowState?.activeCard ?? 'graph';
@@ -80,14 +93,20 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
         <div style={{ width: 3, height: 24, borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' }} />
       </div>
 
-      {/* Main panel — switches between graph and code editor */}
-      <div className="flex-1 overflow-hidden">
-        {activeCard === 'code' && editingNodeId ? (
-          <NodeCodePanel nodeId={editingNodeId} />
-        ) : (
-          graphPanel
-        )}
-      </div>
+      <AssistantContext.Provider value={assistant}>
+        {/* Main panel — switches between graph and code editor */}
+        <div className="flex-1 overflow-hidden">
+          {activeCard === 'code' && editingNodeId ? (
+            <NodeCodePanel key={editingNodeId} nodeId={editingNodeId} editorRef={editorRef} />
+          ) : (
+            graphPanel
+          )}
+        </div>
+
+        <AssistantPanel key={JSON.stringify([flowId, sessionStore.activeSessionId, activeCard, editingNodeId])}
+          flowId={flowId} editorRef={editorRef} nodeId={activeCard === 'code' ? editingNodeId : null}
+          artifactPaths={artifactPaths} narrow={narrow}/>
+      </AssistantContext.Provider>
 
       {showVersions && narrow && (
         <div

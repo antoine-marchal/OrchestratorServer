@@ -2,7 +2,7 @@
 
 **Version précédente :** 4.0.0 (7 novembre 2026)
 
-La 4.2 apporte l'authentification Kerberos, le TypeScript dans les briques Backend JS, un nouveau stockage des artefacts par contenu et une refonte de l'éditeur de flows (DAG). Flux, données (NeDB comme MongoDB), API et configuration `.env` restent compatibles avec la 4.0.
+La 4.2 intègre un assistant IA dans le graphe (DAG) et l'éditeur de scripts Monaco. Elle apporte aussi l'authentification Kerberos, le TypeScript dans les briques Backend JS, un nouveau stockage des artefacts par contenu et une refonte de l'éditeur de flows. Flux, données (NeDB comme MongoDB), API et configuration `.env` restent compatibles avec la 4.0.
 
 > Rédigée à partir de l'historique git depuis la 4.0.0 et des modifications en cours sur la branche `main`, pas encore commitées au moment de l'écriture. À relire avant publication.
 
@@ -30,12 +30,21 @@ La 4.2 apporte l'authentification Kerberos, le TypeScript dans les briques Backe
 ## 3. Interface web — éditeur de flows
 
 ### Fiabilité
+- **Ouverture d'un sous-flow.** Le bouton de modification d'une brique `flow` ouvre la session liée sans y recopier la brique du parent.
 - **Raccourcis clavier.** Seuls Ctrl+Z, Ctrl+Y (ou Ctrl+Shift+Z), Ctrl+C et Ctrl+V restent actifs. Les anciens raccourcis Ctrl+D (effacer le flow), Ctrl+R, Ctrl+N, Ctrl+P et Ctrl+W sont supprimés : ils détruisaient le flow ou détournaient ceux du navigateur. Aucun raccourci ne s'applique pendant la saisie dans un champ.
 - **Annulation.**
   - Effacer le flow demande une confirmation et s'annule avec Ctrl+Z.
   - S'annulent aussi : la mise en page automatique, l'ajout, la duplication et la suppression de briques, et la suppression de liens.
 - **Mise en page automatique (Prettify) corrigée.** Elle produisait des positions `NaN` qui rendaient le canevas vide de façon permanente.
 - **Champs des briques** (nom, valeur de variable, conditions goto, commentaires) : le curseur ne saute plus à la fin pendant la saisie.
+
+### Assistant IA dans le DAG et Monaco
+- **Configuration.** Dans **Admin → AI Settings**, un administrateur choisit l'adresse d'une API compatible OpenAI `/v1`, le modèle par défaut pour tous et, si nécessaire, l'authentification Kerberos (Negotiate). Depuis Monaco, chaque utilisateur peut personnaliser ces réglages pour son compte et revenir aux valeurs par défaut.
+- **Conversation.** Le panneau de droite se replie, s'agrandit et se redimensionne. Il conserve l'historique dans l'onglet du navigateur et permet de déplier le raisonnement lorsque le modèle le fournit.
+- **Dans Monaco**, l'assistant crée ou modifie un script en tenant compte du langage, des variables et des entrées et sorties de la brique. Un comparatif montre les changements avant validation. Pour Backend JS, l'assistant vérifie que le code proposé utilise JavaScript ESM ou du TypeScript à types effaçables, sans `require()` ni `enum`.
+- **Dans le DAG**, l'assistant peut créer, renommer, relier et réorganiser les briques. Il peut aussi parcourir les sous-flows imbriqués et modifier leurs briques depuis le graphe parent. Chaque proposition cible un seul flow. L'aperçu indique son chemin complet et signale les références partagées avant validation.
+- **Validation.** Si le modèle répète le type actuel d'une brique ou un lien existant, l'éditeur accepte les autres modifications valides sans dupliquer le lien. Il refuse les changements de type et les cibles ambiguës. Pour un flow de bibliothèque, l'enregistrement est bloqué si la version ou la branche a changé depuis l'aperçu.
+- **Données envoyées au modèle.** Depuis le DAG, les scripts et les définitions des sous-flows sont inclus par défaut. Vous pouvez les exclure ou choisir d'ajouter les valeurs des variables. Pour les artefacts, seule l'arborescence est transmise. Vérifiez que les scripts et les messages ne contiennent aucun secret avant l'envoi.
 
 ### Lisibilité de l'exécution
 - **Brique en échec :** bordure rouge, légende `// failed` et message d'erreur dans la brique. Le détail se déplie. Avant, on voyait un `null` vert.

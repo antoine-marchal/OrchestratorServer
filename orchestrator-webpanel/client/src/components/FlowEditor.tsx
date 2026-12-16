@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom';
 import FlowNodeCreationModal from './FlowNodeCreationModal';
 import FlowEditorToolbar from './FlowEditorToolbar';
+import { AssistantContext } from './editor/assistant/context';
 import NodeCreationMenu from './NodeCreationMenu';
 import { useContextMenu, type ContextMenuItem } from './ContextMenu';
 import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network } from 'lucide-react';
@@ -232,6 +233,14 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     // Note: pasteNodes now handles deselection internally
   }, [pasteNodes]);
 
+  const assistantOpen = React.useContext(AssistantContext)?.open;
+  useEffect(() => {
+    const fit = () => requestAnimationFrame(() => requestAnimationFrame(() => fitView({ padding: 0.2, maxZoom: 1.5 })));
+    if (assistantOpen) fit();
+    window.addEventListener('ai-graph-applied', fit);
+    return () => window.removeEventListener('ai-graph-applied', fit);
+  }, [fitView, assistantOpen]);
+
   const handlePrettifyFlow = () => {
     // Only layout non-comment nodes
     const nonCommentNodes = nodes.filter((n) => n.type !== 'comment');
@@ -304,6 +313,9 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
 
   const onNodesChange: OnNodesChange = useCallback(
     (changes) => {
+      // Selection and measurement events can outlive their canvas. Never
+      // apply the old graph to the session that just became active.
+      if (useSessionStore.getState().activeSessionId !== activeSessionId) return;
       // Check if any of the changes is a position change (dragging)
       const hasDragChange = changes.some(
         (change) => change.type === 'position' && change.dragging !== undefined
@@ -339,7 +351,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         setNodes((nds) => applyNodeChanges(changes, nds));
       }
     },
-    [setNodes, isDragging, nodes, addToHistory]
+    [setNodes, isDragging, nodes, addToHistory, activeSessionId]
   );
 
   // Build dashed, labeled edges for forwardInput + restyle real edges if they match

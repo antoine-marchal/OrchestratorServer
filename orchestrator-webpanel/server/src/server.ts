@@ -18,6 +18,7 @@ import { gcArtifacts, putArtifacts } from './domain/execution/artifactStore';
 import jobsRouter from './http/routes/jobs';
 import flowsRouter from './http/routes/flows';
 import executionsRouter from './http/routes/executions';
+import aiRouter from './http/routes/ai';
 import usersRouter from './http/routes/users';
 import secretsRouter from './http/routes/secrets';
 import schedulesRouter from './http/routes/schedules';
@@ -150,6 +151,7 @@ app.get('/api/v1/ping', (_req, res) => {
 app.use('/api/v1', usersRouter);
 
 // Protected routes — job/flow routes use session token for legacy compatibility
+app.use('/api/v1/ai', authMiddleware, aiRouter);
 app.use('/api/v1/jobs', authMiddleware, jobsRouter);
 app.use('/api/v1/flows', authMiddleware, flowsRouter);
 app.use('/api/v1/executions', authMiddleware, executionsRouter);

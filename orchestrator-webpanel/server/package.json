@@ -18,7 +18,7 @@
   "pkg": {
     "assets": [
       "dist/webpanel/**/*",
-      "dist/groovyExec.jar"
+      "dist/groovyExec.jar", "node_modules/kerberos/build/Release/kerberos.node"
     ],
     "targets": [
       "node24-win-x64",
@@ -53,5 +53,8 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "optionalDependencies": {
+    "kerberos": "^7.0.0"
   }
 }

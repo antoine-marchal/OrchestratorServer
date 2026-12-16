@@ -342,7 +342,13 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
         variants: updated.variants || [],
       };
       if ('artifacts' in data) body.artifacts = (data as any).artifacts || [];
-      return flowsApi.update(id, body).then(() => undefined).catch(err => { console.error(err); });
+      return flowsApi.update(id, body).then(saved => {
+        // Keep the server revision for conditional edits, unless another local
+        // change superseded this save while the request was in flight.
+        if (saved?.updatedAt && getFlows().find(f => f.id === id) === updated) {
+          get().updateFlowLocal(id, { updatedAt: saved.updatedAt });
+        }
+      }).catch(err => { console.error(err); });
     },
 
     updateFlowLocal: (id, data) => {

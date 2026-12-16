@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Users, Lock, Plus, Trash2, Key,
+  Settings, Users, Lock, Plus, Trash2, Key,
   Eye, EyeOff, ChevronDown, ChevronRight,
   AlertCircle, Search, ShieldCheck, RefreshCw,
 } from 'lucide-react';
+import { AiSettingsDialog } from '../AiSettingsDialog';
 import { usersApi, secretsApi, workersApi } from '../../api';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -15,6 +16,7 @@ import { RoleBadge } from './RoleBadge';
 
 export const AdminLayout: React.FC = () => {
   const { canManageUsers, canRevealSecret, canDeleteSecret, canCreateSecret } = useAuth();
+  const [settings, setSettings] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>(canManageUsers ? 'users' : 'secrets');
 
   /* ── Users state ── */
@@ -218,6 +220,8 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         <div className="tc-toolbar">
+          {canManageUsers && <button className="tc-btn" onClick={() => setSettings(true)}><Settings size={14}/> AI Settings</button>}
+          {settings && canManageUsers && <AiSettingsDialog workspace close={() => setSettings(false)}/>}
           {/* Tab switcher */}
           {canManageUsers && (
             <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 3 }}>

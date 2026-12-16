@@ -94,7 +94,11 @@ class ApiClient {
     return this.refreshPromise;
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}, retryAfterRefresh = true): Promise<T> {
+  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    return (await this.requestResponse(endpoint, options)).json();
+  }
+
+  async requestResponse(endpoint: string, options: RequestInit = {}, retryAfterRefresh = true): Promise<Response> {
     const url = `${this.baseUrl}${endpoint}`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -108,7 +112,7 @@ class ApiClient {
 
     if (response.status === 401) {
       if (retryAfterRefresh && await this.tryRefresh()) {
-        return this.request<T>(endpoint, options, false);
+        return this.requestResponse(endpoint, options, false);
       }
       clearJwt();
       window.location.hash = '/login';
@@ -120,7 +124,7 @@ class ApiClient {
       throw new Error(err.error?.message || err.message || `HTTP ${response.status}`);
     }
 
-    return response.json();
+    return response;
   }
 
   async ping(): Promise<{ status: string; version: string }> {
