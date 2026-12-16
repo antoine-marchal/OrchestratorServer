@@ -5,16 +5,15 @@ import { http } from '../transport/httpClient';
 import { WORKER_NAME, EXECUTION_DIR } from '../config';
 import { executeNode } from '../runtimes';
 import { resolveSecrets } from './secrets';
-import { ensureArtifactsExtracted, markExecNodeStart, markExecNodeEnd } from './artifacts';
+import { ensureArtifactsExtracted, markExecNodeStart, markExecNodeEnd, jobHasArtifacts } from './artifacts';
 
 export async function executeJob(workerId: string, job: any): Promise<void> {
   const jobId = job._id;
-  const artifactRefs: Array<{name: string; sha?: string; data?: string}> = job.artifacts || [];
   // Artifacts are extracted once per flow execution and shared across its nodes
   // (see artifacts.ts). Fall back to the jobId when a job has no executionId so
   // a stray node still gets its own cleanup bucket.
   const execKey: string = job.executionId || jobId;
-  const hasArtifacts = artifactRefs.length > 0;
+  const hasArtifacts = jobHasArtifacts(job);
   const onLog = (type: 'log' | 'error', message: string) => {
     http.post(`/api/v1/workers/${workerId}/jobs/${jobId}/log`, { type, message }).catch(() => {});
   };
@@ -23,7 +22,7 @@ export async function executeJob(workerId: string, job: any): Promise<void> {
     onLog('log', `[worker] running ${job.node?.type ?? 'node'} on "${WORKER_NAME}" (${process.platform}, cwd=${EXECUTION_DIR})`);
 
     if (hasArtifacts) {
-      await ensureArtifactsExtracted(workerId, jobId, execKey, artifactRefs, onLog);
+      await ensureArtifactsExtracted(workerId, job, execKey, onLog);
       markExecNodeStart(execKey);
     }
 

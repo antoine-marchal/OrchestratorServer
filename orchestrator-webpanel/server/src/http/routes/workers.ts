@@ -6,7 +6,7 @@ import { workerJobRepository, workerRepository } from '../../data/repositories';
 import { authMiddleware } from '../middleware/auth';
 import { emitJobLog } from '../../domain/execution/nodeExecutor';
 import { extractSecretNames, resolveSecretValues } from '../../domain/secrets/secretService';
-import { getArtifactBase64, getArtifactSize, artifactChunks } from '../../domain/execution/artifactStore';
+import { getArtifactBase64, getArtifactSize, artifactChunks, getArtifactBuffer, getArtifactManifest, packHeader, SHA256_RE } from '../../domain/execution/artifactStore';
 import type { WorkerAccess } from '../../data/models/Worker';
 import {
   hashWorkerToken,
@@ -208,6 +208,56 @@ router.post('/:id/jobs/:jobId/secrets', workerAuth, async (req: Request, res: Re
   }
 });
 
+// Artifact refs of a worker job: its manifest (current) or inline refs (legacy /
+// small sets). Manifests are immutable, so they are cached in memory.
+const manifestCache = new Map<string, Array<{ name: string; sha: string; size?: number }>>();
+async function jobArtifactRefs(job: any): Promise<Array<{ name: string; sha: string; size?: number }>> {
+  if (typeof job?.artifactManifest === 'string') {
+    let m = manifestCache.get(job.artifactManifest);
+    if (!m) {
+      m = (await getArtifactManifest(job.artifactManifest)) || [];
+      if (manifestCache.size > 50) manifestCache.delete(manifestCache.keys().next().value as string);
+      manifestCache.set(job.artifactManifest, m);
+    }
+    return m;
+  }
+  return (job?.artifacts || []).filter((a: any) => a && typeof a.sha === 'string');
+}
+
+// Full artifact ref list of a job (the worker caches it per manifest id).
+router.get('/:id/jobs/:jobId/artifacts/manifest', workerAuth, async (req: Request, res: Response) => {
+  try {
+    const job = await workerJobRepository.findOne({ _id: req.params.jobId, workerId: req.params.id });
+    if (!job) return res.status(404).json({ error: 'Job not found' }) as any;
+    res.json({ id: job.artifactManifest || null, entries: await jobArtifactRefs(job) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Many small bodies in one response (pack format, see artifactStore): one
+// request instead of thousands for a node_modules folder. Only shas referenced
+// by this job are served. Large bodies should use the /raw stream instead.
+router.post('/:id/jobs/:jobId/artifacts/pack', workerAuth, async (req: Request, res: Response) => {
+  try {
+    const job = await workerJobRepository.findOne({ _id: req.params.jobId, workerId: req.params.id });
+    if (!job) return res.status(404).json({ error: 'Job not found' }) as any;
+    const wanted: string[] = Array.isArray(req.body?.shas) ? req.body.shas.filter((x: any) => typeof x === 'string' && SHA256_RE.test(x)) : [];
+    const allowed = new Set((await jobArtifactRefs(job)).map((r) => r.sha));
+    res.setHeader('Content-Type', 'application/octet-stream');
+    for (const sha of new Set(wanted)) {
+      if (!allowed.has(sha)) continue;
+      const buf = await getArtifactBuffer(sha);
+      if (!buf) continue; // absent bodies are simply omitted; the worker reports them
+      if (!res.write(packHeader(sha, buf.length))) await new Promise<void>(r => res.once('drain', r));
+      if (!res.write(buf)) await new Promise<void>(r => res.once('drain', r));
+    }
+    res.end();
+  } catch (err: any) {
+    if (!res.headersSent) res.status(500).json({ error: err.message }); else res.destroy(err);
+  }
+});
+
 // Worker fetches one artifact body (base64) referenced by its job. Bodies are
 // content-addressed and stored once (artifactStore) instead of inlined per job;
 // the worker pulls each on demand right before extraction. Only shas actually
@@ -217,7 +267,7 @@ router.get('/:id/jobs/:jobId/artifacts/:sha', workerAuth, async (req: Request, r
     const col = workerJobRepository;
     const job = await col.findOne({ _id: req.params.jobId, workerId: req.params.id });
     if (!job) return res.status(404).json({ error: 'Job not found' }) as any;
-    const ref = (job.artifacts || []).find((a: any) => a && a.sha === req.params.sha);
+    const ref = (await jobArtifactRefs(job)).find((a: any) => a && a.sha === req.params.sha);
     if (!ref) return res.status(404).json({ error: 'Artifact not referenced by this job' }) as any;
     const data = await getArtifactBase64(req.params.sha);
     if (data == null) return res.status(404).json({ error: 'Artifact blob not found' }) as any;
@@ -236,7 +286,7 @@ router.get('/:id/jobs/:jobId/artifacts/:sha/raw', workerAuth, async (req: Reques
     const col = workerJobRepository;
     const job = await col.findOne({ _id: req.params.jobId, workerId: req.params.id });
     if (!job) return res.status(404).json({ error: 'Job not found' }) as any;
-    const ref = (job.artifacts || []).find((a: any) => a && a.sha === req.params.sha);
+    const ref = (await jobArtifactRefs(job)).find((a: any) => a && a.sha === req.params.sha);
     if (!ref) return res.status(404).json({ error: 'Artifact not referenced by this job' }) as any;
     const size = await getArtifactSize(req.params.sha);
     if (size == null) return res.status(404).json({ error: 'Artifact blob not found' }) as any;

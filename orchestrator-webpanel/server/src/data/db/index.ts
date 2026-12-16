@@ -4,7 +4,7 @@ import os from 'os';
 
 const COLLECTION_NAMES = [
   'users', 'roles', 'secrets', 'flows', 'executions', 'execution_logs',
-  'schedules', 'trigger_tokens', 'workers', 'worker_jobs', 'artifact_blobs', 'artifact_chunks', 'sessions',
+  'schedules', 'trigger_tokens', 'workers', 'worker_jobs', 'artifact_blobs', 'artifact_chunks', 'artifact_manifests', 'sessions',
   'git_objects', 'git_object_chunks', 'git_refs',
 ] as const;
 
@@ -254,6 +254,7 @@ export async function connectDB(): Promise<void> {
     await _db['schedules'].ensureIndex({ fieldName: 'flowId' });
     await _db['secrets'].ensureIndex({ fieldName: 'name' });
     await _db['artifact_chunks'].ensureIndex({ fieldName: 'sha' });
+    await _db['artifact_blobs'].ensureIndex({ fieldName: 'gitSha', sparse: true });
     await _db['git_object_chunks'].ensureIndex({ fieldName: 'key' });
     await _db['git_objects'].ensureIndex({ fieldName: 'flowId' });
     await _db['git_objects'].ensureIndex({ fieldName: 'sha' });

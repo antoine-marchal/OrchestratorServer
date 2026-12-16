@@ -38,13 +38,26 @@ describe('git artifact blobs (real bytes for clone)', () => {
     expect(gitBlob.equals(body)).toBe(true);
   });
 
-  it('round-trips the commit back to an inline body', async () => {
+  it('round-trips the commit back to the stored ref without reloading bytes', async () => {
     const flowId = 'flow-art';
     const sha = await getRef(flowId, activeRef({ activeBranch: 'main' }));
     const fields = await flowFieldsAtCommit(flowId, sha!);
     expect(fields.artifacts.length).toBe(1);
     expect(fields.artifacts[0].name).toBe('data.bin');
+    // The body is already in artifact_blobs (matched by its git sha) → a ref.
+    const [ref] = await putArtifacts([{ name: 'data.bin', data: Buffer.alloc(4096, 7).toString('base64') }]);
+    expect(fields.artifacts[0].sha).toBe(ref.sha);
+    expect(fields.artifacts[0].data).toBeUndefined();
+  });
+
+  it('round-trips a git blob unknown to the store as an inline body', async () => {
+    const flowId = 'flow-art';
+    const sha = await getRef(flowId, activeRef({ activeBranch: 'main' }));
+    const [ref] = await putArtifacts([{ name: 'data.bin', data: Buffer.alloc(4096, 7).toString('base64') }]);
+    await getCollection('artifact_blobs').remove({ _id: ref.sha }); // e.g. a fresh push
+    const fields = await flowFieldsAtCommit(flowId, sha!);
     expect(Buffer.from(fields.artifacts[0].data!, 'base64')).toEqual(Buffer.alloc(4096, 7));
+    await putArtifacts([{ name: 'data.bin', data: Buffer.alloc(4096, 7).toString('base64') }]); // restore for later tests
   });
 
   it('chunks + reassembles a git object larger than 16MB', async () => {

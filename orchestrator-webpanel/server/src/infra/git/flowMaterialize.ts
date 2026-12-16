@@ -14,7 +14,8 @@ import { getObject, type StoredObject } from './gitStore';
 //                              relations.json) — recursively
 //   relations.json             graph structure (nodes minus externalized code + edges
 //                              + meta + file/session path maps)
-//   artifacts/<name>           one file per flow artifact (top level only)
+//   artifacts/<path>           one file per flow artifact; a name containing '/'
+//                              (an uploaded folder) becomes nested git trees
 //
 // File/session names derive from the node title (data.label) in camelCase; the
 // relations.json `files`/`sessions` maps key node id -> exact path, so the
@@ -79,8 +80,58 @@ function parseGraph(code: unknown): { nodes: any[]; edges: any[] } | null {
 }
 
 // Artifact reference, either a content-addressed ref ({name,sha}) or a legacy
-// inline body ({name,data}). The materializer prefers `sha`.
-export interface ArtifactEntry { name: string; sha?: string; data?: string }
+// inline body ({name,data}). When writing a tree the caller adds `gitSha` (the
+// git blob sha of the body, known from artifact_blobs) so the tree can point at
+// the blob without the bytes being reloaded on every commit.
+export interface ArtifactEntry { name: string; sha?: string; data?: string; size?: number; gitSha?: string }
+
+// Split an artifact name into git path segments. Returns null when the name is
+// unusable as a relative path (empty, '.', '..', absolute).
+export function artifactPathSegments(name: string): string[] | null {
+  if (typeof name !== 'string') return null;
+  const norm = name.replace(/\\/g, '/');
+  if (!norm.trim() || norm.startsWith('/') || /^[a-zA-Z]:/.test(norm)) return null;
+  const segs = norm.split('/').filter((s) => s.length > 0);
+  if (!segs.length || segs.some((s) => s === '.' || s === '..' || s.includes('\0'))) return null;
+  return segs;
+}
+
+interface ArtDir { files: Map<string, string>; dirs: Map<string, ArtDir>; }
+
+// Build nested git trees for the artifact set; returns the root tree sha.
+function buildArtifactTree(artifacts: ArtifactEntry[], add: (o: BuiltObject) => void): string | null {
+  const root: ArtDir = { files: new Map(), dirs: new Map() };
+  for (const a of artifacts) {
+    if (!a || typeof a.name !== 'string') continue;
+    const segs = artifactPathSegments(a.name);
+    if (!segs) continue;
+    let blobSha: string | null = null;
+    if (typeof a.gitSha === 'string') blobSha = a.gitSha; // object ensured by the caller
+    else if (typeof a.data === 'string') { const blob = buildBlob(Buffer.from(a.data, 'base64')); add(blob); blobSha = blob.sha; }
+    if (!blobSha) continue;
+    let dir = root;
+    for (const seg of segs.slice(0, -1)) {
+      if (dir.files.has(seg)) { dir = null as any; break; } // file/dir name clash — skip
+      let next = dir.dirs.get(seg);
+      if (!next) { next = { files: new Map(), dirs: new Map() }; dir.dirs.set(seg, next); }
+      dir = next;
+    }
+    const leaf = segs[segs.length - 1];
+    if (dir && !dir.dirs.has(leaf)) dir.files.set(leaf, blobSha);
+  }
+  const write = (dir: ArtDir): string | null => {
+    const entries: TreeEntry[] = [];
+    for (const [name, sha] of dir.files) entries.push({ mode: '100644', name, sha });
+    for (const [name, sub] of dir.dirs) {
+      const sha = write(sub);
+      if (sha) entries.push({ mode: '40000', name, sha });
+    }
+    if (!entries.length) return null;
+    const t = buildTree(entries); add(t);
+    return t.sha;
+  };
+  return write(root);
+}
 
 export interface FlowLike {
   name?: string;
@@ -295,18 +346,11 @@ function buildLevel(graph: Graph, add: (o: BuiltObject) => void): TreeEntry[] {
   }
   const artifacts = Array.isArray(graph.artifacts) ? graph.artifacts : [];
   if (artifacts.length) {
-    const artEntries: TreeEntry[] = [];
-    for (const a of artifacts) {
-      // Write the real bytes as a git blob so clone gets the file. Caller resolves
-      // refs → {name,data} before commit (see commitFlowState).
-      if (!a || typeof a.name !== 'string' || typeof a.data !== 'string') continue;
-      const blob = buildBlob(Buffer.from(a.data, 'base64')); add(blob);
-      artEntries.push({ mode: '100644', name: sanitize(a.name), sha: blob.sha });
-    }
-    if (artEntries.length) {
-      const t = buildTree(artEntries); add(t);
-      entries.push({ mode: '40000', name: 'artifacts', sha: t.sha });
-    }
+    // Real bytes as git blobs so clone gets the files. Refs carry `gitSha` (see
+    // commitFlowState, which persists any missing blob objects); legacy inline
+    // bodies are hashed here.
+    const artSha = buildArtifactTree(artifacts, add);
+    if (artSha) entries.push({ mode: '40000', name: 'artifacts', sha: artSha });
   }
 
   const relations: RelationsFile = {
@@ -410,18 +454,34 @@ async function readLevel(flowId: string, treeSha: string): Promise<FlowFields> {
   // surfaced as {name,data} so fieldsToDoc re-homes them into artifact_blobs.
   // Legacy commits stored an LFS-style pointer blob (sha256 only); detect that
   // and surface {name,sha} instead.
+  //
+  // Walk the (possibly nested) tree first, then map blob shas to known artifacts
+  // in one batched lookup: a 20k-file node_modules folder must not have every
+  // body reloaded from git on each checkout / restore / pinned run.
   const artifacts: ArtifactEntry[] = [];
   const artEntry = rootEntries.find((e) => e.name === 'artifacts' && e.mode === '40000');
   if (artEntry) {
-    const at = await getObject(flowId, artEntry.sha);
-    if (at && at.objectType === 'tree') {
-      for (const fe of parseTree(at.data)) {
-        const blob = await getObject(flowId, fe.sha);
-        if (!blob) continue;
-        const sha = parseArtifactPointer(blob.data.toString('utf8'));
-        if (sha) artifacts.push({ name: fe.name, sha }); // legacy LFS-style pointer
-        else artifacts.push({ name: fe.name, data: blob.data.toString('base64') }); // real bytes (current)
+    const files: Array<{ name: string; gitSha: string }> = [];
+    const walk = async (treeSha: string, prefix: string): Promise<void> => {
+      const t = await getObject(flowId, treeSha);
+      if (!t || t.objectType !== 'tree') return;
+      for (const fe of parseTree(t.data)) {
+        const p = prefix ? `${prefix}/${fe.name}` : fe.name;
+        if (fe.mode === '40000') await walk(fe.sha, p);
+        else files.push({ name: p, gitSha: fe.sha });
       }
+    };
+    await walk(artEntry.sha, '');
+    const { shasForGitShas } = await import('../../domain/execution/artifactStore');
+    const known = await shasForGitShas(files.map((f) => f.gitSha));
+    for (const f of files) {
+      const hit = known.get(f.gitSha);
+      if (hit) { artifacts.push({ name: f.name, sha: hit.sha, ...(typeof hit.size === 'number' ? { size: hit.size } : {}) }); continue; }
+      const blob = await getObject(flowId, f.gitSha);
+      if (!blob) continue;
+      const sha = parseArtifactPointer(blob.data.subarray(0, 200).toString('utf8'));
+      if (sha) artifacts.push({ name: f.name, sha }); // legacy LFS-style pointer
+      else artifacts.push({ name: f.name, data: blob.data.toString('base64') }); // bytes not in the store yet (fresh push)
     }
   }
 

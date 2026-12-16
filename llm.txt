@@ -474,17 +474,17 @@ Runtime contract:
     "label": "PowerShell step",
     "type": "powershell",
     "language": "powershell",
-    "code": "$value = $env:INPUT\nWrite-Output \"received $value\"\nSet-Content -Path $env:OUTPUT -Value $value"
+    "code": "$value = Get-Content -Raw $env:INPUT_FILE\nWrite-Output \"received $value\"\nSet-Content -Path $env:OUTPUT -Value $value"
   },
   "draggable": true
 }
 
 Runtime contract:
 
-- Input is available as string environment variable `$env:INPUT`.
+- Input is always written to the file `$env:INPUT_FILE` (objects as JSON); read it with `Get-Content -Raw $env:INPUT_FILE`.
+- `$env:INPUT` holds the same text only when it is at most 32000 chars (Windows env-var limit); larger inputs leave it empty and log a notice.
 - The output-file path is `$env:OUTPUT`.
-- Write the primary result to `$env:OUTPUT` with `Set-Content`.
-- If no output file content exists, stdout is used as a fallback.
+- Write the result to `$env:OUTPUT` with `Set-Content`. This file is the ONLY output: stdout (`Write-Output`, `Write-Host`) is logs only and never becomes the node output. No file content → output is null.
 - JSON-looking output is parsed as JSON when valid.
 - Flow variables are injected as PowerShell variables and captured.
 - Windows uses `powershell.exe`; non-Windows uses `pwsh`.
@@ -509,9 +509,9 @@ Runtime contract:
 
 Runtime contract:
 
-- Input is `%INPUT%`.
+- Input is always written to the file `%INPUT_FILE%`; `%INPUT%` holds it only when ≤ 7000 chars (cmd line limit).
 - Output-file path is `%OUTPUT%`.
-- Write the primary result to `%OUTPUT%`; stdout is the fallback.
+- Write the result to `%OUTPUT%`; it is the only output (stdout is logs only).
 - Object/array JSON output is parsed when valid.
 - Scalar flow variables are exposed as environment variables.
 - Variable mutations are not captured back by this runner.
@@ -537,9 +537,9 @@ Runtime contract:
 
 Runtime contract:
 
-- Input is string environment variable `$INPUT`.
+- Input is always written to the file `$INPUT_FILE`; `$INPUT` holds it only when ≤ 100000 chars.
 - Output-file path is `$OUTPUT`.
-- Write the primary result to `$OUTPUT`; stdout is the fallback.
+- Write the result to `$OUTPUT`; it is the only output (stdout is logs only).
 - Valid JSON output is parsed.
 - Scalar flow variables are exported as environment variables.
 - Variable mutations are not captured back.

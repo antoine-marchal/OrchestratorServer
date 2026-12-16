@@ -1,5 +1,5 @@
 import { flowRepository } from '../../data/repositories';
-import { buildCommit, parseCommit, parseTree } from './gitObjects';
+import { buildBlob, buildCommit, parseCommit, parseTree } from './gitObjects';
 import { flowToTree, treeToFlowFields, nodeContentSignature, readPreservedRootEntries, type NodeSignature, type FlowFields } from './flowMaterialize';
 import {
   getObject,
@@ -11,8 +11,9 @@ import {
   deleteObjectsExcept,
   deleteAllRefs,
   getObjectType,
+  existingObjectShas,
 } from './gitStore';
-import { putArtifacts, resolveRefs, gcArtifacts } from '../../domain/execution/artifactStore';
+import { toArtifactRefs, getGitShas, getArtifactBuffer, gcArtifacts } from '../../domain/execution/artifactStore';
 import type { ArtifactEntry } from './flowMaterialize';
 import type { BuiltObject } from './gitObjects';
 
@@ -119,11 +120,13 @@ export async function commitFlowState(
   // the current HEAD tree forward so this regenerated save doesn't erase them.
   const preserved = await readPreservedRootEntries(flowId, prevTree);
   // git stores the real artifact bytes (so clone gets the files). flow.artifacts
-  // are content-addressed refs → resolve to {name,data} for the tree.
-  const resolvedArtifacts = await resolveRefs(flow.artifacts);
-  const { rootSha, objects } = flowToTree({ ...flow, artifacts: resolvedArtifacts }, preserved);
+  // are content-addressed refs: the tree points at each body's git blob sha
+  // (recorded in artifact_blobs), so an autosave never reloads artifact bytes.
+  const treeArtifacts = await artifactsForTree(flow.artifacts);
+  const { rootSha, objects } = flowToTree({ ...flow, artifacts: treeArtifacts }, preserved);
   if (rootSha === prevTree) return null; // nothing changed
 
+  await ensureArtifactGitBlobs(flowId, treeArtifacts);
   await persistObjects(flowId, objects);
 
   // Default: new commit on top of HEAD. Amend = reuse HEAD's parents, replacing it.
@@ -279,23 +282,50 @@ async function diffSummary(
   return lines.join('\n');
 }
 
+// Attach the git blob sha to every artifact ref (legacy inline bodies pass
+// through and are hashed by the materializer).
+async function artifactsForTree(artifacts: ArtifactEntry[] | undefined): Promise<ArtifactEntry[]> {
+  const list = (artifacts || []).filter((a) => a && typeof a.name === 'string');
+  const gitShas = await getGitShas(list.filter((a) => a.sha).map((a) => a.sha!));
+  const out: ArtifactEntry[] = [];
+  for (const a of list) {
+    if (a.sha) {
+      const gitSha = gitShas.get(a.sha);
+      if (gitSha) out.push({ name: a.name, gitSha });
+      else console.warn(`[git] artifact blob ${a.sha} (${a.name}) missing — left out of the commit`);
+    } else if (typeof a.data === 'string') out.push({ name: a.name, data: a.data });
+  }
+  return out;
+}
+
+// Make sure every artifact the tree points at exists as a git blob object for
+// this flow. Only blobs new to the flow are loaded (one batched existence check).
+async function ensureArtifactGitBlobs(flowId: string, entries: ArtifactEntry[]): Promise<void> {
+  const withGit = entries.filter((e) => e.gitSha);
+  if (!withGit.length) return;
+  const present = await existingObjectShas(flowId, withGit.map((e) => e.gitSha!));
+  const flow = await flowRepository.findOne({ _id: flowId });
+  const shaByName = new Map<string, string>((flow?.artifacts || []).map((a: any) => [a.name, a.sha]));
+  const done = new Set<string>();
+  for (const e of withGit) {
+    if (present.has(e.gitSha!) || done.has(e.gitSha!)) continue;
+    const sha = shaByName.get(e.name);
+    const buf = sha ? await getArtifactBuffer(sha) : null;
+    if (!buf) continue;
+    const blob = buildBlob(buf);
+    await putObject(flowId, blob.sha, blob.objectType, blob.data);
+    done.add(e.gitSha!);
+  }
+}
+
 // Normalize artifact entries to content-addressed {name,sha} refs. Ref entries
 // (already carry a sha — the common case, since git now stores pointers) pass
 // through untouched; any legacy inline {name,data} is stored into artifact_blobs
 // and replaced with its ref. Never keeps base64 bodies around.
 export async function ensureArtifactRefs(
   artifacts: ArtifactEntry[] | undefined,
-): Promise<Array<{ name: string; sha: string }>> {
-  const out: Array<{ name: string; sha: string }> = [];
-  for (const a of artifacts || []) {
-    if (!a || typeof a.name !== 'string') continue;
-    if (typeof a.sha === 'string') { out.push({ name: a.name, sha: a.sha }); continue; }
-    if (typeof a.data === 'string') {
-      const [ref] = await putArtifacts([{ name: a.name, data: a.data }]);
-      out.push(ref);
-    }
-  }
-  return out;
+): Promise<Array<{ name: string; sha: string; size?: number }>> {
+  return toArtifactRefs(artifacts);
 }
 
 // Convert git-materialized fields into the shape stored on the flow doc: artifact

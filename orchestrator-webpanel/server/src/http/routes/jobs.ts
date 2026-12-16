@@ -3,7 +3,7 @@ import type { Request } from '../request';
 import { jobs, jobLogBuffers, jobLogListeners, processJob, terminateJobAndChildren, nowUid } from '../../domain/execution/nodeExecutor';
 import { resolveSecretsDetailed } from '../../domain/secrets/secretService';
 import { flowRepository } from '../../data/repositories';
-import { resolveRefs } from '../../domain/execution/artifactStore';
+import { toArtifactRefs } from '../../domain/execution/artifactStore';
 
 const router = Router();
 
@@ -12,14 +12,15 @@ router.post('/', async (req: Request, res: Response) => {
   if (!type) return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Job type is required' } }) as any;
 
   // Artifacts are no longer shipped inline (base64) from the browser — the editor
-  // sends the linked flowId and we resolve its content-addressed artifact refs to
-  // bytes here. A caller may still pass inline `artifacts` (legacy); prefer those.
-  let jobArtifacts: Array<{ name: string; data: string }> | undefined =
+  // sends the linked flowId and we use its content-addressed refs as-is (bodies
+  // are fetched at deploy time, only for files missing on disk). A caller may
+  // still pass inline `artifacts` (legacy); prefer those.
+  let jobArtifacts: Array<{ name: string; sha?: string; size?: number; data?: string }> | undefined =
     Array.isArray(artifacts) && artifacts.length ? artifacts : undefined;
   if (!jobArtifacts && flowId) {
     const flow = await flowRepository.findOne({ _id: flowId });
-    const resolved = await resolveRefs(flow?.artifacts);
-    if (resolved.length) jobArtifacts = resolved;
+    const refs = await toArtifactRefs(flow?.artifacts);
+    if (refs.length) jobArtifacts = refs;
   }
 
   // Resolve ${{ secrets.NAME }} placeholders only for jobs that run locally —

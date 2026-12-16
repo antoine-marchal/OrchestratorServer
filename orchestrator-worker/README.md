@@ -43,7 +43,7 @@ Remote execution agent for the Orchestrator platform. Self-registers with the ce
 | `groovy` | `java -jar groovyExec.jar` | Requires Java 11+; `groovyExec.jar` must be present |
 | `powershell` | `powershell.exe` (Win) / `pwsh` (Linux/Mac) | Variables loaded from JSON; output via `$env:OUTPUT` file path |
 | `batch` | `cmd.exe` | Windows only; variables exported as `%VAR%` env vars |
-| `shell` / `bash` | `bash` | **Linux/Mac only** (Windows worker errors — use Powershell/Batch); variables + `INPUT`/`OUTPUT` exported as env vars, output read from `$OUTPUT` file or stdout |
+| `shell` / `bash` | `bash` | **Linux/Mac only** (Windows worker errors — use Powershell/Batch); variables + `INPUT`/`INPUT_FILE`/`OUTPUT` exported as env vars, output read from the `$OUTPUT` file only (stdout = logs) |
 | `variable` | — | Returns the named variable value; no subprocess |
 | `comment` / `goto` | — | Pass-through; no execution |
 
@@ -143,7 +143,7 @@ Flow variables are injected into each script before execution and captured back 
 - **Groovy**: variables parsed from JSON via `JsonSlurper`; captured back via `JsonOutput`.
 - **PowerShell**: loaded from a JSON file via `ConvertFrom-Json`; captured back via `ConvertTo-Json`.
 - **Batch**: simple string variables only, passed as `SET NAME=value` lines; no capture back.
-- **Shell**: string/number variables exported as env vars (plus `INPUT`/`OUTPUT`); no capture back — output is read from the `$OUTPUT` file or stdout.
+- **Shell**: string/number variables exported as env vars (plus `INPUT`/`INPUT_FILE`/`OUTPUT`; `INPUT` is empty when too large — read `INPUT_FILE`); no capture back — output is read from the `$OUTPUT` file only, stdout is logs.
 
 ## Security Notes
 

@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { randomUUID as uuidv4 } from 'crypto';
 import { workerJobRepository } from '../../data/repositories';
 import { jobs } from '../execution/nodeExecutor';
-import { putArtifacts } from '../execution/artifactStore';
+import { toArtifactRefs, putArtifactManifest, type ArtifactEntry } from '../execution/artifactStore';
 import type { WorkerAccess } from '../../data/models/Worker';
 
 // Whether `user` may select & execute on `worker` given its accessibility
@@ -66,16 +66,24 @@ export const pendingWorkerJobs = new Map<string, { resolve: (v: WorkerJobResult)
 // `executionId` is the parent flow's job/execution id (used for log routing).
 // `nodeId` is the original node id in the flow graph (attached to log entries).
 // `artifacts` optionally carries flow-level file attachments to extract on the worker.
-export async function dispatchToWorker(workerId: string, node: any, executionId: string, nodeId: string, artifacts?: Array<{name: string; data: string}>): Promise<WorkerJobResult> {
+// Up to this many refs are also inlined on the job for workers predating
+// artifact manifests; larger sets (uploaded folders) go by manifest only.
+const INLINE_ARTIFACT_REFS_MAX = 200;
+
+export async function dispatchToWorker(workerId: string, node: any, executionId: string, nodeId: string, artifacts?: ArtifactEntry[]): Promise<WorkerJobResult> {
   const col = workerJobRepository;
   const jobId = uuidv4();
-  // Artifacts are content-addressed once (see artifactStore) and referenced by
-  // sha here — NOT inlined per job. The worker fetches each body on demand from
-  // GET /jobs/:jobId/artifacts/:sha, mirroring how it already pulls secrets.
-  const artifactRefs = await putArtifacts(artifacts);
+  // Artifacts are content-addressed (see artifactStore). The ref list itself is
+  // stored once as a manifest and the job carries only its id, so a folder of
+  // thousands of files isn't copied into every dispatched node. The worker
+  // fetches the manifest once per execution and only the bodies it lacks.
+  const artifactRefs = await toArtifactRefs(artifacts);
+  const artifactManifest = artifactRefs.length ? await putArtifactManifest(artifactRefs) : undefined;
   await col.insert({
     _id: jobId, workerId, executionId, nodeId, node,
-    artifacts: artifactRefs.length ? artifactRefs : undefined,
+    artifactManifest,
+    artifactCount: artifactRefs.length || undefined,
+    artifacts: artifactRefs.length && artifactRefs.length <= INLINE_ARTIFACT_REFS_MAX ? artifactRefs : undefined,
     status: 'pending', createdAt: new Date().toISOString(),
   });
 

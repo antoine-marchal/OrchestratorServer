@@ -23,7 +23,6 @@ import {
   Search,
   StopCircle,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
 import { useServerWorkers, canUseWorker } from '../../hooks/useServerWorkers';
@@ -31,10 +30,11 @@ import { useNodeStatuses, type NodeExecStatus } from '../../hooks/useNodeStatuse
 import BranchSelect from './BranchSelect';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useSessionStore } from '../../store/sessionStore';
-import { apiClient, executionsApi, usersApi, flowsApi } from '../../api';
+import { apiClient, executionsApi, usersApi } from '../../api';
 import StatusBadge from './StatusBadge';
 import ScheduleModal from './ScheduleModal';
 import { TransferModal } from './TransferModal';
+import ArtifactsPanel from './ArtifactsPanel';
 import FlowEditor from '../FlowEditor';
 import SessionTabs from '../SessionTabs';
 import { EditorLayout } from '../editor/EditorLayout';
@@ -1050,37 +1050,6 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
     return () => { if (autosaveTimer.current) clearTimeout(autosaveTimer.current); };
   }, [nodes, edges, activeSessionId]);
 
-  const handleArtifactUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    e.target.value = '';
-    if (!files.length) return;
-    // Upload each file as raw binary with a progress modal — server
-    // content-addresses the body and returns the updated {name,sha} ref list.
-    const patch = (i: number, p: Partial<{ pct: number; done: boolean; error?: string }>) =>
-      setTransfer(prev => prev ? { ...prev, items: prev.items.map((u, idx) => idx === i ? { ...u, ...p } : u) } : prev);
-    setTransfer({ mode: 'upload', items: files.map(f => ({ name: f.name, pct: 0, done: false })) });
-    let latest = artifacts;
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      try {
-        const resp: any = await apiClient.uploadBinary(
-          `/api/v1/flows/${flow.id}/artifacts?name=${encodeURIComponent(file.name)}`,
-          file,
-          (pct) => patch(i, { pct }),
-        );
-        if (Array.isArray(resp?.artifacts)) latest = resp.artifacts;
-        patch(i, { pct: 100, done: true });
-      } catch (err: any) {
-        console.error('artifact upload failed', err);
-        patch(i, { done: true, error: err?.message || 'failed' });
-      }
-    }
-    // Reflect server-side refs locally without resending them through PUT.
-    updateFlowLocal(flow.id, { artifacts: latest });
-    // Auto-close when all succeeded; keep open if any error so the user sees it.
-    setTimeout(() => setTransfer(prev => (prev && prev.items.some(u => u.error)) ? prev : null), 1200);
-  };
-
   const handleArtifactDownload = async (a: { name: string; sha?: string }) => {
     if (!a.sha) return;
     const patch = (p: Partial<{ pct: number; done: boolean; error?: string }>) =>
@@ -1094,7 +1063,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = a.name;
+      link.download = a.name.split('/').pop() || a.name;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1105,15 +1074,6 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
       patch({ done: true, error: err?.message || 'failed' });
     }
     setTimeout(() => setTransfer(prev => (prev && prev.items.some(u => u.error)) ? prev : null), 1200);
-  };
-
-  const handleArtifactRemove = async (name: string) => {
-    try {
-      const resp: any = await flowsApi.deleteArtifact(flow.id, name);
-      updateFlowLocal(flow.id, { artifacts: Array.isArray(resp?.artifacts) ? resp.artifacts : artifacts.filter(a => a.name !== name) });
-    } catch (err) {
-      console.error('artifact remove failed', err);
-    }
   };
 
   return (
@@ -1128,6 +1088,9 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
           )}
           <button
             onClick={() => setShowArtifacts(v => !v)}
+            // Dragging files over the button opens the panel so they can be dropped.
+            onDragEnter={(e) => { if (Array.from(e.dataTransfer?.types || []).includes('Files')) setShowArtifacts(true); }}
+            aria-expanded={showArtifacts}
             className={`tc-btn ghost`}
             style={{ height: 24, padding: '0 8px', gap: 4, fontSize: 11, color: artifacts.length ? 'var(--accent)' : undefined }}
             title="Manage flow artifacts"
@@ -1139,34 +1102,12 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
       </div>
 
       {showArtifacts && (
-        <div className="shrink-0 px-3 py-2 border-b" style={{ background: 'var(--bg-2)', borderColor: 'var(--border)' }}>
-          <div className="flex items-center gap-2 mb-2">
-            <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Artifacts</span>
-            <span style={{ fontSize: 10, color: 'var(--text-mute)' }}>— files extracted to ORCHESTRATOR_EXECUTION_DIR before each execution</span>
-            <label className="tc-btn ghost" style={{ height: 22, padding: '0 8px', fontSize: 11, cursor: 'pointer', marginLeft: 'auto' }}>
-              + Add files
-              <input type="file" multiple style={{ display: 'none' }} onChange={handleArtifactUpload} />
-            </label>
-          </div>
-          {artifacts.length === 0 ? (
-            <div style={{ fontSize: 11, color: 'var(--text-mute)', fontStyle: 'italic' }}>No artifacts. Add files to deploy alongside this flow.</div>
-          ) : (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {artifacts.map(a => (
-                <div key={a.name} style={{ display: 'flex', alignItems: 'center', gap: 4, background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 4, padding: '2px 8px' }}>
-                  <Paperclip size={10} style={{ color: 'var(--text-3)' }} />
-                  <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>{a.name}</span>
-                  <button onClick={() => handleArtifactDownload(a)} title="Download" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0, marginLeft: 2 }}>
-                    <Download size={10} />
-                  </button>
-                  <button onClick={() => handleArtifactRemove(a.name)} title="Remove" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0, marginLeft: 2 }}>
-                    <X size={10} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <ArtifactsPanel
+          flowId={flow.id}
+          artifacts={artifacts}
+          onArtifacts={(next) => updateFlowLocal(flow.id, { artifacts: next })}
+          onDownload={handleArtifactDownload}
+        />
       )}
 
       <TransferModal transfer={transfer} onClose={() => setTransfer(null)} />

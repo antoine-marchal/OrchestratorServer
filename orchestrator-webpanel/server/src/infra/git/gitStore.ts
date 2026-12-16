@@ -72,6 +72,18 @@ export async function hasObject(flowId: string, sha: string): Promise<boolean> {
   return !!(await objects().findOne({ _id: `${flowId}:${sha}` }));
 }
 
+// Which of these object shas already exist for the flow (batched $in lookup).
+// Lets a commit skip re-persisting thousands of unchanged artifact blobs.
+export async function existingObjectShas(flowId: string, shas: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  const ids = [...new Set(shas)].map((sha) => `${flowId}:${sha}`);
+  for (let i = 0; i < ids.length; i += 1000) {
+    const rows: any[] = await objects().find({ _id: { $in: ids.slice(i, i + 1000) } }, { projection: { _id: 1, sha: 1 } });
+    for (const r of rows) out.add(r.sha ?? String(r._id).slice(flowId.length + 1));
+  }
+  return out;
+}
+
 // Read just the object's type from its manifest — no chunk reassembly. Lets the
 // reachability GC skip recursing into (and loading) large blobs.
 export async function getObjectType(flowId: string, sha: string): Promise<GitObjectType | null> {

@@ -23,7 +23,8 @@ import {
 import { listExtraEntries, resolveExtraPath } from '../../infra/git/flowMaterialize';
 import { getRef, getObject } from '../../infra/git/gitStore';
 import { parseCommit } from '../../infra/git/gitObjects';
-import { putArtifacts, getArtifactBase64, getArtifactSize, artifactChunks } from '../../domain/execution/artifactStore';
+import { putArtifacts, getArtifactBase64, getArtifactSize, artifactChunks, toArtifactRefs, findMissingShas, putArtifactPack, SHA256_RE } from '../../domain/execution/artifactStore';
+import { artifactPathSegments } from '../../infra/git/flowMaterialize';
 
 // Resolve a flow's active-branch HEAD tree sha (null when the repo has no commit).
 async function activeHeadTreeSha(flowId: string, flow: any): Promise<string | null> {
@@ -150,14 +151,7 @@ router.put('/:id', requireFlowEditAccess, async (req: Request, res: Response) =>
     // either way we never store base64 bodies on the flow doc.
     if (req.body.artifacts !== undefined) {
       const incoming = Array.isArray(req.body.artifacts) ? req.body.artifacts : [];
-      const refs: Array<{ name: string; sha: string }> = [];
-      for (const a of incoming) {
-        if (!a || typeof a.name !== 'string') continue;
-        if (typeof a.sha === 'string') { refs.push({ name: a.name, sha: a.sha }); continue; }
-        const [ref] = await putArtifacts([{ name: a.name, data: a.data ?? '' }]);
-        refs.push(ref);
-      }
-      req.body.artifacts = refs;
+      req.body.artifacts = await toArtifactRefs(incoming);
     }
     const col = flowRepository;
     let flow = await col.findOne({ _id: req.params.id });
@@ -386,6 +380,102 @@ router.get('/:id/tree/raw', async (req: Request, res: Response) => {
   }
 });
 
+// Normalise an artifact path (backslashes → "/", empty segments dropped); null when unusable.
+function normalizeArtifactName(name: unknown): string | null {
+  const segs = typeof name === 'string' ? artifactPathSegments(name) : null;
+  return segs ? segs.join('/') : null;
+}
+
+// A name can't be both a file and a folder ("lib" and "lib/x.js").
+function findPathClash(names: Iterable<string>): string | null {
+  const files = new Set(names);
+  for (const n of files) {
+    const segs = n.split('/');
+    for (let i = 1; i < segs.length; i++) {
+      const dir = segs.slice(0, i).join('/');
+      if (files.has(dir)) return `"${dir}" is both a file and a folder`;
+    }
+  }
+  return null;
+}
+
+// Step 1 of a folder upload: which of these bodies does the server lack? The
+// client hashes files locally (sha256) and uploads only the missing ones — an
+// unchanged file, or one already used by any other flow, is never re-sent.
+router.post('/:id/artifacts/missing', requireFlowEditAccess, async (req: Request, res: Response) => {
+  try {
+    const shas: string[] = Array.isArray(req.body?.shas) ? req.body.shas : [];
+    if (shas.length > 200_000) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'too many shas' } }) as any;
+    res.json({ missing: await findMissingShas(shas) });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+// Step 2: upload bodies as a pack (many files per request; each verified
+// against its declared sha256). Bodies are not attached to the flow yet.
+router.post('/:id/artifacts/blobs', requireFlowEditAccess, rawArtifact, async (req: Request, res: Response) => {
+  try {
+    const buf = req.body;
+    if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'empty body' } }) as any;
+    const stored = await putArtifactPack(buf);
+    res.status(201).json({ stored });
+  } catch (err: any) {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: err.message } });
+  }
+});
+
+// Step 3: apply a change set to the flow's artifact list in ONE commit:
+//   { upsert: [{name, sha, size}], remove: [name], removePrefixes: ["dir/"] }
+// Every upserted sha must already be stored (steps 1–2).
+router.post('/:id/artifacts/manifest', requireFlowEditAccess, async (req: Request, res: Response) => {
+  try {
+    const col = flowRepository;
+    const flow = await col.findOne({ _id: req.params.id });
+    if (!flow) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Flow not found' } }) as any;
+    const upsertIn: any[] = Array.isArray(req.body?.upsert) ? req.body.upsert : [];
+    const removeIn: any[] = Array.isArray(req.body?.remove) ? req.body.remove : [];
+    const prefixesIn: any[] = Array.isArray(req.body?.removePrefixes) ? req.body.removePrefixes : [];
+
+    const upsert: Array<{ name: string; sha: string; size?: number }> = [];
+    for (const u of upsertIn) {
+      const name = normalizeArtifactName(u?.name);
+      if (!name) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `invalid artifact path: ${u?.name}` } }) as any;
+      if (typeof u?.sha !== 'string' || !SHA256_RE.test(u.sha)) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `invalid sha for ${name}` } }) as any;
+      upsert.push({ name, sha: u.sha, ...(Number.isFinite(u?.size) ? { size: Number(u.size) } : {}) });
+    }
+    const missing = await findMissingShas(upsert.map((u) => u.sha));
+    if (missing.length) return res.status(409).json({ error: { code: 'MISSING_BLOBS', message: `${missing.length} file body(ies) not uploaded yet`, missing } }) as any;
+
+    const remove = new Set(removeIn.map(normalizeArtifactName).filter(Boolean) as string[]);
+    const prefixes = prefixesIn.map((p) => normalizeArtifactName(p)).filter(Boolean).map((p) => `${p}/`);
+    const byName = new Map<string, any>();
+    for (const a of flow.artifacts || []) {
+      if (!a || typeof a.name !== 'string') continue;
+      if (remove.has(a.name) || prefixes.some((p) => a.name.startsWith(p))) continue;
+      byName.set(a.name, a);
+    }
+    let added = 0, changed = 0;
+    for (const u of upsert) {
+      const prev = byName.get(u.name);
+      if (!prev) added++; else if (prev.sha !== u.sha) changed++;
+      byName.set(u.name, u);
+    }
+    const clash = findPathClash(byName.keys());
+    if (clash) return res.status(409).json({ error: { code: 'PATH_CLASH', message: clash } }) as any;
+    const removed = (flow.artifacts || []).length - (byName.size - added);
+    const artifacts = [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    await col.update({ _id: req.params.id }, { $set: { artifacts, updatedAt: new Date().toISOString() } });
+    const parts = [added && `+${added}`, changed && `~${changed}`, removed && `-${removed}`].filter(Boolean).join(' ');
+    try {
+      await commitFlowState(req.params.id, { login: (req as any).user?.login }, `Update artifacts (${parts || 'no change'})`);
+    } catch (e: any) { console.warn('[flows] artifact commit failed:', e.message); }
+    res.json({ artifacts, added, changed, removed });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
 // Upload one artifact as raw binary (filename in ?name= or X-Artifact-Name).
 // Body is content-addressed into artifact_blobs; the flow doc keeps a {name,sha}
 // ref. Committed to git so the artifact is versioned alongside the graph.
@@ -394,12 +484,16 @@ router.post('/:id/artifacts', requireFlowEditAccess, rawArtifact, async (req: Re
     const col = flowRepository;
     const flow = await col.findOne({ _id: req.params.id });
     if (!flow) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Flow not found' } }) as any;
-    const name = (req.query.name as string) || req.header('x-artifact-name');
-    if (!name) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'artifact name required (?name= or X-Artifact-Name)' } }) as any;
+    const rawName = (req.query.name as string) || req.header('x-artifact-name');
+    if (!rawName) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'artifact name required (?name= or X-Artifact-Name)' } }) as any;
+    const name = normalizeArtifactName(rawName);
+    if (!name) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: `invalid artifact path: ${rawName}` } }) as any;
     const buf = req.body;
     if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'empty body' } }) as any;
     const [ref] = await putArtifacts([{ name, data: buf.toString('base64') }]);
     const artifacts = [...(flow.artifacts || []).filter((a: any) => a.name !== name), ref];
+    const clash = findPathClash(artifacts.map((a: any) => a.name));
+    if (clash) return res.status(409).json({ error: { code: 'PATH_CLASH', message: clash } }) as any;
     await col.update({ _id: req.params.id }, { $set: { artifacts, updatedAt: new Date().toISOString() } });
     try {
       await commitFlowState(req.params.id, { login: (req as any).user?.login }, `Add artifact ${name}`);

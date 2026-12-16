@@ -1,9 +1,9 @@
-import { jobs, emitJobLog, collectFlowVariables, sanitizeVariableName, nowUid, createLogCollector, emitNodeStatus, processJob, jobLogBuffers, DEFAULT_FLOW_TIMEOUT_MS, runningProcesses, executionNodeStatuses, executionSSEListeners, extractArtifacts, cleanupArtifacts, SERVER_EXECUTION_ENABLED, scopeKey, NODE_SCOPE_SEP } from './nodeExecutor';
+import { jobs, emitJobLog, collectFlowVariables, sanitizeVariableName, nowUid, createLogCollector, emitNodeStatus, processJob, jobLogBuffers, DEFAULT_FLOW_TIMEOUT_MS, runningProcesses, executionNodeStatuses, executionSSEListeners, deployArtifacts, releaseArtifacts, type ArtifactEntry, SERVER_EXECUTION_ENABLED, scopeKey, NODE_SCOPE_SEP } from './nodeExecutor';
 import { executionRepository, flowRepository, userRepository, workerRepository } from '../../data/repositories';
 import { dispatchToWorker, isWorkerOnline, canUserUseWorker } from '../workers/workerService';
 import { resolveSecretsDetailed } from '../secrets/secretService';
 import { snapshotFlowForExecution, flowFieldsAtCommit, branchRef } from '../../infra/git/flowCommit';
-import { resolveRefs } from './artifactStore';
+import { toArtifactRefs } from './artifactStore';
 import { getRef } from '../../infra/git/gitStore';
 import { saveExecutionLogs } from './executionLogs';
 import { eventBus } from '../../infra/scheduler/eventBus';
@@ -11,7 +11,6 @@ import kill from 'tree-kill';
 import { ChildProcess } from 'child_process';
 
 const EXECUTION_DIR = process.env.ORCHESTRATOR_EXECUTION_DIR || process.env.ORCHESTRATOR_WORK_DIR || process.cwd();
-const KEEP_ARTIFACTS = process.env.ORCHESTRATOR_KEEP_ARTIFACTS === 'true';
 
 const REMOTE_TYPES = new Set(['powershell', 'batch', 'python', 'groovy', 'jsbackend', 'shell', 'bash']);
 
@@ -51,13 +50,13 @@ export function parseFlowContent(flowContent: string): any {
 // same worker accessibility rules as the top-level execute.
 export type TriggerUser = { role: string; login: string } | null;
 
-async function executeRegularNode(node: any, nodeId: string, processedInputs: any, nodeResults: Record<string, any>, _isInline: boolean, timeout: number, basePath: string, flowVariables: Record<string, any>, jobId: string | null, workerId: string | null = null, parentNodeId: string | null = null, artifacts?: Array<{name: string; data: string}>, parentScope: string = '', triggerUser: TriggerUser = null): Promise<any> {
+async function executeRegularNode(node: any, nodeId: string, processedInputs: any, nodeResults: Record<string, any>, _isInline: boolean, timeout: number, basePath: string, flowVariables: Record<string, any>, jobId: string | null, workerId: string | null = null, parentNodeId: string | null = null, artifacts?: ArtifactEntry[], parentScope: string = '', triggerUser: TriggerUser = null): Promise<any> {
   let rawCode: string = node?.data?.code || '';
   let nodeType = node?.data?.type;
   // Effective artifacts for this node = parent artifacts + (for flowRef nodes)
   // the referenced flow's own artifacts. A flowRef pointing at flow2 needs
   // flow2's artifacts deployed before any of its inner nodes run.
-  let effectiveArtifacts: Array<{name: string; data: string}> | undefined = artifacts;
+  let effectiveArtifacts: ArtifactEntry[] | undefined = artifacts;
   // When this node is a flowRef invocation, we also create a dedicated
   // execution record for the referenced flow so it appears in its own
   // executions list and the global one — with triggeredBy = "triggered - <flow1>".
@@ -91,20 +90,23 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
           throw new Error(`Referenced flow "${referencedFlow.name}" is assigned to ${refW ? `offline worker "${refW.name}"` : 'a missing worker'}`);
         }
       }
-      // Referenced flow's artifacts are content-addressed refs on its doc;
-      // resolve to bytes before merge/extract.
-      const refArtifacts: Array<{name: string; data: string}> = await resolveRefs(referencedFlow.artifacts);
+      // Referenced flow's artifacts are content-addressed refs on its doc —
+      // passed by ref; bodies are fetched only where a file is missing on disk.
+      const refArtifacts: ArtifactEntry[] = await toArtifactRefs(referencedFlow.artifacts);
       if (refArtifacts.length) {
         // De-dupe by name — parent wins so a flow1 artifact still shadows a
         // flow2 artifact when both ship the same filename. Then extract the
         // merged set locally so server-side leaf nodes inside flow2 find them.
-        const byName = new Map<string, {name: string; data: string}>();
+        const byName = new Map<string, ArtifactEntry>();
         for (const a of refArtifacts) byName.set(a.name, a);
         for (const a of artifacts || []) byName.set(a.name, a);
         effectiveArtifacts = Array.from(byName.values());
         if (!effectiveWorkerId) {
-          try { extractArtifacts(refArtifacts, EXECUTION_DIR); } catch (e: any) {
-            console.warn(`[flow] flowRef artifact extraction warning: ${e.message}`);
+          // Held by the top-level run (jobId) so its cleanup releases them too.
+          try {
+            await deployArtifacts(refArtifacts, EXECUTION_DIR, jobId, (m) => { if (jobId) emitJobLog(jobId, 'log', m, nodeId, parentScope || null); });
+          } catch (e: any) {
+            console.warn(`[flow] flowRef artifact deployment warning: ${e.message}`);
           }
         }
       }
@@ -360,7 +362,7 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
   });
 }
 
-export async function executeInlineFlow(tempFlow: any, flowInput: any, flowPath: string[], basePath: string, timeout: number, jobId: string | null, workerId: string | null = null, parentNodeId: string | null = null, artifacts?: Array<{name: string; data: string}>, parentScope: string = '', triggerUser: TriggerUser = null): Promise<any> {
+export async function executeInlineFlow(tempFlow: any, flowInput: any, flowPath: string[], basePath: string, timeout: number, jobId: string | null, workerId: string | null = null, parentNodeId: string | null = null, artifacts?: ArtifactEntry[], parentScope: string = '', triggerUser: TriggerUser = null): Promise<any> {
   const { flow, nodeMap, incomingMap, outgoingMap, roots } = tempFlow;
 
   const starter = flow.nodes.find((n: any) => n?.data?.isStarterNode);
@@ -772,14 +774,18 @@ export async function executeOrchestratorFlow(flowId: string, triggeredBy: strin
 
   const jobId = nowUid();
   const flowContent = JSON.stringify({ nodes: runNodes, edges: runEdges });
-  // Resolve artifact refs (live doc = {name,sha}; legacy git commit = {name,data})
-  // to bytes once, for local extraction and worker dispatch.
-  const flowArtifacts: Array<{name: string; data: string}> = await resolveRefs(runArtifacts);
+  // Normalise to refs (legacy inline bodies are stored once). Bodies are never
+  // loaded here: deployment fetches only the files missing on disk, and worker
+  // dispatch ships a manifest id.
+  const flowArtifacts: ArtifactEntry[] = await toArtifactRefs(runArtifacts);
 
-  // Extract artifacts locally before execution (for server-side nodes)
+  // Deploy artifacts locally before execution (for server-side nodes). Files
+  // already in place (same sha) are kept — shared across runs and flows.
   if (flowArtifacts.length && !resolvedWorkerId) {
-    try { extractArtifacts(flowArtifacts, EXECUTION_DIR); } catch (e: any) {
-      console.warn('[flow] artifact extraction warning:', e.message);
+    try {
+      await deployArtifacts(flowArtifacts, EXECUTION_DIR, jobId, (m) => emitJobLog(jobId, 'log', m, null, null));
+    } catch (e: any) {
+      console.warn('[flow] artifact deployment warning:', e.message);
     }
   }
 
@@ -857,10 +863,10 @@ export async function executeOrchestratorFlow(flowId: string, triggeredBy: strin
       console.warn('[flow] failed to emit lifecycle event:', e.message);
     }
 
-    // Clean up locally extracted artifacts if ORCHESTRATOR_KEEP_ARTIFACTS is not set
-    if (flowArtifacts.length && !resolvedWorkerId && !KEEP_ARTIFACTS) {
-      try { cleanupArtifacts(flowArtifacts, EXECUTION_DIR); } catch { }
-    }
+    // Release this run's artifacts (incl. flowRef ones deployed under jobId).
+    // Files are deleted only when ORCHESTRATOR_KEEP_ARTIFACTS is off and no
+    // other running execution still uses them.
+    releaseArtifacts(jobId, EXECUTION_DIR);
 
     // Drop the in-memory buffer for this run after a grace period (let any
     // currently-connected SSE clients finish their last replay first).

@@ -183,11 +183,13 @@ with open({output_path},'w',encoding='utf-8') as f: json.dump(output,f)
             .map(|n| format!("'{}'=${n}", n.replace('\'', "''")))
             .collect::<Vec<_>>()
             .join(";");
+        let input_text = files.write_input(input)?;
         let script = format!(
-            "$__variables=Get-Content -Raw -LiteralPath {vp}|ConvertFrom-Json\n{loads}\n$env:INPUT={input}\n$env:OUTPUT={op}\n{code}\n@{{{captures}}}|ConvertTo-Json -Depth 50|Set-Content -LiteralPath {vp}\n",
+            "$__variables=Get-Content -Raw -LiteralPath {vp}|ConvertFrom-Json\n{loads}\n$env:INPUT_FILE={ip}\n$env:INPUT={input}\n$env:OUTPUT={op}\n{code}\n@{{{captures}}}|ConvertTo-Json -Depth 50|Set-Content -LiteralPath {vp}\n",
             vp = ps_quote(&files.vars),
             op = ps_quote(&files.output),
-            input = ps_quote_text(&string_input(input))
+            ip = ps_quote(&files.input),
+            input = ps_quote_text(&env_input(&input_text, PS_ENV_INPUT_MAX, self.log))
         );
         fs::write(&files.script, script)?;
         let shell = if cfg!(windows) {
@@ -223,9 +225,11 @@ with open({output_path},'w',encoding='utf-8') as f: json.dump(output,f)
         }
         let files = Sidecars::new(self.scratch, "bat", "bat")?;
         let envs = scalar_env(vars, "set ", "=");
+        let input_text = files.write_input(input)?;
         let script = format!(
-            "@echo off\r\n{envs}\r\nset INPUT={}\r\nset OUTPUT={}\r\n{code}\r\n",
-            string_input(input),
+            "@echo off\r\n{envs}\r\nset INPUT_FILE={}\r\nset INPUT={}\r\nset OUTPUT={}\r\n{code}\r\n",
+            files.input.display(),
+            env_input(&input_text, BATCH_ENV_INPUT_MAX, self.log),
             files.output.display()
         );
         fs::write(&files.script, script)?;
@@ -249,9 +253,11 @@ with open({output_path},'w',encoding='utf-8') as f: json.dump(output,f)
         }
         let files = Sidecars::new(self.scratch, "sh", "sh")?;
         let envs = scalar_env(vars, "export ", "=");
+        let input_text = files.write_input(input)?;
         let script = format!(
-            "#!/usr/bin/env bash\nset -e\n{envs}\nexport INPUT={}\nexport OUTPUT={}\n{code}\n",
-            sh_quote(&string_input(input)),
+            "#!/usr/bin/env bash\nset -e\n{envs}\nexport INPUT_FILE={}\nexport INPUT={}\nexport OUTPUT={}\n{code}\n",
+            sh_quote(&files.input.to_string_lossy()),
+            sh_quote(&env_input(&input_text, SHELL_ENV_INPUT_MAX, self.log)),
             sh_quote(&files.output.to_string_lossy())
         );
         fs::write(&files.script, script)?;
@@ -400,14 +406,15 @@ process.exit(1);"#;
             .and_then(|v| v.as_object().cloned())
             .unwrap_or_default();
         current_variables.extend(variables.clone());
-        let output = process_result.and_then(|stdout| {
+        // stdout is the node's log, never its output: a node's value comes only
+        // from the file named by $OUTPUT. Falling back to stdout turned every
+        // Write-Output/echo into the node output, and a chatty log then blew the
+        // next node's INPUT past the environment-variable size limit.
+        let output = process_result.and_then(|_stdout| {
             if files.output.exists() {
                 read_value(&files.output)
-            } else if stdout.trim().is_empty() {
-                Ok(Value::Null)
             } else {
-                serde_json::from_str(stdout.trim())
-                    .or_else(|_| Ok(Value::String(stdout.trim().to_owned())))
+                Ok(Value::Null)
             }
         });
         files.cleanup();
@@ -668,6 +675,24 @@ fn string_input(v: &Value) -> String {
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| v.to_string())
 }
+// Largest INPUT value still exported as an environment variable. Windows caps a
+// variable at 32767 chars and a cmd.exe line at 8191; Linux caps one exec
+// argument/env string at 128 KiB. Past these, INPUT is left empty and scripts
+// read the full value from the file named by INPUT_FILE (always set).
+const PS_ENV_INPUT_MAX: usize = 32_000;
+const BATCH_ENV_INPUT_MAX: usize = 7_000;
+const SHELL_ENV_INPUT_MAX: usize = 100_000;
+fn env_input(text: &str, max: usize, log: &Logger) -> String {
+    if text.chars().count() <= max {
+        text.to_owned()
+    } else {
+        log.warn(&format!(
+            "INPUT is {} chars (> {max}): not exported as an environment variable; read it from INPUT_FILE",
+            text.chars().count()
+        ));
+        String::new()
+    }
+}
 fn scalar_env(vars: &Map<String, Value>, prefix: &str, separator: &str) -> String {
     vars.iter()
         .filter_map(|(k, v)| {
@@ -715,6 +740,7 @@ struct Sidecars {
     script: PathBuf,
     output: PathBuf,
     vars: PathBuf,
+    input: PathBuf,
 }
 impl Sidecars {
     fn new(root: &Path, stem: &str, extension: &str) -> Result<Self> {
@@ -724,12 +750,20 @@ impl Sidecars {
             script: root.join(format!("{stem}_{id}.{extension}")),
             output: root.join(format!("{stem}_{id}.output")),
             vars: root.join(format!("{stem}_{id}.variables.json")),
+            input: root.join(format!("{stem}_{id}.input")),
         })
+    }
+    /// Write the node input as text to the INPUT_FILE sidecar and return it.
+    fn write_input(&self, input: &Value) -> Result<String> {
+        let text = if input.is_null() { String::new() } else { string_input(input) };
+        fs::write(&self.input, &text)?;
+        Ok(text)
     }
     fn cleanup(&self) {
         let _ = fs::remove_file(&self.script);
         let _ = fs::remove_file(&self.output);
         let _ = fs::remove_file(&self.vars);
+        let _ = fs::remove_file(&self.input);
     }
 }
 

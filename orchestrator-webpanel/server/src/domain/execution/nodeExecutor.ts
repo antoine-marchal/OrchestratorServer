@@ -5,6 +5,8 @@ import path from 'path';
 import os from 'os';
 import { createRequire } from 'module';
 import kill from 'tree-kill';
+import { getDeployer, formatDeployStats } from './artifactDeploy';
+import { serverBodySource } from './artifactStore';
 
 // Build a single shell command line from an executable + args.
 // `spawn(cmd, args, { shell: true })` is deprecated (Node DEP0190): the args
@@ -284,6 +286,43 @@ function normalizeOutput(v: any): any {
   return v;
 }
 
+// Node input as the text handed to a script: strings as-is, anything else as
+// JSON (String(obj) used to yield "[object Object]"), null/undefined as ''.
+function inputAsText(input: any): string {
+  if (input === undefined || input === null) return '';
+  return typeof input === 'string' ? input : JSON.stringify(input);
+}
+
+// Largest INPUT still exported as an environment variable. Windows caps one
+// variable at 32767 chars and a cmd.exe line at 8191; Linux caps one env string
+// at 128 KiB. Past these, INPUT is left empty and the script reads the full
+// value from the file named by INPUT_FILE, which is always set.
+const ENV_INPUT_MAX = { powershell: 32_000, batch: 7_000, shell: 100_000 } as const;
+
+// Write the INPUT_FILE sidecar and return the value to export as INPUT ('' when
+// too large, with a log line pointing the user at INPUT_FILE).
+function prepareInput(input: any, inputPath: string, max: number, log?: (msg: string) => void): string {
+  const text = inputAsText(input);
+  fs.writeFileSync(inputPath, text, 'utf8');
+  if (text.length <= max) return text;
+  log?.(`[orchestrator] INPUT is ${text.length} chars (> ${max}): not exported as an environment variable — read it from INPUT_FILE`);
+  return '';
+}
+
+// Read a node's value from its OUTPUT file. stdout is the node's log and is
+// never promoted to output: a chatty Write-Output/echo used to become the
+// output and then overflow the next node's INPUT environment variable.
+function readOutputFile(outputPath: string): any {
+  try {
+    if (!fs.existsSync(outputPath)) return null;
+    const raw = fs.readFileSync(outputPath, 'utf8').replace(/^\uFEFF/, '').trim();
+    safeUnlinkSync(outputPath);
+    try { return JSON.parse(raw); } catch { return raw; }
+  } catch { return null; }
+}
+
+const psLiteral = (s: string) => `'${s.replace(/'/g, "''")}'`;
+
 function normalizeInput(v: any): any {
   if (v === undefined || v === null) return null;
   if (typeof v === 'string') {
@@ -323,99 +362,30 @@ function cleanupStopSignal(id: string): void {
   safeUnlinkSync(path.join(INBOX, `${id}.stop`));
 }
 
-// Resolve an artifact's `name` to an absolute path strictly inside `targetDir`.
-// Rejects:
-//   - absolute paths (Windows drive, leading slash, UNC)
-//   - parent traversal (`..` segments) that climb out of targetDir
-//   - empty / whitespace-only names
-// Returns null when the name is unsafe; callers should skip the artifact.
-export function safeArtifactPath(name: string, targetDir: string): string | null {
-  if (typeof name !== 'string') return null;
-  const trimmed = name.trim();
-  if (!trimmed) return null;
-  // Normalize separators first so Linux-style "../" on Windows is caught.
-  const normalized = trimmed.replace(/\\/g, '/');
-  if (path.isAbsolute(normalized) || /^[a-zA-Z]:/.test(normalized) || normalized.startsWith('//')) return null;
-  const resolvedTarget = path.resolve(targetDir);
-  const resolved = path.resolve(resolvedTarget, normalized);
-  const rel = path.relative(resolvedTarget, resolved);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
-  return resolved;
-}
+// Artifact deployment lives in artifactDeploy.ts (file-by-file, stat-cached,
+// shared between executions). These wrappers bind it to the artifact store.
+export { safeArtifactPath } from './artifactDeploy';
 
-// Extensions recognised as archives â€” when an artifact's name ends with one,
-// the file is unpacked into the same execution dir and (optionally) removed.
-// Detection is purely by extension so users can rely on `.zip` / `.tar.gz`
-// without an explicit flag on the artifact record.
-const ARCHIVE_EXTS = ['.zip', '.tar', '.tar.gz', '.tgz', '.gz', '.7z'];
+export type ArtifactEntry = { name: string; sha?: string; size?: number; data?: string };
 
-function isArchiveName(name: string): boolean {
-  const lower = name.toLowerCase();
-  return ARCHIVE_EXTS.some(ext => lower.endsWith(ext));
-}
-
-// Unpack via the platform `tar` (libarchive on Win10+ / GNU tar on Linux).
-// Falls back to `7z`/`7za` for .7z archives when tar can't handle them, so
-// users with p7zip installed still get a clean unpack.
-function unpackArchive(archivePath: string, targetDir: string): boolean {
-  const { execFileSync } = require('child_process');
-  try {
-    execFileSync('tar', ['-xf', archivePath, '-C', targetDir], { stdio: 'pipe' });
-    return true;
-  } catch (e: any) {
-    if (archivePath.toLowerCase().endsWith('.7z')) {
-      for (const bin of ['7z', '7za']) {
-        try {
-          execFileSync(bin, ['x', '-y', `-o${targetDir}`, archivePath], { stdio: 'pipe' });
-          return true;
-        } catch { /* try next */ }
-      }
-    }
-    console.warn(`[artifact] failed to unpack ${path.basename(archivePath)}: ${e.message}`);
-    return false;
-  }
-}
-
-export function extractArtifacts(artifacts: Array<{name: string; data: string}>, targetDir: string): string[] {
-  const extracted: string[] = [];
-  if (!artifacts || !artifacts.length) return extracted;
-  if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true });
-  const keepArtifacts = process.env.ORCHESTRATOR_KEEP_ARTIFACTS === 'true';
-  for (const artifact of artifacts) {
-    const destPath = safeArtifactPath(artifact.name, targetDir);
-    if (!destPath) { console.warn(`[artifact] rejected unsafe name: ${artifact.name}`); continue; }
-    const destDir = path.dirname(destPath);
-    if (!fs.existsSync(destDir)) fs.mkdirSync(destDir, { recursive: true });
-    const newData = Buffer.from(artifact.data, 'base64');
-    if (fs.existsSync(destPath)) {
-      const existing = fs.readFileSync(destPath);
-      if (existing.equals(newData)) {
-        if (isArchiveName(artifact.name)) unpackArchive(destPath, targetDir);
-        continue;
-      }
-    }
-    fs.writeFileSync(destPath, newData);
-    extracted.push(destPath);
-    // Auto-unpack archives at the start of the flow. The archive file itself
-    // is removed after a successful unpack unless ORCHESTRATOR_KEEP_ARTIFACTS
-    // is on, so flow code only sees the unpacked tree.
-    if (isArchiveName(artifact.name)) {
-      const ok = unpackArchive(destPath, targetDir);
-      if (ok && !keepArtifacts) {
-        try { fs.unlinkSync(destPath); } catch { /* non-fatal */ }
-      }
-    }
-  }
-  return extracted;
-}
-
-export function cleanupArtifacts(artifacts: Array<{name: string; data: string}>, targetDir: string): void {
+// Deploy an artifact set into targetDir. `holder` (an execution key) is recorded
+// so releaseArtifacts(holder) can delete only the files nobody else still uses;
+// pass null for ad-hoc editor runs whose files simply stay in place.
+export async function deployArtifacts(
+  artifacts: ArtifactEntry[] | undefined,
+  targetDir: string,
+  holder: string | null,
+  log?: (m: string) => void,
+): Promise<void> {
   if (!artifacts || !artifacts.length) return;
-  for (const artifact of artifacts) {
-    const p = safeArtifactPath(artifact.name, targetDir);
-    if (!p) continue;
-    try { safeUnlinkSync(p); } catch { }
-  }
+  const stats = await getDeployer(targetDir).deploy(artifacts, holder, serverBodySource, log);
+  (log || console.log)(formatDeployStats(stats));
+}
+
+// Release `holder`'s files (deleted unless ORCHESTRATOR_KEEP_ARTIFACTS=true and
+// no other running execution still uses them).
+export function releaseArtifacts(holder: string, targetDir: string): void {
+  try { getDeployer(targetDir).release(holder); } catch (e: any) { console.warn('[artifacts] release failed:', e.message); }
 }
 
 function getNodeExecutablePath(): string {
@@ -706,9 +676,13 @@ function processBatchNode(id: string, code: string, input: any, finish: FinishFn
   const uid = nowUid();
   const tempBatchPath = path.join(INBOX, `node_batch_${uid}.bat`);
   const tempOutputPath = path.join(INBOX, `node_batch_${uid}.output`);
-  const inputVar = input !== undefined ? String(input).replace(/\\"/g, '\\\\\\"') : '';
+  const tempInputPath = path.join(INBOX, `node_batch_${uid}.input`);
+  const emitLog = (m: string) => { if (jobId) emitJobLog(jobId, 'log', m, emitNodeId, flowNodeScope); };
+  let inputVar = '';
+  try { inputVar = prepareInput(input, tempInputPath, ENV_INPUT_MAX.batch, emitLog).replace(/\\"/g, '\\\\\\"'); }
+  catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
   const variableEnvVars = Object.entries(variables).filter(([, v]) => typeof v === 'string' || typeof v === 'number').map(([name, val]) => `set ${name}=${String(val).replace(/"/g, '\\"')}`).join('\n');
-  const batchCode = `@echo off\n${variableEnvVars}\nset INPUT="${inputVar}"\nset OUTPUT="${tempOutputPath}"\n${code}\r\n`;
+  const batchCode = `@echo off\n${variableEnvVars}\nset INPUT_FILE=${tempInputPath}\nset INPUT="${inputVar}"\nset OUTPUT="${tempOutputPath}"\n${code}\r\n`;
   try { fs.writeFileSync(tempBatchPath, batchCode, 'utf8'); }
   catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
   const child = spawn('cmd', ['/C', tempBatchPath], { cwd: execCwd, shell: false });
@@ -717,12 +691,8 @@ function processBatchNode(id: string, code: string, input: any, finish: FinishFn
   child.stderr.on('data', (d: Buffer) => { const t = d.toString(); stderr += t; if (jobId) emitJobLog(jobId, 'error', t, emitNodeId, flowNodeScope); });
   child.on('error', (err: Error) => { runningProcesses.delete(id); safeUnlinkSync(tempBatchPath); finish({ output: null, log: null, error: err.message, variables: {} }); });
   child.on('close', (exitCode: number | null) => {
-    runningProcesses.delete(id); safeUnlinkSync(tempBatchPath);
-    let outputValue: any = null;
-    try { if (fs.existsSync(tempOutputPath)) { outputValue = fs.readFileSync(tempOutputPath, 'utf8').trim(); safeUnlinkSync(tempOutputPath); } } catch { }
-    if (!outputValue && stdout) outputValue = stdout.trim();
-    try { if (typeof outputValue === 'string' && (outputValue.startsWith('{') || outputValue.startsWith('['))) outputValue = JSON.parse(outputValue); } catch { }
-    outputValue = normalizeOutput(outputValue);
+    runningProcesses.delete(id); safeUnlinkSync(tempBatchPath); safeUnlinkSync(tempInputPath);
+    const outputValue = normalizeOutput(readOutputFile(tempOutputPath));
     finish({ log: stdout.trim() || null, error: computeProcessError(stdout, stderr, exitCode), output: outputValue, variables: {} });
   });
   registerProcess(id, child);
@@ -796,7 +766,11 @@ function processPowershellNode(id: string, code: string, input: any, finish: Fin
   const tempPs1Path = path.join(INBOX, `node_ps_${uid}.ps1`);
   const tempOutputPath = path.join(INBOX, `node_ps_${uid}.output`);
   const tempVariablesPath = path.join(INBOX, `node_ps_${uid}.variables.json`);
-  const inputVar = input !== undefined ? String(input).replace(/"/g, '""') : '';
+  const tempInputPath = path.join(INBOX, `node_ps_${uid}.input`);
+  const emitLog = (m: string) => { if (jobId) emitJobLog(jobId, 'log', m, emitNodeId, flowNodeScope); };
+  let inputVar = '';
+  try { inputVar = prepareInput(input, tempInputPath, ENV_INPUT_MAX.powershell, emitLog); }
+  catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
   const varNames = Object.keys(variables);
   try { fs.writeFileSync(tempVariablesPath, JSON.stringify(variables), 'utf8'); } catch { }
   const variableLoading = varNames.length > 0
@@ -805,7 +779,8 @@ function processPowershellNode(id: string, code: string, input: any, finish: Fin
   const variableCapture = varNames.length > 0
     ? `$__capturedVars = @{\n${varNames.map(n => `    '${n}' = $${n}`).join('\n')}\n}\n$__capturedVars | ConvertTo-Json -Depth 10 | Set-Content -Path "${tempVariablesPath.replace(/\\/g, '\\\\')}"`
     : '';
-  const psCode = `${variableLoading}\n$env:INPUT="${inputVar}"\n$env:OUTPUT="${tempOutputPath}"\n${code}\n${variableCapture}\n`;
+  // Output = the file at $env:OUTPUT; stdout (Write-Output/Write-Host) is log only.
+  const psCode = `${variableLoading}\n$env:INPUT_FILE=${psLiteral(tempInputPath)}\n$env:INPUT=${psLiteral(inputVar)}\n$env:OUTPUT=${psLiteral(tempOutputPath)}\n${code}\n${variableCapture}\n`;
   try { fs.writeFileSync(tempPs1Path, psCode, 'utf8'); }
   catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
   // Match the worker: real PowerShell Core (`pwsh`) off Windows, Windows
@@ -816,14 +791,10 @@ function processPowershellNode(id: string, code: string, input: any, finish: Fin
   child.stdout.on('data', (d: Buffer) => { const t = d.toString(); stdout += t; if (jobId) emitJobLog(jobId, 'log', t, emitNodeId, flowNodeScope); });
   child.stderr.on('data', (d: Buffer) => { const t = d.toString(); stderr += t; if (jobId) emitJobLog(jobId, 'error', t, emitNodeId, flowNodeScope); });
   child.on('close', (exitCode: number | null) => {
-    runningProcesses.delete(id); safeUnlinkSync(tempPs1Path);
-    let outputValue: any = null;
-    try { if (fs.existsSync(tempOutputPath)) { outputValue = fs.readFileSync(tempOutputPath, 'utf8').trim(); safeUnlinkSync(tempOutputPath); } } catch { }
+    runningProcesses.delete(id); safeUnlinkSync(tempPs1Path); safeUnlinkSync(tempInputPath);
+    const outputValue = normalizeOutput(readOutputFile(tempOutputPath));
     let modifiedVariables: Record<string, any> = {};
     try { if (fs.existsSync(tempVariablesPath)) { modifiedVariables = JSON.parse(fs.readFileSync(tempVariablesPath, 'utf8')); safeUnlinkSync(tempVariablesPath); } } catch { }
-    if (!outputValue && stdout) outputValue = stdout.trim();
-    if (typeof outputValue === 'string') { try { outputValue = JSON.parse(outputValue.trim()); } catch { } }
-    outputValue = normalizeOutput(outputValue);
     finish({ log: stdout.trim() || null, error: computeProcessError(stdout, stderr, exitCode), output: outputValue, variables: modifiedVariables });
   });
   child.on('error', (err: Error) => { runningProcesses.delete(id); safeUnlinkSync(tempPs1Path); finish({ output: null, log: null, error: err.message, variables: {} }); });
@@ -878,12 +849,17 @@ function processShellNode(id: string, code: string, input: any, finish: FinishFn
   const uid = nowUid();
   const tempShPath = path.join(INBOX, `node_sh_${uid}.sh`);
   const tempOutputPath = path.join(INBOX, `node_sh_${uid}.output`);
+  const tempInputPath = path.join(INBOX, `node_sh_${uid}.input`);
+  const emitLog = (m: string) => { if (jobId) emitJobLog(jobId, 'log', m, emitNodeId, flowNodeScope); };
+  let envInput = '';
+  try { envInput = prepareInput(input, tempInputPath, ENV_INPUT_MAX.shell, emitLog); }
+  catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
 
   const varExports = Object.entries(variables)
     .filter(([, v]) => typeof v === 'string' || typeof v === 'number')
     .map(([name, val]) => `export ${name}=${JSON.stringify(String(val))}`)
     .join('\n');
-  const shellCode = `#!/usr/bin/env bash\nset -e\n${varExports}\nexport INPUT=${JSON.stringify(String(input ?? ''))}\nexport OUTPUT=${JSON.stringify(tempOutputPath)}\n${code}\n`;
+  const shellCode = `#!/usr/bin/env bash\nset -e\n${varExports}\nexport INPUT_FILE=${JSON.stringify(tempInputPath)}\nexport INPUT=${JSON.stringify(envInput)}\nexport OUTPUT=${JSON.stringify(tempOutputPath)}\n${code}\n`;
 
   try { fs.writeFileSync(tempShPath, shellCode, 'utf8'); }
   catch (err: any) { finish({ output: null, log: null, error: err.message, variables: {} }); return; }
@@ -895,12 +871,8 @@ function processShellNode(id: string, code: string, input: any, finish: FinishFn
   child.stderr.on('data', (d: Buffer) => { const t = d.toString(); stderr += t; if (jobId) emitJobLog(jobId, 'error', t, emitNodeId, flowNodeScope); });
   child.on('error', (err: Error) => { runningProcesses.delete(id); safeUnlinkSync(tempShPath); finish({ output: null, log: null, error: err.message, variables: {} }); });
   child.on('close', (exitCode: number | null) => {
-    runningProcesses.delete(id); safeUnlinkSync(tempShPath);
-    let outputValue: any = null;
-    try { if (fs.existsSync(tempOutputPath)) { outputValue = fs.readFileSync(tempOutputPath, 'utf8').trim(); safeUnlinkSync(tempOutputPath); } } catch { }
-    if (!outputValue && stdout) outputValue = stdout.trim();
-    if (typeof outputValue === 'string') { try { outputValue = JSON.parse(outputValue); } catch { } }
-    outputValue = normalizeOutput(outputValue);
+    runningProcesses.delete(id); safeUnlinkSync(tempShPath); safeUnlinkSync(tempInputPath);
+    const outputValue = normalizeOutput(readOutputFile(tempOutputPath));
     finish({ log: stdout.trim() || null, error: computeProcessError(stdout, stderr, exitCode), output: outputValue, variables: {} });
   });
   registerProcess(id, child);
@@ -943,11 +915,13 @@ export function processJob(job: any): void {
   // artifacts through dispatchToWorker (below) so they land on the worker
   // instead. 'flow' type jobs are handled by executeInlineFlow which
   // performs its own artifact extraction inside executeOrchestratorFlow.
-  if (Array.isArray(job.artifacts) && job.artifacts.length && !job.workerId && type !== 'flow') {
-    try { extractArtifacts(job.artifacts, EXECUTION_DIR); } catch (e: any) {
-      console.warn('[job] artifact extraction warning:', e.message);
-    }
-  }
+  // Ad-hoc (editor) runs deploy without a holder: their files stay in place,
+  // which keeps the next run instant. Nodes of a flow run (job.execId set) skip
+  // this: the flow deployed its artifacts once, before its first node.
+  const artifactsReady: Promise<void> = (Array.isArray(job.artifacts) && job.artifacts.length && !job.workerId && type !== 'flow' && !job.execId)
+    ? deployArtifacts(job.artifacts, EXECUTION_DIR, null, (m) => emitJobLog(job.execId || jobId, 'log', m, job.nodeId || null, job.parentScope || null))
+        .catch((e: any) => { console.warn('[job] artifact deployment warning:', e.message); })
+    : Promise.resolve();
 
   if (codeFilePath) {
     try {
@@ -1027,7 +1001,12 @@ export function processJob(job: any): void {
         finish({ output: result, log: logMessages || 'Successfully executed flow', error: null });
       } catch (err: any) { restore(); finish({ output: null, log: null, error: `Error executing flow: ${err.message}` }); }
     })();
-  } else if (type === 'groovy') {
+    return;
+  }
+  // Local script node: run once its artifacts are on disk.
+  void artifactsReady.then(() => {
+  if (timedOut || jobs.get(jobId)?.stopRequested) return;
+  if (type === 'groovy') {
     processGroovyNode(jobId, code, job.input, finish, codeFilePath, execCwd, vars, job.execId || jobId, job.nodeId || null, job.parentScope || null);
   } else if (type === 'batch') {
     processBatchNode(jobId, code, job.input, finish, codeFilePath, execCwd, vars, job.execId || jobId, job.nodeId || null, job.parentScope || null);
@@ -1042,6 +1021,7 @@ export function processJob(job: any): void {
   } else {
     processJsNode(jobId, code, job.input, finish, codeFilePath, execCwd, vars, job.execId || jobId, job.nodeId || null, job.parentScope || null);
   }
+  });
 }
 
 export function terminateJobAndChildren(jobId: string): void {
