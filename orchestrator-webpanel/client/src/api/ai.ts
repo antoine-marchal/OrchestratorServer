@@ -3,8 +3,16 @@ import { apiClient } from './http';
 export interface AiConfig {
   baseUrl: string;
   model: string;
+  /** Assistant harness: auto, compact (small models) or full. */
+  profile?: 'auto' | 'compact' | 'full';
   kerberos: boolean;
+  /** With kerberos: the browser calls the model with the user's own ticket. */
+  browser?: boolean;
   spn: string;
+  /** Read-only: an API token is saved on the server (never sent back). */
+  hasToken?: boolean;
+  /** Write-only: omitted keeps the saved token, '' removes it. */
+  apiToken?: string;
 }
 export interface AiSettings {
   shared: AiConfig | null;
@@ -15,33 +23,66 @@ export const getSettings = () => apiClient.get<AiSettings>('/ai/settings');
 export const saveSettings = (scope: keyof AiSettings, config: AiConfig | null) =>
   apiClient.put<{ config: AiConfig | null }>('/ai/settings/' + scope, { config });
 
-export function usesServer(config: AiConfig, shared: AiConfig | null) {
-  return config.baseUrl === shared?.baseUrl && config.kerberos === shared.kerberos && config.spn === shared.spn;
+type Endpoint = Omit<AiConfig, 'model' | 'hasToken'>;
+export const fromBrowser = (e: Endpoint) => e.kerberos && !!e.browser;
+
+const reported = new Set<string>();
+function report(e: Endpoint, path: string, event: { ok: boolean; status?: number; ms?: number; error?: string }) {
+  const key = e.baseUrl + '/' + path;
+  if (event.ok && reported.has(key)) return;
+  if (event.ok) reported.add(key);
+  apiClient.requestResponse('/ai/events', {
+    method: 'POST', body: JSON.stringify({ baseUrl: e.baseUrl, path, ...event }),
+  }).catch(() => {});
 }
 
-async function request(config: AiConfig, server: boolean, signal: AbortSignal, body?: object) {
-  const path = body ? 'chat/completions' : 'models';
-  if (server) return apiClient.requestResponse('/ai/' + path, {
-    method: 'POST', body: JSON.stringify({ endpoint: config, body }), signal,
-  });
-  const url = new URL(config.baseUrl + '/' + path);
+/**
+ * Kerberos with the user's identity: the browser negotiates with the model server
+ * itself (Edge/Chrome send the Windows ticket to intranet hosts). The model server
+ * must allow credentialed CORS from this origin and answer the OPTIONS preflight
+ * without authentication. The WebPanel JWT is never sent there.
+ */
+async function direct(e: Endpoint, path: string, signal: AbortSignal, timeout: number, body?: object) {
+  const url = new URL(e.baseUrl + '/' + path);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment.');
   }
-  // Never send the WebPanel JWT to a personal provider.
-  const response = await fetch(url, {
-    method: body ? 'POST' : 'GET', redirect: 'error', referrerPolicy: 'no-referrer',
-    credentials: config.kerberos ? 'include' : 'omit',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(body ? 180000 : 15000)]),
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body && JSON.stringify(body),
-  }).catch(() => { throw new Error('Check the model URL, browser access and CORS settings.'); });
-  if (!response.ok) throw new Error('Model server returned HTTP ' + response.status);
+  const started = performance.now();
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: body ? 'POST' : 'GET', mode: 'cors', credentials: 'include', redirect: 'error',
+      referrerPolicy: 'no-referrer', signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+      headers: body ? { 'Content-Type': 'application/json' } : {},
+      body: body && JSON.stringify(body),
+    });
+  } catch (error) {
+    if (signal.aborted) throw error;
+    const message = 'The browser could not reach ' + e.baseUrl + '. Check that the model server allows credentialed CORS from ' +
+      location.origin + ' (Access-Control-Allow-Origin and Allow-Credentials, OPTIONS without authentication), ' +
+      'that its certificate is trusted by this computer, and that the browser sends Kerberos to this host (intranet zone).';
+    report(e, path, { ok: false, error: (error as Error).message || 'network or CORS error' });
+    throw new Error(message);
+  }
+  const ms = Math.round(performance.now() - started);
+  if (!response.ok) {
+    const hint = response.status === 401
+      ? ' The browser did not send a Kerberos ticket accepted by the server: check the intranet zone or AuthServerAllowlist policy, and klist.'
+      : response.status === 403 ? ' Your account is not allowed on this model server.' : '';
+    report(e, path, { ok: false, status: response.status, ms });
+    throw new Error('Model server returned HTTP ' + response.status + '.' + hint);
+  }
+  report(e, path, { ok: true, status: response.status, ms });
   return response;
 }
 
-export async function listModels(config: AiConfig, server: boolean, signal: AbortSignal): Promise<string[]> {
-  const result = await (await request(config, server, signal)).json();
+// Otherwise every model request goes through the Orchestrator server: no CORS,
+// no certificate checks, and Kerberos uses the server account.
+export async function listModels(signal: AbortSignal, endpoint: Endpoint): Promise<string[]> {
+  const response = fromBrowser(endpoint)
+    ? await direct(endpoint, 'models', signal, 15000)
+    : await apiClient.requestResponse('/ai/models', { method: 'POST', body: JSON.stringify({ endpoint }), signal });
+  const result = await response.json();
   if (!Array.isArray(result?.data)) throw new Error('Expected an OpenAI model list.');
   return result.data.map((item: any) => item?.id).filter((id: unknown) => typeof id === 'string' && id);
 }
@@ -49,9 +90,13 @@ export async function listModels(config: AiConfig, server: boolean, signal: Abor
 export type Turn = { role: 'system' | 'user' | 'assistant'; content: string };
 export type Reply = { text: string; thinking: string };
 
-export async function chat(config: AiConfig, server: boolean, signal: AbortSignal, messages: Turn[],
+export async function chat(config: AiConfig, signal: AbortSignal, messages: Turn[],
   progress: (reply: Reply) => void): Promise<Reply> {
-  const response = await request(config, server, signal, { model: config.model, messages, stream: true });
+  const response = fromBrowser(config)
+    ? await direct(config, 'chat/completions', signal, 180000, { model: config.model, messages, stream: true })
+    : await apiClient.requestResponse('/ai/chat/completions', {
+      method: 'POST', body: JSON.stringify({ body: { messages, stream: true } }), signal,
+    });
   let raw = '', thinking = '', finished = false;
   function split(): Reply {
     const match = raw.match(/^\s*<think>([\s\S]*?)(?:<\/think>|$)/i);

@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Bot } from 'lucide-react';
 import { AssistantContext } from './assistant/context';
 import Editor, { OnMount, BeforeMount } from '@monaco-editor/react';
 import type { editor, IDisposable } from 'monaco-editor';
@@ -279,10 +278,6 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
         </button>
         <span className="text-sm font-medium flex-1 truncate" style={{ color: 'var(--text)' }}>{node.data?.label || nodeId}</span>
         <span className="px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{language}</span>
-        <button className="tc-btn ghost" aria-expanded={assistant?.open} onClick={assistant?.toggle}
-          style={{ height: 26, padding: '0 8px', gap: 5, color: assistant?.open ? 'var(--accent-text)' : undefined }}>
-          <Bot size={15}/> AI
-        </button>
         {FORMATTABLE.has(language) && (
           <button onClick={formatWithPrettier} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
             <FileCode size={12} />

@@ -2,7 +2,7 @@ import type { Scope } from './definitions';
 import { z } from 'zod';
 import type { Edge, Node } from '../../../types/xyflow';
 import { getLayoutedElements } from '../../../utils/flowLayout';
-import { proposalBlock } from './skill';
+import { extractEdit } from './edit';
 import { sanitizeVariableName } from '../../../store/utils/variableUtils';
 import type { Reply } from '../../../api/ai';
 import { validateBackend } from './backend';
@@ -95,13 +95,15 @@ function reachable(edges: Edge[], from: string, to: string) {
 // Keep explanations and script examples out of the graph edit path. Only
 // send a rejected JSON edit back once, always revalidating the replacement.
 export async function graphReply(initial: Reply, nodes: Node[], edges: Edge[],
-  repair: (source: string, issue: string) => Promise<Reply>, renameOnly = false, scopes?: Scope[]) {
+  repair: (source: string, issue: string) => Promise<Reply>, renameOnly = false, scopes?: Scope[], repairs = 1) {
   let reply = initial;
   for (let attempt = 0; ; attempt++) {
-    const source = (proposalBlock(reply.text) ?? reply.text).trim();
-    if (!source.startsWith('{')) return attempt ? { reply, issue: 'The correction did not include a JSON flow edit.' } : { reply };
+    let source = reply.text.trim();
     try {
-      const raw = JSON.parse(source);
+      const edit = extractEdit(reply.text);
+      if (!edit) return attempt ? { reply, issue: 'The correction did not include a JSON flow edit.' } : { reply };
+      const raw = edit.raw;
+      source = JSON.stringify(raw);
       // Resolve the destination before projecting title-only edits. Never
       // discard a nested scope and accidentally rename a parent with the same ID.
       const destinations = new Set<unknown>();
@@ -139,9 +141,9 @@ export async function graphReply(initial: Reply, nodes: Node[], edges: Edge[],
       const graph = planGraph(serialized, current.nodes, current.edges, explicit ? undefined : scopes);
       return { reply, source: serialized, scope, graph };
     } catch (error) {
-      const issue = error instanceof SyntaxError ? 'Expected a valid JSON flow edit.' : (error as Error).message;
-      if (attempt || source.length > 12000) return { reply, issue };
-      reply = await repair(source, issue);
+      const issue = (error as Error).message || 'Expected a valid JSON flow edit.';
+      if (attempt >= repairs || source.length > 40000) return { reply, issue };
+      reply = await repair(reply.text, issue);
     }
   }
 }

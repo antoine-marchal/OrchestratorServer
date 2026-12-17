@@ -18,7 +18,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://localhost:3939', changeOrigin: true },
+      '/api': { target: process.env.ORCHESTRATOR_API_TARGET ?? 'http://localhost:3939', changeOrigin: true },
     },
   },
   build: {

@@ -17,7 +17,9 @@ app.use(express.json(), authMiddleware);
 app.use('/flows', flows);
 app.use(ai, errorHandler);
 const api = createServer(app);
+let lastAuth: string | undefined;
 const provider = createServer((req, res) => {
+  lastAuth = req.headers.authorization;
   res.setHeader('Content-Type', 'application/json');
   if (req.url === '/v1/models') res.end(JSON.stringify({ data: [{ id: 'local' }] }));
   else if (req.url === '/v1/chat/completions') {
@@ -34,7 +36,7 @@ const provider = createServer((req, res) => {
   else res.writeHead(404).end();
 });
 const url = (s: Server) => 'http://127.0.0.1:' + (s.address() as AddressInfo).port;
-const config = { baseUrl: '', model: 'local', kerberos: false, spn: '' };
+const config = { baseUrl: '', model: 'local', profile: 'auto', kerberos: false, browser: false, spn: '' };
 
 beforeAll(async () => {
   delete process.env.MONGO_URI;
@@ -60,8 +62,8 @@ function request(user: string, path: string, body?: object) {
 describe('Script assistant', () => {
   it('streams provider events across multiple turns', async () => {
     await request('admin', '/settings/shared', { config });
-    const body = { model: 'local', stream: true, messages: ['system', 'user', 'assistant', 'user'].map(role => ({ role, content: 'test' })) };
-    const response = await request('alice', '/chat/completions', { endpoint: config, body });
+    const body = { stream: true, messages: ['system', 'user', 'assistant', 'user'].map(role => ({ role, content: 'test' })) };
+    const response = await request('alice', '/chat/completions', { body });
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     const events = await response.text();
     expect(events).toContain('reasoning_content');
@@ -79,21 +81,60 @@ describe('Script assistant', () => {
     expect((await request('admin', '/settings/shared', { config })).status).toBe(200);
     const personal = { ...config, model: 'mine' };
     await request('alice', '/settings/personal', { config: personal });
-    expect(await (await request('alice', '/settings')).json()).toEqual({ shared: config, personal });
-    expect(await (await request('bob', '/settings')).json()).toEqual({ shared: config, personal: null });
+    expect(await (await request('alice', '/settings')).json()).toEqual({ shared: { ...config, hasToken: false }, personal: { ...personal, hasToken: false } });
+    expect(await (await request('bob', '/settings')).json()).toEqual({ shared: { ...config, hasToken: false }, personal: null });
     await request('alice', '/settings/personal', { config: null });
-    expect(await (await request('alice', '/settings')).json()).toEqual({ shared: config, personal: null });
+    expect(await (await request('alice', '/settings')).json()).toEqual({ shared: { ...config, hasToken: false }, personal: null });
   });
 
-  it('limits server requests to the configured connection', async () => {
+  it('proxies the saved connection and keeps Kerberos to the default or admins', async () => {
     await request('admin', '/settings/shared', { config });
-    for (const change of [{ baseUrl: config.baseUrl + '/other' }, { kerberos: true }, { spn: 'other' }]) {
-      expect((await request('bob', '/models', { endpoint: { ...config, ...change } })).status).toBe(403);
-    }
+    expect(await (await request('bob', '/models', {})).json()).toEqual({ data: [{ id: 'local' }] });
     expect(await (await request('bob', '/models', { endpoint: config })).json()).toEqual({ data: [{ id: 'local' }] });
-    const body = { model: 'local', messages: [{ role: 'system', content: 'script' }, { role: 'user', content: 'copy' }] };
-    expect((await request('bob', '/chat/completions', { endpoint: config, body })).status).toBe(200);
-    expect((await request('bob', '/chat/completions', { endpoint: config })).status).toBe(400);
+    expect((await request('bob', '/models', { endpoint: { ...config, kerberos: true } })).status).toBe(403);
+    expect((await request('bob', '/settings/personal', { config: { ...config, kerberos: true } })).status).toBe(403);
+    expect((await request('bob', '/models', { endpoint: { ...config, baseUrl: 'http://127.0.0.1:1/v1' } })).status).toBe(502);
+    const body = { messages: [{ role: 'system', content: 'script' }, { role: 'user', content: 'copy' }] };
+    expect((await request('bob', '/chat/completions', { body })).status).toBe(200);
+    expect((await request('bob', '/chat/completions', {})).status).toBe(400);
+  });
+
+  it('stores the API token encrypted, never returns it and never sends it to another host', async () => {
+    await request('admin', '/settings/shared', { config: { ...config, apiToken: 'sk-shared' } });
+    const read = await (await request('bob', '/settings')).json();
+    expect(read.shared.hasToken).toBe(true);
+    expect(JSON.stringify(read)).not.toContain('sk-shared');
+    await request('bob', '/models', {});
+    expect(lastAuth).toBe('Bearer sk-shared');
+    const body = { messages: [{ role: 'system', content: 'script' }, { role: 'user', content: 'copy' }] };
+    await request('bob', '/chat/completions', { body });
+    expect(lastAuth).toBe('Bearer sk-shared');
+    // Saving again without apiToken keeps it; a personal copy of the same host inherits it.
+    await request('admin', '/settings/shared', { config });
+    await request('bob', '/settings/personal', { config: { ...config, model: 'mine' } });
+    await request('bob', '/chat/completions', { body });
+    expect(lastAuth).toBe('Bearer sk-shared');
+    // Another host never receives a saved token.
+    const other = { ...config, baseUrl: config.baseUrl.replace('127.0.0.1', 'localhost') };
+    await request('bob', '/models', { endpoint: other });
+    expect(lastAuth).toBeUndefined();
+    await request('admin', '/settings/shared', { config: other });
+    expect((await (await request('bob', '/settings')).json()).shared.hasToken).toBe(false);
+    await request('admin', '/settings/shared', { config: { ...config, apiToken: '' } });
+    await request('bob', '/settings/personal', { config: null });
+    await request('bob', '/models', {});
+    expect(lastAuth).toBeUndefined();
+  });
+
+  it('lets every user use their own Kerberos identity from the browser and logs reported calls', async () => {
+    const mine = { ...config, kerberos: true, browser: true };
+    expect((await request('bob', '/settings/personal', { config: mine })).status).toBe(200);
+    expect((await request('bob', '/models', {})).status).toBe(400);
+    const body = { messages: [{ role: 'system', content: 'script' }, { role: 'user', content: 'copy' }] };
+    expect((await request('bob', '/chat/completions', { body })).status).toBe(400);
+    const event = { baseUrl: mine.baseUrl, path: 'models', ok: false, status: 401, error: 'line\nbreak' };
+    expect((await request('bob', '/events', event)).status).toBe(204);
+    await request('bob', '/settings/personal', { config: null });
   });
 });
 

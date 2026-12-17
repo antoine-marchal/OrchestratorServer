@@ -4,6 +4,7 @@ import '@xyflow/react/dist/style.css';
 import {
   Activity,
   AlertCircle,
+  Bot,
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
@@ -39,6 +40,7 @@ import ExportOrButton from './ExportOrButton';
 import FlowEditor from '../FlowEditor';
 import SessionTabs from '../SessionTabs';
 import { EditorLayout } from '../editor/EditorLayout';
+import { AssistantContext, ASSISTANT_SHORTCUT, useAssistantState } from '../editor/assistant/context';
 import ExecutionGraph from '../execution/ExecutionGraph';
 import ExecutionNodeTree from '../execution/ExecutionNodeTree';
 import ExecutionTimeline from '../execution/ExecutionTimeline';
@@ -929,6 +931,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
   // autosave). Lets us detect external changes (e.g. a git push) vs local edits.
   const lastSyncedRef = useRef<string>('');
   const [showVersions, setShowVersions] = useState(false);
+  const assistant = useAssistantState();
   const [transfer, setTransfer] = useState<{ mode: 'upload' | 'download'; items: Array<{ name: string; pct: number; done: boolean; error?: string }> } | null>(null);
   const artifacts = flow.artifacts || [];
   const artifactPaths = useMemo(() => flow.artifacts?.map(a => a.name) ?? [], [flow.artifacts]);
@@ -1066,6 +1069,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
   };
 
   return (
+    <AssistantContext.Provider value={assistant}>
     <div className="h-full flex flex-col" style={{ background: 'var(--bg)' }}>
       <div className="shrink-0 flex items-center justify-between px-3 py-1.5 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <SessionTabs flowId={flow.id} compact />
@@ -1075,6 +1079,12 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
               <CheckCircle2 size={12} />Saved
             </span>
           )}
+          <button className={'tc-btn ' + (assistant.open ? 'primary' : 'ghost')} aria-pressed={assistant.open}
+            onClick={assistant.toggle} title={`AI assistant (${ASSISTANT_SHORTCUT})`}
+            style={{ height: 26, padding: '0 10px', gap: 6, fontSize: 12 }}>
+            <Bot size={14} /> Assistant
+            <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: 10, opacity: .7 }}>{ASSISTANT_SHORTCUT}</kbd>
+          </button>
         </div>
       </div>
 
@@ -1108,6 +1118,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
         />
       </div>
     </div>
+    </AssistantContext.Provider>
   );
 };
 

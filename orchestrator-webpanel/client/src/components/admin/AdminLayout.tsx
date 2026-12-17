@@ -1,10 +1,11 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Settings, Users, Lock, Plus, Trash2, Key,
+  Bot, Users, Lock, Plus, Trash2, Key,
   Eye, EyeOff, ChevronDown, ChevronRight,
   AlertCircle, Search, ShieldCheck, RefreshCw,
 } from 'lucide-react';
-import { AiSettingsDialog } from '../AiSettingsDialog';
+import { AiWorkspaceSettings } from '../AiSettingsDialog';
+import { useSearchParams } from 'react-router-dom';
 import { usersApi, secretsApi, workersApi } from '../../api';
 import { useAuth } from '../../hooks/useAuth';
 
@@ -16,8 +17,9 @@ import { RoleBadge } from './RoleBadge';
 
 export const AdminLayout: React.FC = () => {
   const { canManageUsers, canRevealSecret, canDeleteSecret, canCreateSecret } = useAuth();
-  const [settings, setSettings] = useState(false);
-  const [activeTab, setActiveTab] = useState<AdminTab>(canManageUsers ? 'users' : 'secrets');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    canManageUsers ? (searchParams.get('tab') === 'ai' ? 'ai' : 'users') : 'secrets');
 
   /* ── Users state ── */
   const [users, setUsers] = useState<User[]>([]);
@@ -212,7 +214,8 @@ export const AdminLayout: React.FC = () => {
             <span className="slash"> /&gt;</span>
           </h1>
           <span className="subtitle">
-            {activeTab === 'users' && canManageUsers
+            {activeTab === 'ai' ? <>assistant connection</>
+              : activeTab === 'users' && canManageUsers
               ? <><span className="num">{users.length}</span> user{users.length !== 1 ? 's' : ''}</>
               : <><span className="num">{secrets.length}</span> secret{secrets.length !== 1 ? 's' : ''}</>
             }
@@ -220,8 +223,6 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         <div className="tc-toolbar">
-          {canManageUsers && <button className="tc-btn" onClick={() => setSettings(true)}><Settings size={14}/> AI Settings</button>}
-          {settings && canManageUsers && <AiSettingsDialog workspace close={() => setSettings(false)}/>}
           {/* Tab switcher */}
           {canManageUsers && (
             <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 3 }}>
@@ -239,16 +240,23 @@ export const AdminLayout: React.FC = () => {
               >
                 <Lock size={12} /> Secrets
               </button>
+              <button
+                className={activeTab === 'ai' ? 'tc-btn primary' : 'tc-btn ghost'}
+                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
+                onClick={() => setActiveTab('ai')}
+              >
+                <Bot size={12} /> AI
+              </button>
             </div>
           )}
 
-          <button
+          {activeTab !== 'ai' && <button
             className="tc-btn ghost"
             onClick={activeTab === 'users' ? loadUsers : loadSecrets}
             title="Refresh"
           >
             <RefreshCw size={13} /> Refresh
-          </button>
+          </button>}
 
           {activeTab === 'users' ? (
             canManageUsers && (
@@ -256,7 +264,7 @@ export const AdminLayout: React.FC = () => {
                 <Plus size={13} /> Add User
               </button>
             )
-          ) : (
+          ) : activeTab === 'secrets' && (
             canCreateSecret && (
               <button className="tc-btn primary" onClick={() => setShowCreateSecret(v => !v)}>
                 <Plus size={13} /> Add Secret
@@ -532,6 +540,9 @@ export const AdminLayout: React.FC = () => {
           )}
         </>
       )}
+
+      {/* ── AI TAB ────────────────────────────────────── */}
+      {activeTab === 'ai' && canManageUsers && <AiWorkspaceSettings />}
 
       {/* ── SECRETS TAB ───────────────────────────────── */}
       {activeTab === 'secrets' && (

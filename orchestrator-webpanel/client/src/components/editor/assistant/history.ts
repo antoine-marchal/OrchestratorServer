@@ -1,6 +1,6 @@
 import type { Reply, Turn } from '../../../api/ai';
 
-export type Exchange = Reply & { prompt: string; model: string; status?: 'Applied' | 'Discarded'; issue?: string; changes?: string[] };
+export type Exchange = Reply & { prompt: string; model: string; status?: 'Applied' | 'Discarded'; issue?: string; changes?: string[]; target?: string };
 export type Thread = { id: string; messages: Exchange[] };
 
 export function readThreads(key: string): Thread[] {
@@ -22,7 +22,7 @@ export function saveThreads(key: string, threads: Thread[]) {
 
 export function replay(messages: Exchange[]): Turn[] {
   return messages.flatMap(m => [
-    { role: 'user' as const, content: m.prompt },
+    { role: 'user' as const, content: (m.target ? '[About ' + m.target + '] ' : '') + m.prompt },
     { role: 'assistant' as const, content: m.text + (m.issue ? '\n[Rejected: ' + m.issue + ']' : m.status ? '\n[' + m.status + ']' : '') },
   ]);
 }

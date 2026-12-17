@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { useSessionStore } from '../../store/sessionStore';
 import type { editor } from 'monaco-editor';
 import { AssistantContext } from './assistant/context';
@@ -19,16 +19,8 @@ interface EditorLayoutProps {
 }
 
 export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, showVersions, onToggleVersions, treeExtra, artifactPaths = [] }) => {
-  const [open, setOpen] = useState(false);
+  const assistant = useContext(AssistantContext);
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const assistant = React.useMemo(() => ({
-    open,
-    toggle: () => {
-      if (!open && showVersions) onToggleVersions?.();
-      setOpen(!open);
-    },
-  }), [open, showVersions, onToggleVersions]);
-  useEffect(() => { if (showVersions) setOpen(false); }, [showVersions]);
   const sessionStore = useSessionStore();
   const flowState = sessionStore.getActiveFlowState();
   const activeCard = flowState?.activeCard ?? 'graph';
@@ -47,6 +39,16 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Docked side by side when there is room; when narrow both float over the
+  // canvas, so opening one closes the other.
+  const assistantOpen = !!assistant?.open;
+  useEffect(() => {
+    if (assistantOpen && narrow && showVersions) onToggleVersions?.();
+  }, [assistantOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (showVersions && narrow && assistantOpen) assistant?.toggle();
+  }, [showVersions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
@@ -93,20 +95,19 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ graphPanel, flowId, 
         <div style={{ width: 3, height: 24, borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' }} />
       </div>
 
-      <AssistantContext.Provider value={assistant}>
-        {/* Main panel — switches between graph and code editor */}
-        <div className="flex-1 overflow-hidden">
-          {activeCard === 'code' && editingNodeId ? (
-            <NodeCodePanel key={editingNodeId} nodeId={editingNodeId} editorRef={editorRef} />
-          ) : (
-            graphPanel
-          )}
-        </div>
+      {/* Main panel — switches between graph and code editor */}
+      <div className="flex-1 min-w-0 overflow-hidden">
+        {activeCard === 'code' && editingNodeId ? (
+          <NodeCodePanel key={editingNodeId} nodeId={editingNodeId} editorRef={editorRef} />
+        ) : (
+          graphPanel
+        )}
+      </div>
 
-        <AssistantPanel key={JSON.stringify([flowId, sessionStore.activeSessionId, activeCard, editingNodeId])}
-          flowId={flowId} editorRef={editorRef} nodeId={activeCard === 'code' ? editingNodeId : null}
-          artifactPaths={artifactPaths} narrow={narrow}/>
-      </AssistantContext.Provider>
+      {/* One conversation per flow session: it follows the graph and the script being edited. */}
+      {assistant && <AssistantPanel key={JSON.stringify([flowId, sessionStore.activeSessionId])}
+        flowId={flowId} editorRef={editorRef} nodeId={activeCard === 'code' ? editingNodeId : null}
+        artifactPaths={artifactPaths} narrow={narrow}/>}
 
       {showVersions && narrow && (
         <div

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowUp, Bot, ChevronRight, History, Maximize2, Minimize2, PanelRightClose,
   Plus, Settings, Square, Trash2, ArrowLeft, Copy, Check } from 'lucide-react';
 import type { editor } from 'monaco-editor';
@@ -11,7 +11,7 @@ import { checkSessions, updateSessions } from '../../../store/linkedHistory';
 import { stageChanges, fingerprint } from './nested';
 import { normContent, sanitizeNodesForSave, sanitizeEdgesForSave } from '../../../utils/flowSanitize';
 import { AiSettingsDialog } from '../../AiSettingsDialog';
-import { getSettings, usesServer, chat, type AiSettings, type Reply } from '../../../api/ai';
+import { getSettings, chat, type AiSettings, type Reply } from '../../../api/ai';
 import { AssistantContext } from './context';
 import { artifactTree, buildMessages, describeGraph, scriptBlock, titleOnly } from './skill';
 import { collectDefinitions } from './definitions';
@@ -19,6 +19,8 @@ import { validateBackend } from './backend';
 import { graphReply, planGraph } from './graph';
 import { readThreads, replay, saveThreads, type Exchange, type Thread } from './history';
 import { Review, type Proposal } from './Review';
+import { Markdown } from './Markdown';
+import { resolveProfile } from './edit';
 import './panel.css';
 
 interface Props {
@@ -56,7 +58,14 @@ export function AssistantPanel(props: Props) {
   }, [started]);
   useEffect(() => { localStorage.setItem('ai-width', String(width)); }, [width]);
   if (!started) return null;
-  const storageKey = JSON.stringify(['orchestrator-ai', login, props.flowId, sessionId, props.nodeId, config?.baseUrl]);
+  const storageKey = JSON.stringify(['orchestrator-ai', login, props.flowId, sessionId]);
+  const windowButtons = <>
+    <button className="tc-icon-btn" title="AI settings" aria-label="AI settings" onClick={() => setEditing(true)}><Settings size={15}/></button>
+    <button className="tc-icon-btn" title={expanded ? 'Restore panel' : 'Expand panel'} onClick={() => setExpanded(!expanded)}>
+      {expanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
+    </button>
+    <button className="tc-icon-btn" title="Close assistant (Ctrl+I)" onClick={toggle}><PanelRightClose size={16}/></button>
+  </>;
   return <aside aria-label="AI assistant" hidden={!open}
     className={'ai-panel' + (props.narrow || expanded ? ' floating' : '')}
     style={{ width: expanded ? '100%' : width, maxWidth: expanded || props.narrow ? '100%' : '62%' }}>
@@ -70,26 +79,29 @@ export function AssistantPanel(props: Props) {
       onKeyDown={e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') resize(width + (e.key === 'ArrowLeft' ? 24 : -24));
       }}/>}
-    <header>
-      <Bot size={17}/><strong className="flex-1">Assistant</strong>
-      <button className="tc-icon-btn" title="Settings" aria-label="Settings" onClick={() => setEditing(true)}><Settings size={15}/></button>
-      <button className="tc-icon-btn" title={expanded ? 'Restore panel' : 'Expand panel'} onClick={() => setExpanded(!expanded)}>
-        {expanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
-      </button>
-      <button className="tc-icon-btn" title="Collapse assistant" onClick={toggle}><PanelRightClose size={16}/></button>
-    </header>
     {editing && <AiSettingsDialog close={() => setEditing(false)}/>}
+    {(error || !config) && <Header windowButtons={windowButtons}/>}
     {error ? <p role="alert">{error}</p> : !settings ? <p className="p-4">Loading…</p>
       : !config ? <div className="ai-empty">
         <h3>Connect a model</h3><p>Choose an OpenAI-compatible server to start a conversation.</p>
         <button className="tc-btn" onClick={() => setEditing(true)}>Open settings</button>
-      </div> : <Conversation {...props} key={storageKey} storageKey={storageKey} config={config}
-        server={usesServer(config, settings.shared)} collapse={() => { if (expanded || props.narrow) toggle(); }}/>}
+      </div> : <Conversation {...props} key={storageKey} storageKey={storageKey} config={config} windowButtons={windowButtons}
+        collapse={() => { if (expanded || props.narrow) toggle(); }}/>}
   </aside>;
 }
 
-function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, config, server, collapse }: Props & {
-  storageKey: string; config: NonNullable<AiSettings['shared']>; server: boolean; collapse: () => void;
+function Header({ windowButtons, children, target }: { windowButtons: ReactNode; children?: ReactNode; target?: string }) {
+  return <header>
+    <Bot size={16}/><strong>Assistant</strong>
+    {target ? <span className="ai-target-chip truncate" title={target}>{target}</span> : <span className="flex-1"/>}
+    {children}
+    {children && <span className="ai-sep" aria-hidden="true"/>}
+    {windowButtons}
+  </header>;
+}
+
+function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, config, collapse, windowButtons }: Props & {
+  storageKey: string; config: NonNullable<AiSettings['shared']>; collapse: () => void; windowButtons: ReactNode;
 }) {
   const { nodes, edges, setGraphWithHistory, nodeLoading } = useFlowStore();
   const node = nodes.find(n => n.id === nodeId);
@@ -112,6 +124,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
   const context = useMemo(() => describeGraph(nodes, edges), [nodes, edges]);
   const tree = useMemo(() => artifactTree(artifactPaths), [artifactPaths]);
   const { open, toggle } = useContext(AssistantContext)!;
+  const profile = resolveProfile(config.profile, config.model);
   function definitions() {
     const sessions = useSessionStore.getState();
     const library = useFlowLibraryStore.getState().flows;
@@ -131,6 +144,17 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
   }
   const [saving, setSaving] = useState(false);
   useEffect(() => () => active.current?.abort(), []);
+  // The conversation follows the graph and the script being edited: a pending
+  // proposal or answer belongs to the previous target, so drop it.
+  const firstTarget = useRef(true);
+  useEffect(() => {
+    if (firstTarget.current) { firstTarget.current = false; return; }
+    active.current?.abort();
+    setProposal(undefined); setError('');
+    setView(view => view === 'review' ? 'chat' : view);
+  }, [nodeId]);
+  const target = node ? (node.data.label || node.id) + ' · ' + node.data.type
+    : 'Flow · ' + nodes.length + (nodes.length === 1 ? ' node' : ' nodes');
   useEffect(() => {
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [live, threads, open, view, current, error]);
@@ -227,11 +251,11 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
         definitions: content,
         script: original,
         selection: selection && !selection.isEmpty() ? selection.toString() : undefined,
-      }, prompt, replay(messages));
-      const reply = await chat(config, server, controller.signal, turns, part => setLive({ prompt, ...part }));
+      }, prompt, replay(messages), profile);
+      const reply = await chat(config, controller.signal, turns, part => setLive({ prompt, ...part }));
       if (controller.signal.aborted) return;
       const id = current || crypto.getRandomValues(new Uint32Array(4)).join('-');
-      const last: Exchange = { ...reply, prompt, model: config.model };
+      const last: Exchange = { ...reply, prompt, model: config.model, target };
       setProposal(undefined);
       try {
         if (node) {
@@ -242,7 +266,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
               if (block.length > 12000) throw e;
               setRepairing(true);
               setLive({ prompt, text: '', thinking: '' });
-              const fixed = await chat(config, server, controller.signal, [
+              const fixed = await chat(config, controller.signal, [
                 ...turns, { role: 'assistant', content: block },
                 { role: 'user', content: 'Correct this Backend JS proposal. ' + (e as Error).message + ' Return one fenced ESM script.' },
               ], part => setLive({ prompt, ...part }));
@@ -258,12 +282,14 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
           const result = await graphReply(reply, nodes, edges, (source, issue) => {
             setRepairing(true);
             setLive({ prompt, text: '', thinking: '' });
-            return chat(config, server, controller.signal, [
+            return chat(config, controller.signal, [
               ...turns,
               { role: 'assistant', content: source },
-              { role: 'user', content: 'Validation failed: ' + issue + ' Correct the entire proposal. Check every variable, script and edge. Preserve requested identifiers and limits. Return one fenced JSON delta only. Original request: ' + prompt },
+              { role: 'user', content: 'Validation failed: ' + issue + ' Correct the entire proposal. Check every variable, script and edge. Preserve requested identifiers and limits. ' +
+                (profile === 'compact' ? 'Return ONE ```json block, then one ```<type> <id> block per script. No code inside the json.' : 'Return one fenced JSON delta only.') +
+                ' Original request: ' + prompt },
             ], part => setLive({ prompt, ...part }));
-          }, titleOnly(prompt), scopes);
+          }, titleOnly(prompt), scopes, profile === 'compact' ? 2 : 1);
           if (controller.signal.aborted) return;
           Object.assign(last, result.reply);
           last.issue = result.issue;
@@ -291,15 +317,14 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
   const starters = node ? ['Explain this script', 'Check for errors', 'Write a script that ']
     : ['Explain this flow', 'Arrange nodes left to right', 'Create a flow that '];
   return <>
-    <div className="ai-context">
-      <span className="truncate" title={node?.data.label ?? 'Flow'}>{node ? node.data.label + ' · ' + node.data.type : 'Flow · ' + nodes.length + (nodes.length === 1 ? ' node' : ' nodes')}</span>
+    <Header windowButtons={windowButtons} target={target}>
       <button className="tc-icon-btn" disabled={saving || !!live} title={view === 'history' ? 'Back to chat' : 'Chat history'}
         onClick={() => setView(view === 'history' ? 'chat' : 'history')}>{view === 'history' ? <ArrowLeft size={15}/> : <History size={15}/>}</button>
       <button className="tc-icon-btn" disabled={saving || !!live} title="New chat" onClick={() => select('')}><Plus size={16}/></button>
-    </div>
+    </Header>
     {!stored && <p role="alert">Storage full. This conversation is only available until you leave.</p>}
     {view === 'history' ? <div className="ai-scroll">
-      <strong>Chat history</strong><p className="ai-muted">Saved in this tab for this {node ? 'script' : 'flow'}.</p>
+      <strong>Chat history</strong><p className="ai-muted">Saved in this browser tab for this flow.</p>
       {!threads.length && <p>No conversations yet.</p>}
       {threads.map(t => <div key={t.id} className="ai-thread">
         <button className="truncate flex-1 text-left" onClick={() => select(t.id)}>{t.messages[0]?.prompt}</button>
@@ -319,9 +344,11 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
           <p>{node ? 'Ask about the code or select lines in Monaco to focus an edit.' : 'Explore sub-flows, rename nodes, edit scripts or connect steps. Review changes before applying them.'}</p>
           {starters.map(text => <button key={text} onClick={() => { setDraft(text); input.current?.focus(); }}>{text}<ChevronRight size={14}/></button>)}
         </div>}
-        {messages.map((message, i) => <Message key={current + i} message={message}/>)}
+        {messages.map((message, i) => <Message key={current + i} message={message}
+          showTarget={i === 0 || message.target !== messages[i - 1].target}/>)}
         {repairing && <p role="status">Correcting the proposal…</p>}
-        {live && <Message message={{...live, model: config.model}} live/>}
+        {live && <Message message={{...live, model: config.model, target}} live
+          showTarget={!!messages.length && messages[messages.length - 1].target !== target}/>}
         {!live && messages[messages.length - 1]?.issue && <button className="tc-btn" disabled={!!draft}
           onClick={() => send('Correct the rejected proposal. ' + messages[messages.length - 1]?.issue)}>Ask for a correction</button>}
         {!live && proposal && <button className="tc-btn primary" onClick={() => { setError(''); setView('review'); }}>
@@ -337,7 +364,8 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }}/>
         <div className="flex items-center gap-2">
-          <span className="truncate flex-1" title={config.baseUrl}>{config.model}</span>
+          <span className="truncate flex-1" title={config.baseUrl + ' · ' + profile + ' harness'}>{config.model}
+            <span className="ai-profile">{profile}</span></span>
           {live ? <button className="tc-icon-btn" title="Stop generating" onClick={() => active.current?.abort()}><Square size={15}/></button>
             : <button className="tc-btn primary" disabled={!draft.trim()} aria-label="Send" onClick={() => send()}><ArrowUp size={16}/></button>}
         </div>
@@ -355,7 +383,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
   </>;
 }
 
-function Message({ message, live }: { message: Exchange; live?: boolean }) {
+function Message({ message, live, showTarget }: { message: Exchange; live?: boolean; showTarget?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
   const thoughts = useRef<HTMLDivElement>(null);
@@ -363,6 +391,7 @@ function Message({ message, live }: { message: Exchange; live?: boolean }) {
     if (live && thoughts.current) thoughts.current.scrollTop = thoughts.current.scrollHeight;
   }, [live, message.thinking]);
   return <article>
+    {showTarget && message.target && <div className="ai-divider"><span>{message.target}</span></div>}
     <div className="ai-question">{message.prompt}</div>
     <div className="ai-byline"><Bot size={14}/><span className="truncate flex-1">{message.model}</span>
       {!live && <button className="tc-icon-btn" title="Copy answer" onClick={async () => {
@@ -381,10 +410,7 @@ function Message({ message, live }: { message: Exchange; live?: boolean }) {
     {message.changes && <ul className="ai-changes">{message.changes.map((item, i) => <li key={i}>{item}</li>)}</ul>}
     <div className="ai-answer">{message.changes
       ? <details><summary>View model response</summary><pre>{message.text}</pre></details>
-      : message.text.split(/```[^\n]*\n([\s\S]*?)```/g).map((part, i) =>
-        i % 2 ? <pre key={i}>{part.trimEnd()}</pre> : <span key={i}>{part.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((piece, j) =>
-          j % 2 === 0 ? piece : piece.startsWith('**') ? <strong key={j}>{piece.slice(2, -2)}</strong>
-            : <code key={j}>{piece.slice(1, -1)}</code>)}</span>)}</div>
+      : <Markdown text={message.text}/>}</div>
     {message.issue && <p role="alert">{message.issue}</p>}
     {message.status && <span className="ai-muted">{message.status}</span>}
   </article>;

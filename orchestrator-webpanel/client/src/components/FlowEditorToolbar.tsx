@@ -1,9 +1,8 @@
 import React from 'react';
 import { Panel } from '@xyflow/react';
-import { AssistantContext } from './editor/assistant/context';
 import NodeCreationMenu from './NodeCreationMenu';
 import {
-  Bot, Save,
+  Save,
   Upload,
   Trash2,
   PlayCircle,
@@ -87,11 +86,6 @@ const ToolButton: React.FC<{
   </button>
 );
 
-function AssistantButton() {
-  const assistant = React.useContext(AssistantContext);
-  return assistant && <ToolButton icon={Bot} label="AI assistant" onClick={assistant.toggle} pressed={assistant.open}/>;
-}
-
 const Divider = () => <span className="tc-canvas-toolbar-sep" aria-hidden="true" />;
 
 const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
@@ -143,7 +137,6 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
         <ToolButton icon={Copy} label="Copy selected nodes" shortcut="Ctrl+C" onClick={handleCopyNodes} disabled={selectedNodes.length === 0} />
         <ToolButton icon={ClipboardPaste} label="Paste nodes" shortcut="Ctrl+V" onClick={handlePasteNodes} />
         <Divider />
-        <AssistantButton/>
         <ToolButton icon={Network} label="Auto-layout nodes" onClick={handlePrettifyFlow} />
         <ToolButton icon={Eraser} label="Clear all node outputs" onClick={clearAllOutputs} />
         {!embedded && <ToolButton icon={Trash2} label="Erase flow" onClick={clearFlow} danger />}
