@@ -11,6 +11,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useServerWorkers, canUseWorker } from '../../hooks/useServerWorkers';
 import { executionColumns, useFilters, applyFilters, FilterHeader, ActiveFilters, looksLikeIp } from '../filters/columnFilters';
 import type { FlowExecution } from '../../types/flows';
+import { LoadMoreRow, useLazyRows } from '../filters/lazyRows';
 
 const COLS = executionColumns<FlowExecution>();
 const COL_LIST = [COLS.id, COLS.flow, COLS.status, COLS.worker, COLS.branch, COLS.trigger, COLS.by, COLS.started, COLS.duration];
@@ -111,6 +112,7 @@ const ExecutionsList: React.FC = () => {
   });
   const filtered = applyFilters(searched, COL_LIST, filters);
   const fh = { rows: searched, cols: COL_LIST, filters, setFilter };
+  const lazy = useLazyRows(filtered, [search, filters]);
 
   const statusCounts: Record<string, number> = { ALL: executions.length };
   for (const s of ALL_STATUSES) {
@@ -205,7 +207,7 @@ const ExecutionsList: React.FC = () => {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(exec => {
+                {lazy.shown.map(exec => {
                   return (
                     <tr
                       key={exec.id}
@@ -292,6 +294,7 @@ const ExecutionsList: React.FC = () => {
                     </tr>
                   );
                 })}
+                <LoadMoreRow colSpan={COL_LIST.length + 1} {...lazy} />
               </tbody>
             </table>
           </div>

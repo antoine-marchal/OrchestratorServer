@@ -20,6 +20,7 @@ import { History, FileDown } from 'lucide-react';
 import type { OrchestratorFlow } from '../../store/flowLibraryStore';
 import type { FlowVariant } from '../../types/flows';
 import { useAuth } from '../../hooks/useAuth';
+import { LazyRows } from '../filters/lazyRows';
 import { usersApi, schedulesApi } from '../../api';
 
 function formatDuration(ms: number | null): string {
@@ -434,7 +435,7 @@ const FlowsList: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {namespaceKeys.flatMap(ns => {
+              <LazyRows colSpan={7} resetKey={[search, collapsedNamespaces.size]} rows={namespaceKeys.flatMap(ns => {
                 const isCollapsed = collapsedNamespaces.has(ns);
                 const nsFlows = groupedFlows[ns];
                 const header = (
@@ -830,7 +831,7 @@ const FlowsList: React.FC = () => {
                 return [mainRow, ...subRows];
                 });
                 return [header, ...rows];
-              })}
+              })} />
             </tbody>
           </table>
         </div>

@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth';
 import type { User, Secret, WorkerOption, AdminTab } from './adminTypes';
 import { RawKeyModal } from './RawKeyModal';
 import { RoleBadge } from './RoleBadge';
+import { LoadMoreRow, useLazyRows } from '../filters/lazyRows';
 
 /* ─── Main component ─────────────────────────────────── */
 
@@ -187,6 +188,8 @@ export const AdminLayout: React.FC = () => {
       (s.workerId ?? '').toLowerCase().includes(q)
     );
   });
+  const lazyUsers = useLazyRows(filteredUsers, userSearch);
+  const lazySecrets = useLazyRows(filteredSecrets, secretSearch);
 
   /* ── Stats ── */
   const userStats = {
@@ -387,7 +390,7 @@ export const AdminLayout: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredUsers.map(u => (
+                  {lazyUsers.shown.map(u => (
                     <React.Fragment key={u._id}>
                       <tr onClick={() => setExpandedUser(expandedUser === u._id ? null : u._id)}>
                         <td style={{ paddingRight: 0, width: 24, color: 'var(--text-3)' }}>
@@ -534,6 +537,7 @@ export const AdminLayout: React.FC = () => {
                       )}
                     </React.Fragment>
                   ))}
+                  <LoadMoreRow colSpan={7} {...lazyUsers} />
                 </tbody>
               </table>
             </div>
@@ -661,7 +665,7 @@ export const AdminLayout: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredSecrets.map(s => (
+                  {lazySecrets.shown.map(s => (
                     <tr key={s._id} style={{ cursor: 'default' }}>
                       <td>
                         <div className="tc-flow-cell">
@@ -722,6 +726,7 @@ export const AdminLayout: React.FC = () => {
                       </td>
                     </tr>
                   ))}
+                  <LoadMoreRow colSpan={6} {...lazySecrets} />
                 </tbody>
               </table>
             </div>

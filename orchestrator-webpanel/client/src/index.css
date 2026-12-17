@@ -1346,3 +1346,7 @@ th:hover .tc-filter-btn, .tc-filter-btn:focus-visible, .tc-filter-btn.open { opa
 .tc-tree-caption::before { content: '// '; color: var(--text-mute); }
 /* Output never drives the node's width: it wraps to whatever the header sets. */
 .tc-node .tc-node-output, .tc-node .tc-node-error { width: 0; min-width: 100%; overflow-wrap: anywhere; }
+
+/* Lazy tables: the last row loads the next block of 100 */
+.tc-more-row td { text-align: center; padding: 10px; color: var(--text-3); font: 11.5px var(--font-mono); border-bottom: none; cursor: default; }
+.tc-more-row:hover td { background: transparent; }
