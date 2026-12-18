@@ -3,7 +3,7 @@ import type { Request } from '../request';
 import crypto from 'crypto';
 import { executionRepository, flowRepository, scheduleRepository, triggerTokenRepository } from '../../data/repositories';
 import { executeOrchestratorFlow } from '../../domain/execution/flowExecutor';
-import { authMiddleware } from '../middleware/auth';
+import { appAuthorization, authMiddleware } from '../middleware/auth';
 import { requireRole } from '../middleware/rbac';
 import { extractGssapiLogin } from '../../infra/auth/gssapi';
 import { buildProxyAuthLoginRedirect, buildServiceUrl, proxyAuthConfig, validateProxyAuthTicket } from './users';
@@ -167,7 +167,7 @@ export async function identifyCaller(
     gssapi?: (req: Request) => ReturnType<typeof extractGssapiLogin>;
   } = {},
 ): Promise<CallerIdentity> {
-  if (req.headers['authorization']) {
+  if (appAuthorization(req)) {
     return (deps.authenticate ?? authenticateHeader)(req);
   }
   const sso = deps.ssoConfig !== undefined ? deps.ssoConfig : proxyAuthConfig();
@@ -241,7 +241,7 @@ const handleTrigger = async (req: Request, res: Response) => {
   const { token } = req.params;
   const param = triggerInput(req.method, req.body, req.params.param);
   const waitSeconds = parseWaitSeconds(req.query.wait);
-  const programmatic = req.method === 'POST' || waitSeconds !== null || !!req.headers['authorization'];
+  const programmatic = req.method === 'POST' || waitSeconds !== null || !!appAuthorization(req);
   const tokenHash = hashToken(token);
 
   try {

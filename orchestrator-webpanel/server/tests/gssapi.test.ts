@@ -3,6 +3,8 @@ import type { Request } from 'express';
 import { extractGssapiLogin, gssapiConfig, isTrustedProxy, normalizeRemoteUser, proxyAuthMode } from '../src/infra/auth/gssapi';
 import { proxyAuthConfig } from '../src/http/routes/users';
 import { identifyCaller } from '../src/http/routes/triggers';
+import { appAuthorization, authMiddleware } from '../src/http/middleware/auth';
+import { generateJWT } from '../src/infra/auth/tokens';
 
 const ENV_KEYS = [
   'ORCHESTRATOR_PROXYAUTH_MODE', 'ORCHESTRATOR_GSSAPI_USER_HEADER', 'ORCHESTRATOR_GSSAPI_AUTHTYPE_HEADER',
@@ -89,5 +91,34 @@ describe('extractGssapiLogin', () => {
     process.env.ORCHESTRATOR_PROXYAUTH_MODE = 'gssapi';
     const r = await identifyCaller(req({ 'x-remote-user': 'bob@REALM', 'x-auth-type': 'Negotiate' }), { ssoConfig: null });
     expect(r).toEqual({ kind: 'user', login: 'bob', via: 'gssapi' });
+  });
+});
+
+describe('panel credentials behind a Kerberos proxy', () => {
+  it('reads the panel JWT from X-Orchestrator-Authorization first', () => {
+    expect(appAuthorization(req({ 'x-orchestrator-authorization': 'Bearer abc', authorization: 'Negotiate YII' }))).toBe('Bearer abc');
+  });
+
+  it('ignores a forwarded Negotiate/Kerberos Authorization', () => {
+    expect(appAuthorization(req({ authorization: 'Negotiate YIIabc' }))).toBeUndefined();
+    expect(appAuthorization(req({ authorization: 'Kerberos YIIabc' }))).toBeUndefined();
+  });
+
+  it('still accepts a standard Authorization for scripts', () => {
+    expect(appAuthorization(req({ authorization: 'ApiKey k' }))).toBe('ApiKey k');
+  });
+
+  it('authMiddleware accepts a JWT in the panel header', async () => {
+    const r = req({ 'x-orchestrator-authorization': 'Bearer ' + generateJWT({ _id: 'u1', login: 'lebras', role: 'user' }), authorization: 'Negotiate YII' });
+    let passed = false;
+    await authMiddleware(r, { status: () => ({ json: () => {} }) } as any, () => { passed = true; });
+    expect(passed).toBe(true);
+    expect((r as any).user.login).toBe('lebras');
+  });
+
+  it('identifyCaller uses the proxy identity when only Negotiate is forwarded', async () => {
+    process.env.ORCHESTRATOR_PROXYAUTH_MODE = 'gssapi';
+    const r = await identifyCaller(req({ authorization: 'Negotiate YII', 'x-remote-user': 'lebras@REALM', 'x-auth-type': 'Negotiate' }), { ssoConfig: null });
+    expect(r).toEqual({ kind: 'user', login: 'lebras', via: 'gssapi' });
   });
 });

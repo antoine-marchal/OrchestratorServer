@@ -19,6 +19,12 @@ Les identifiants se passent dans l'en-tête `Authorization`.
 
 Pour les endpoints qui ne peuvent pas poser d'en-têtes (SSE, téléchargements), on peut passer un JWT en paramètre de requête : `?token=<jwt>`.
 
+**Derrière un proxy Kerberos** (`ORCHESTRATOR_PROXYAUTH_MODE=gssapi`), le proxy (mod_auth_gssapi) s'approprie l'en-tête `Authorization` : il exige `Negotiate` et répond `401` à un `Bearer` ou un `ApiKey`. Les mêmes valeurs se passent alors dans `X-Orchestrator-Authorization` (lu en priorité ; le web panel l'utilise toujours). Un `Authorization: Negotiate|Kerberos …` transmis par le proxy est ignoré par l'Orchestrator. L'appel doit en plus négocier Kerberos avec le proxy :
+
+```bash
+curl --negotiate -u : -H "X-Orchestrator-Authorization: ApiKey <rawkey>" https://proxy/api/v1/flows
+```
+
 ```bash
 # Connexion
 curl -X POST http://localhost:3939/api/v1/auth/login \
@@ -210,6 +216,8 @@ Le token du trigger suffit à autoriser l'exécution. Sans autre information, el
 
 - en-tête `Authorization: ApiKey <clé>` (clés créées dans Admin → Users) ou `Authorization: Bearer <jwt>` ;
 - ou un ticket SSO `?ticket=ST-…` (nom du paramètre : `ORCHESTRATOR_PROXYAUTH_NAME`), émis par le SSO pour **l'URL exacte du trigger sans le paramètre ticket** (ex. `service=https://orchestrator/api/v1/trigger/<TOKEN>?wait=60`). Il est validé côté serveur, sans redirection.
+
+- ou, derrière un proxy Kerberos (mode GSSAPI), la seule négociation Kerberos : l'exécution est attribuée au login transmis par le proxy (`X-Remote-User`), sans clé (`curl --negotiate -u : …`, `Invoke-RestMethod -UseDefaultCredentials …`). Une clé ou un JWT passe alors dans `X-Orchestrator-Authorization`, pas dans `Authorization`.
 
 L'en-tête l'emporte sur le ticket. Des identifiants fournis mais invalides renvoient `401` (pas d'exécution anonyme silencieuse). C'est une attribution, pas une autorisation : le rôle de l'utilisateur n'est pas vérifié, seul le token compte.
 

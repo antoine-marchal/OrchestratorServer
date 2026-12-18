@@ -106,7 +106,7 @@ class ApiClient {
     };
 
     const jwt = getJwt();
-    if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
+    if (jwt) headers['X-Orchestrator-Authorization'] = `Bearer ${jwt}`;
 
     const response = await fetch(url, { ...options, headers });
 
@@ -203,7 +203,7 @@ class ApiClient {
     const endpoint = path.startsWith('/api/v1') ? path.slice('/api/v1'.length) : path;
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
     const jwt = getJwt();
-    if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
+    if (jwt) headers['X-Orchestrator-Authorization'] = `Bearer ${jwt}`;
     const response = await fetch(`${this.baseUrl}${endpoint}`, { method: 'POST', body, headers });
     if (response.status === 401) {
       clearJwt();
@@ -226,7 +226,7 @@ class ApiClient {
       xhr.open('POST', `${this.baseUrl}${endpoint}`);
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
       const jwt = getJwt();
-      if (jwt) xhr.setRequestHeader('Authorization', `Bearer ${jwt}`);
+      if (jwt) xhr.setRequestHeader('X-Orchestrator-Authorization', `Bearer ${jwt}`);
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
       };
@@ -259,7 +259,7 @@ class ApiClient {
       xhr.open('GET', `${this.baseUrl}${endpoint}`);
       xhr.responseType = 'blob';
       const jwt = getJwt();
-      if (jwt) xhr.setRequestHeader('Authorization', `Bearer ${jwt}`);
+      if (jwt) xhr.setRequestHeader('X-Orchestrator-Authorization', `Bearer ${jwt}`);
       xhr.onprogress = (e) => {
         if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
       };

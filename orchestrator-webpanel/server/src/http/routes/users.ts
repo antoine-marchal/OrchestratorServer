@@ -273,16 +273,26 @@ async function handleGssapiLogin(req: Request, res: Response) {
       bad_auth_type: 'Unsupported authentication type forwarded by the proxy',
       not_configured: 'GSSAPI proxy auth not configured',
     };
-    if (result.reason === 'untrusted_proxy') {
-      console.warn(`[auth] GSSAPI headers ignored from untrusted peer ${req.socket?.remoteAddress}`);
-    }
+    // Log every rejection: the 401 body is often not visible to the user.
+    const cfg = gssapiConfig();
+    const seen = (name?: string) => {
+      const v = name ? req.headers[name] : undefined;
+      return v === undefined ? '<absent>' : JSON.stringify(Array.isArray(v) ? v[0] : v);
+    };
+    console.warn(`[auth] GSSAPI login rejected (${result.reason}): peer=${req.socket?.remoteAddress}` +
+      ` trusted=${cfg?.trustedProxies.join(',') ?? '-'}` +
+      ` ${cfg?.userHeader ?? 'user-header'}=${seen(cfg?.userHeader)}` +
+      ` ${cfg?.authTypeHeader ?? 'authtype-header'}=${seen(cfg?.authTypeHeader)}` +
+      ` allowedAuthTypes=${cfg?.allowedAuthTypes.join(',') || '*'}`);
     return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: messages[result.reason] } }) as any;
   }
   try {
     const user = await userRepository.findOne({ login: result.login });
     if (!user) {
+      console.warn(`[auth] GSSAPI login rejected (user_not_found): login="${result.login}" peer=${req.socket?.remoteAddress}`);
       return res.status(401).json({ error: { code: 'UNAUTHORIZED', message: `User not found: ${result.login}` } }) as any;
     }
+    console.log(`[auth] GSSAPI login accepted: login="${user.login}" peer=${req.socket?.remoteAddress}`);
     const payload = { _id: user._id, login: user.login, role: user.role };
     res.json({
       accessToken: generateJWT(payload),

@@ -18,8 +18,25 @@ declare global {
   }
 }
 
+/** Header the web panel sends its JWT in. A Kerberos reverse proxy
+ *  (mod_auth_gssapi) owns `Authorization`: it answers 401 to any request whose
+ *  Authorization is not Negotiate, so the panel must not put Bearer there. */
+export const APP_AUTH_HEADER = 'x-orchestrator-authorization';
+
+/** The caller's Orchestrator credentials ("Bearer …" / "ApiKey …"), or undefined.
+ *  An `Authorization: Negotiate|Kerberos …` forwarded by a GSSAPI proxy is the
+ *  browser's Kerberos token for the proxy, not an Orchestrator credential. */
+export function appAuthorization(req: Request): string | undefined {
+  const pick = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() || undefined;
+  const own = pick(req.headers[APP_AUTH_HEADER]);
+  if (own) return own;
+  const std = pick(req.headers['authorization']);
+  if (std && /^(negotiate|kerberos)\s/i.test(std)) return undefined;
+  return std;
+}
+
 export async function authMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
-  let authHeader = req.headers['authorization'] as string | undefined;
+  let authHeader = appAuthorization(req);
 
   // Fallback: accept JWT via ?token=... query param (for EventSource / file downloads
   // that can't set custom headers). Treated as a Bearer token.
@@ -97,7 +114,7 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
 }
 
 export function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
-  const authHeader = req.headers['authorization'];
+  const authHeader = appAuthorization(req);
   if (!authHeader) { next(); return; }
   // Try JWT only for optional
   if (authHeader.startsWith('Bearer ')) {
