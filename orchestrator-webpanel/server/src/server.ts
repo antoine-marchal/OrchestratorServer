@@ -24,6 +24,7 @@ import secretsRouter from './http/routes/secrets';
 import schedulesRouter from './http/routes/schedules';
 import triggersRouter from './http/routes/triggers';
 import workersRouter from './http/routes/workers';
+import mdmRouter from './http/routes/mdm';
 import { flowGitRepository } from './infra/git/FlowGitRepository';
 import { handleReceivePack, handleInfoRefs, handleUploadPack } from './infra/git/receivePack';
 import bcrypt from 'bcryptjs';
@@ -157,6 +158,7 @@ app.use('/api/v1/flows', authMiddleware, flowsRouter);
 app.use('/api/v1/executions', authMiddleware, executionsRouter);
 app.use('/api/v1/secrets', authMiddleware, secretsRouter);
 app.use('/api/v1/schedules', authMiddleware, schedulesRouter);
+app.use('/api/v1/mdm', authMiddleware, mdmRouter);
 app.use('/api/v1', triggersRouter);
 // Worker agent endpoints (open — workers self-register without auth)
 // UI endpoints (GET /, DELETE /:id/record) protected inline in workers router

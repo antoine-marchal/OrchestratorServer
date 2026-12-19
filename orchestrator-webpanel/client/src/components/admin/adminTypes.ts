@@ -32,4 +32,4 @@ export interface WorkerOption {
   name: string;
 }
 
-export type AdminTab = 'users' | 'secrets' | 'ai';
+export type AdminTab = 'users' | 'secrets' | 'ai' | 'mdm';

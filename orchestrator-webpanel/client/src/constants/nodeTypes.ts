@@ -9,7 +9,8 @@ import {
   GitBranch,
   CornerRightDown,
   Code2,
-  FileTerminal
+  FileTerminal,
+  Database
 } from 'lucide-react';
 import { LucideIcon } from 'lucide-react';
 
@@ -100,6 +101,14 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
     iconColor: 'text-emerald-500'
   },
   {
+    // Guided brick: opens the MDM brick assistant, which creates a jsbackend or
+    // javascript node carrying `data.mdm` (see utils/mdmBrick.ts).
+    id: 'mdm',
+    label: 'MDM',
+    icon: Database,
+    iconColor: 'text-teal-500'
+  },
+  {
     id: 'goto',
     label: 'Goto',
     icon: CornerRightDown,
@@ -122,5 +131,6 @@ export const NODE_TYPE_ICON_CLASS: Record<string, string> = {
   shell: 'text-green-500',
   goto: 'text-yellow-600',
   comment: 'text-gray-500',
+  mdm: 'text-teal-500',
 };
 export const nodeTypeIconClass = (type?: string): string => NODE_TYPE_ICON_CLASS[type || ''] || 'text-blue-500';

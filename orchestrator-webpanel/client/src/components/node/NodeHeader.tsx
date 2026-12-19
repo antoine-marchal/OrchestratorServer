@@ -21,8 +21,11 @@ import {
   RotateCw,
   Square,
   CornerRightDown,
-  Link2
+  Link2,
+  Database,
+  Settings2
 } from 'lucide-react';
+import { actionDef, isCodeTweaked, MDM_MODE_LABELS } from '../../utils/mdmBrick';
 import { NodeData } from '../../types/node';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -76,12 +79,15 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
   // Re-point a flow node at a different sub-flow AFTER creation (issue 3):
   // opens the "Modify Flow Node" modal (same UI as Create Flow Node).
   const setRepointNodeId = useUIStore(s => s.setRepointNodeId);
+  const setMdmNodeId = useUIStore(s => s.setMdmNodeId);
+  const mdm = data.mdm;
+  const mdmTweaked = isCodeTweaked(data.code, mdm);
   // Hovering an editable control must not drag the node or pan the canvas.
   const lockCanvas = {
     onMouseEnter: () => { updateNodeDraggable(nodeId, false); updatePanOnDrag(false); },
     onMouseLeave: () => { updateNodeDraggable(nodeId, true); updatePanOnDrag(true); },
   };
-  const TypeIcon = (() => {
+  const TypeIcon = mdm ? Database : (() => {
     switch (data.type) {
       case 'variable': return Hash;
       case 'flow': return GitBranch;
@@ -102,7 +108,7 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
     <div className="tc-node-section px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <TypeIcon className={`w-4 h-4 shrink-0 ${nodeTypeIconClass(data.type)}`} aria-hidden="true" />
+          <TypeIcon className={`w-4 h-4 shrink-0 ${nodeTypeIconClass(mdm ? 'mdm' : data.type)}`} aria-hidden="true" />
           <DraftInput
             type="text"
             value={data.label || ''}
@@ -122,6 +128,17 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           />
         </div>
         <div className="flex items-center gap-0.5 shrink-0">
+          {mdm && (
+            <button
+              type="button"
+              className="tc-node-btn nodrag"
+              onClick={event => { event.stopPropagation(); setMdmNodeId(nodeId); }}
+              aria-label={`Configure MDM brick ${label}`}
+              title="Configure the MDM brick (mode, MDM, action, inputs, output)"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+            </button>
+          )}
           {data.type !== 'variable' && data.type !== 'flow' && data.type !== 'goto' && (
             <button
               type="button"
@@ -217,6 +234,22 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           </button>
         </div>
       </div>
+      {/* MDM brick summary */}
+      {mdm && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <span className="truncate" title={`${mdm.connectionName} — ${mdm.url}`}>{mdm.connectionName || 'MDM'}</span>
+          <span aria-hidden="true">·</span>
+          <span className="truncate" style={{ color: 'var(--text-2)' }}>
+            {actionDef(mdm.action).label}{actionDef(mdm.action).needsEntity && mdm.entity ? ` ${mdm.entity}` : ''}{mdm.each ? ' ×n' : ''}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="shrink-0">{MDM_MODE_LABELS[mdm.mode]?.label || mdm.mode}</span>
+          {mdmTweaked && (
+            <span className="shrink-0" style={{ color: 'var(--warn)' }} title="The generated code was edited by hand">· code edited</span>
+          )}
+        </div>
+      )}
+
       {/* Retry config row — only when the on-error policy is "retry" */}
       {onErrorMode === 'retry' && data.type !== 'goto' && (
         <div

@@ -8,9 +8,14 @@ import { create } from 'zustand';
 interface UIStore {
   repointNodeId: string | null;
   setRepointNodeId: (id: string | null) => void;
+  /** MDM brick whose settings the user asked to edit (NodeHeader → FlowEditor). */
+  mdmNodeId: string | null;
+  setMdmNodeId: (id: string | null) => void;
 }
 
 export const useUIStore = create<UIStore>((set) => ({
   repointNodeId: null,
   setRepointNodeId: (id) => set({ repointNodeId: id }),
+  mdmNodeId: null,
+  setMdmNodeId: (id) => set({ mdmNodeId: id }),
 }));

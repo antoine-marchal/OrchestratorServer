@@ -444,6 +444,8 @@ async function executeRegularNode(
         // Function-style code
         const fn = new Function(`${code}; return process(arguments[0]);`);
         result = fn(processedInputs);
+        // Async code (an MDM brick, fetch…) returns a promise: wait for its value.
+        if (result && typeof result.then === 'function') result = await result;
       } else {
         // Expression or statement-style code
         // Inject variables as parameters and capture them after execution
@@ -461,6 +463,8 @@ async function executeRegularNode(
         const fn = new Function('input', '__variables', wrappedCode);
         const execResult = fn(processedInputs, variables);
         result = execResult.__result;
+        // Async code (an MDM brick, fetch…) returns a promise: wait for its value.
+        if (result && typeof result.then === 'function') result = await result;
 
         // Update variable nodes with modified values
         if (execResult.__capturedVars && Object.keys(execResult.__capturedVars).length > 0) {

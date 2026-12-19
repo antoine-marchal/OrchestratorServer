@@ -1,4 +1,5 @@
 import type { Edge, Node } from './xyflow';
+import type { MdmBrickConfig } from '../utils/mdmBrick';
 
 
 // Extends Record so it satisfies @xyflow/react v12's Node<Data> constraint.
@@ -17,6 +18,9 @@ export interface NodeData extends Record<string, unknown> {
   jobId?: string;
   // Reference to a library flow this node points at (vs an embedded session/code).
   flowRef?: string;
+  // MDM brick: guided settings the node's code is generated from (the node
+  // itself stays a jsbackend / javascript node). See utils/mdmBrick.ts.
+  mdm?: MdmBrickConfig;
 
   //Add Goto-specific fields
   conditions?: Array<{

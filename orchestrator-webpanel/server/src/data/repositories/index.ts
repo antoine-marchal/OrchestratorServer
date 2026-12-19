@@ -15,6 +15,7 @@ import type { User } from '../models/User';
 import type { Secret } from '../models/Secret';
 import type { Schedule } from '../models/Schedule';
 import type { TriggerToken } from '../models/TriggerToken';
+import type { MdmConnection } from '../models/MdmConnection';
 
 // Reads stay permissive (`any`) — matching the pre-repository getCollection
 // behavior — so existing dynamic field access keeps compiling. The entity type
@@ -29,6 +30,7 @@ class WorkerJobRepository extends BaseRepository<Record<string, any>> { construc
 class UserRepository extends BaseRepository<Doc<User>> { constructor() { super('users'); } }
 class SecretRepository extends BaseRepository<Doc<Secret>> { constructor() { super('secrets'); } }
 class ScheduleRepository extends BaseRepository<Doc<Schedule>> { constructor() { super('schedules'); } }
+class MdmConnectionRepository extends BaseRepository<Doc<MdmConnection>> { constructor() { super('mdm_connections'); } }
 class TriggerTokenRepository extends BaseRepository<Doc<TriggerToken>> { constructor() { super('trigger_tokens'); } }
 
 export const flowRepository = new FlowRepository();
@@ -39,4 +41,5 @@ export const userRepository = new UserRepository();
 export const secretRepository = new SecretRepository();
 export const scheduleRepository = new ScheduleRepository();
 export const triggerTokenRepository = new TriggerTokenRepository();
+export const mdmConnectionRepository = new MdmConnectionRepository();
 export const aiSettingsRepository = new BaseRepository('ai_settings');

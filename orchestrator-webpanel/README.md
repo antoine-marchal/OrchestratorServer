@@ -95,6 +95,7 @@ Key variables (full reference with defaults: [`release/server.env.example`](../r
 | `ORCHESTRATOR_MASTER_KEY` | *(placeholder)* | AES key for secrets at rest — **never rotate after secrets exist** |
 | `WORKER_REGISTRATION_SECRET` | *(placeholder)* | Shared secret workers must send on registration |
 | `ORCHESTRATOR_WORK_DIR` | `process.cwd()` | Working directory for local node execution, inbox, NeDB `data/` |
+| `ORCHESTRATOR_MDM_TLS_VERIFY` | `false` | `true` verifies the certificates of subscribed MDM servers (model reads and the browser relay) |
 
 > **Production guard:** with `NODE_ENV=production` the server refuses to start while `JWT_SECRET`, `ORCHESTRATOR_MASTER_KEY`, `WORKER_REGISTRATION_SECRET`, or `ADMIN_PASSWORD` are left at their placeholder/default values.
 
@@ -119,6 +120,9 @@ Full reference: [`documentation/API.md`](../documentation/API.md). A few entry p
 | `PATCH /workers/groups/:group/access` | admin | Set a worker group's access policy |
 | `POST /secrets` | admin/operator | Create encrypted secret |
 | `POST /users/:id/apikeys` | admin | Issue an API key |
+| `GET /mdm/connections` | required | Subscribed MDM instances (CRUD: admin/operator, delete: admin) |
+| `GET /mdm/connections/:id/model` | required | The MDM model (entities, systems, lifecycles) — also the connection test |
+| `ALL /mdm/connections/:id/proxy/{records,model}/…` | admin/operator | Relay to the MDM integration API, for MDM bricks run in the browser |
 
 Git smart-HTTP lives outside `/api/v1`, under `/git/:flowId` (HTTP Basic: login + API key) — `git clone`/`pull`/`push` a flow.
 
@@ -137,6 +141,15 @@ Git smart-HTTP lives outside `/api/v1`, under `/git/:flowId` (HTTP Basic: login 
 **Scheduling** — Cron expressions, file-drop events (inbox watcher), and HTTP API triggers. All schedule types can be enabled/disabled without deletion, and can target a flow variant.
 
 **Workers** — Remote agents self-register over HTTP. The orchestrator polls their status and dispatches script-type nodes to the assigned worker. Per-group **access policies** (allow/deny by role/user) gate who can run on a worker.
+
+**MDM brick** — *Add node → integration → MDM* opens an assistant that guides a call to a subscribed MDM (Admin → MDM lists them: name, URL, and the Orchestrator secret holding an MDM API key):
+
+1. **mode** — *Backend JS* (Node process on the server or the flow's worker, calls the MDM directly with the API key secret) or *Frontend JS* (runs in the browser from the editor through the `/mdm/connections/:id/proxy` relay with the user's own token, in-process on the server during a flow run);
+2. **MDM** and **action** — upsert, resolve, translate an id between systems, read, search, change lifecycle state, add an xref, link records — plus the entity, picked from the MDM model;
+3. **inputs** — each a fixed value (systems, states and relations offered from the model) or a JS expression over `item`; the upsert attribute mapping is prefilled from the entity's representation in the source system; optionally once per element of an input list;
+4. **output** — the golden record, the golden id, the translated local id, the raw answer, the input enriched with `_mdm`, or a custom expression.
+
+The brick is an ordinary `jsbackend` / `javascript` node whose code is generated from `data.mdm`, so it runs, versions and dispatches like any code node. The code stays editable (✎); ⚙ (or a double-click) reopens the assistant, which notices hand edits and asks before regenerating over them.
 
 **Secrets** — AES-256-GCM encrypted values. Referenced in node code as `${{ secrets.NAME }}`. Resolved server-side immediately before execution.
 

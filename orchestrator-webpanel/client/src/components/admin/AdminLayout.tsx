@@ -2,8 +2,9 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Bot, Users, Lock, Plus, Trash2, Key,
   Eye, EyeOff, ChevronDown, ChevronRight,
-  AlertCircle, Search, ShieldCheck, RefreshCw,
+  AlertCircle, Search, ShieldCheck, RefreshCw, Database,
 } from 'lucide-react';
+import { MdmPanel } from './MdmPanel';
 import { AiWorkspaceSettings } from '../AiSettingsDialog';
 import { useSearchParams } from 'react-router-dom';
 import { usersApi, secretsApi, workersApi } from '../../api';
@@ -20,7 +21,7 @@ export const AdminLayout: React.FC = () => {
   const { canManageUsers, canRevealSecret, canDeleteSecret, canCreateSecret } = useAuth();
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<AdminTab>(
-    canManageUsers ? (searchParams.get('tab') === 'ai' ? 'ai' : 'users') : 'secrets');
+    searchParams.get('tab') === 'mdm' ? 'mdm' : canManageUsers ? (searchParams.get('tab') === 'ai' ? 'ai' : 'users') : 'secrets');
 
   /* ── Users state ── */
   const [users, setUsers] = useState<User[]>([]);
@@ -218,6 +219,7 @@ export const AdminLayout: React.FC = () => {
           </h1>
           <span className="subtitle">
             {activeTab === 'ai' ? <>assistant connection</>
+              : activeTab === 'mdm' ? <>subscribed MDM instances</>
               : activeTab === 'users' && canManageUsers
               ? <><span className="num">{users.length}</span> user{users.length !== 1 ? 's' : ''}</>
               : <><span className="num">{secrets.length}</span> secret{secrets.length !== 1 ? 's' : ''}</>
@@ -227,15 +229,15 @@ export const AdminLayout: React.FC = () => {
 
         <div className="tc-toolbar">
           {/* Tab switcher */}
-          {canManageUsers && (
+          {(
             <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 3 }}>
-              <button
+              {canManageUsers && <button
                 className={activeTab === 'users' ? 'tc-btn primary' : 'tc-btn ghost'}
                 style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
                 onClick={() => setActiveTab('users')}
               >
                 <Users size={12} /> Users
-              </button>
+              </button>}
               <button
                 className={activeTab === 'secrets' ? 'tc-btn primary' : 'tc-btn ghost'}
                 style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
@@ -244,16 +246,23 @@ export const AdminLayout: React.FC = () => {
                 <Lock size={12} /> Secrets
               </button>
               <button
+                className={activeTab === 'mdm' ? 'tc-btn primary' : 'tc-btn ghost'}
+                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
+                onClick={() => setActiveTab('mdm')}
+              >
+                <Database size={12} /> MDM
+              </button>
+              {canManageUsers && <button
                 className={activeTab === 'ai' ? 'tc-btn primary' : 'tc-btn ghost'}
                 style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
                 onClick={() => setActiveTab('ai')}
               >
                 <Bot size={12} /> AI
-              </button>
+              </button>}
             </div>
           )}
 
-          {activeTab !== 'ai' && <button
+          {activeTab !== 'ai' && activeTab !== 'mdm' && <button
             className="tc-btn ghost"
             onClick={activeTab === 'users' ? loadUsers : loadSecrets}
             title="Refresh"
@@ -547,6 +556,9 @@ export const AdminLayout: React.FC = () => {
 
       {/* ── AI TAB ────────────────────────────────────── */}
       {activeTab === 'ai' && canManageUsers && <AiWorkspaceSettings />}
+
+      {/* ── MDM TAB ───────────────────────────────────── */}
+      {activeTab === 'mdm' && <MdmPanel />}
 
       {/* ── SECRETS TAB ───────────────────────────────── */}
       {activeTab === 'secrets' && (

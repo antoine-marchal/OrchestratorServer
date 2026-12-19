@@ -2,11 +2,13 @@ import type { Edge, Node } from '../types/xyflow';
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FlowNodeCreationModal from './FlowNodeCreationModal';
+import MdmBrickModal, { type MdmBrickResult } from './mdm/MdmBrickModal';
+import { hashCode, isCodeTweaked } from '../utils/mdmBrick';
 import FlowEditorToolbar from './FlowEditorToolbar';
 import { AssistantContext } from './editor/assistant/context';
 import NodeCreationMenu from './NodeCreationMenu';
 import { useContextMenu, type ContextMenuItem } from './ContextMenu';
-import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network } from 'lucide-react';
+import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network, Database } from 'lucide-react';
 import { nodeTypeIconClass } from '../constants/nodeTypes';
 
 import {
@@ -601,6 +603,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     const running = !!nodeLoading?.[node.id];
     const items: ContextMenuItem[] = [];
     if (hasCode) items.push({ label: 'Edit code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => useSessionStore.getState().openNodeEditor(node.id) });
+    if (node.data?.mdm) items.push({ label: 'Configure MDM brick', icon: Database, iconClassName: nodeTypeIconClass('mdm'), onSelect: () => useUIStore.getState().setMdmNodeId(node.id) });
     if (type === 'flow') items.push({ label: 'Open sub-flow', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleNodeDoubleClick(event, node) });
     if (runnable) items.push(running
       ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
@@ -658,6 +661,13 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         position = { x: position.x + 40, y: position.y + 40 };
         guard++;
       }
+    }
+
+    // MDM brick: the assistant creates the node once it is configured.
+    if (type === 'mdm') {
+      setMdmCreate({ position });
+      closeMenus();
+      return;
     }
 
     // goto node behavior
@@ -729,6 +739,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         alert(`Error opening flow: ${error instanceof Error ? error.message : String(error)}`);
       }
       return;
+    } else if (node.data.mdm) {
+      useUIStore.getState().setMdmNodeId(node.id);
     } else if (node.data.type !== 'goto' && node.data.type !== 'variable') {
       // For other node types (not goto, variable), open the regular editor modal
       openEditorModal(node.id);
@@ -795,6 +807,32 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       parentFlowId: flowId,
     });
   }, [flowNodeModal.position, setNodes, flowId]);
+
+  // ---- MDM brick: create (from the add-node menu) or reconfigure (⚙ on the node) ----
+  const [mdmCreate, setMdmCreate] = useState<{ position: { x: number; y: number } } | null>(null);
+  const mdmNodeId = useUIStore((s) => s.mdmNodeId);
+  const setMdmNodeId = useUIStore((s) => s.setMdmNodeId);
+  const mdmNode = mdmNodeId ? nodes.find((n) => n.id === mdmNodeId) : null;
+
+  const handleMdmSubmit = (r: MdmBrickResult) => {
+    // The brick IS a code node of the chosen mode; `mdm` keeps the settings and
+    // the hash of the generated code (to spot later hand edits).
+    const data = { type: r.config.mode, language: r.config.mode, code: r.code, mdm: { ...r.config, codeHash: hashCode(r.code) } };
+    let id: string;
+    if (mdmNodeId) {
+      id = mdmNodeId;
+      updateNodeData(id, { ...data, label: r.label });
+      setMdmNodeId(null);
+    } else {
+      id = `node-${Date.now()}`;
+      setNodesWithHistory([...nodes, {
+        id, type: 'custom', position: mdmCreate?.position || { x: 100, y: 100 },
+        data: { label: getUniqueNodeLabel(r.label), ...data }, draggable: true,
+      }]);
+      setMdmCreate(null);
+    }
+    if (r.openCode) setTimeout(() => useSessionStore.getState().openNodeEditor(id), 0);
+  };
 
   // ---- Re-point an EXISTING flow node ("Modify Flow Node") — issue 3 ----
   const repointNodeId = useUIStore((s) => s.repointNodeId);
@@ -970,6 +1008,20 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         flowId={flowId}
         closedSessions={closedSessions}
       />}
+
+      {/* MDM brick assistant */}
+      {!readOnly && (mdmCreate || mdmNode) && (
+        <MdmBrickModal
+          key={mdmNode?.id || 'new'}
+          initial={mdmNode?.data?.mdm ? {
+            config: mdmNode.data.mdm,
+            label: String(mdmNode.data.label || ''),
+            codeTweaked: isCodeTweaked(mdmNode.data.code, mdmNode.data.mdm),
+          } : undefined}
+          onSubmit={handleMdmSubmit}
+          onClose={() => { setMdmCreate(null); setMdmNodeId(null); }}
+        />
+      )}
 
       {/* Modify Flow Node modal — re-point an existing flow node (issue 3) */}
       {!readOnly && <FlowNodeCreationModal
