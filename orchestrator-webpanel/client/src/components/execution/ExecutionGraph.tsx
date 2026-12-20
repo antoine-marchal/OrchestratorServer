@@ -213,13 +213,13 @@ function ExecutionNode({ data }: { data: ExecutionNodeData }) {
         </span>
         <span className="ml-auto" />
         {data.durationMs != null && (
-          <span style={{ fontSize: 10, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <span style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
             {formatDurationShort(data.durationMs)}
           </span>
         )}
         <StatusIcon status={status} size={13} />
         {data.executionAttempt != null && data.executionAttempt > 1 && (
-          <span className="text-xs px-1 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontSize: 10 }}>
+          <span className="text-xs px-1 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontSize: 11 }}>
             #{data.executionAttempt}
           </span>
         )}
@@ -232,7 +232,7 @@ function ExecutionNode({ data }: { data: ExecutionNodeData }) {
               <NodeTypeIcon type={child.type} size={11} />
               <span className="truncate flex-1" style={{ maxWidth: 120 }}>{child.label}</span>
               {child.durationMs != null && (
-                <span style={{ fontSize: 9.5, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+                <span style={{ fontSize: 11, color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
                   {formatDurationShort(child.durationMs)}
                 </span>
               )}
@@ -491,7 +491,7 @@ export const ExecutionGraph: React.FC<ExecutionGraphProps> = ({
             style: { stroke: 'var(--text-mute)', strokeWidth: 1, strokeDasharray: '4 3', opacity: 0.55 },
             markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--text-mute)', width: 12, height: 12 },
             label: r.expr ? (r.expr.length > 24 ? r.expr.slice(0, 22) + '…' : r.expr) : undefined,
-            labelStyle: { fontSize: 9, fill: 'var(--text-3)', fontFamily: 'var(--font-mono)' },
+            labelStyle: { fontSize: 11, fill: 'var(--text-3)', fontFamily: 'var(--font-mono)' },
             labelBgStyle: { fill: 'var(--bg-2)' },
             labelBgPadding: [3, 2] as [number, number],
           });

@@ -772,13 +772,13 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                             )}
                             <button
                               onClick={() => { setSelectedNodeId(null); setSelectedRun(null); }}
-                              style={{ color: 'var(--text-3)', background: 'none', border: '1px solid var(--border)', cursor: 'pointer', fontSize: 10, padding: '0px 5px', borderRadius: 3 }}
+                              style={{ color: 'var(--text-3)', background: 'none', border: '1px solid var(--border)', cursor: 'pointer', fontSize: 11, padding: '0px 5px', borderRadius: 3 }}
                             >clear</button>
                           </>
                         ) : (
-                          <span style={{ color: 'var(--text-mute)', fontSize: 10, fontStyle: 'italic' }}>all nodes</span>
+                          <span style={{ color: 'var(--text-mute)', fontSize: 11, fontStyle: 'italic' }}>all nodes</span>
                         )}
-                        <span style={{ marginLeft: 'auto', color: 'var(--text-mute)', fontSize: 10 }}>
+                        <span style={{ marginLeft: 'auto', color: 'var(--text-mute)', fontSize: 11 }}>
                           {visibleLogs.length}/{selectedExec.logs.length}
                         </span>
                         <div className="flex items-center gap-1">
@@ -792,7 +792,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                                 border: `1px solid ${hiddenTypes.has(t.key) ? 'var(--border)' : t.color}`,
                                 background: hiddenTypes.has(t.key) ? 'transparent' : 'var(--surface-2)',
                                 color: hiddenTypes.has(t.key) ? 'var(--text-mute)' : t.color,
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontFamily: 'var(--font-mono)',
                                 cursor: 'pointer',
                                 letterSpacing: '0.04em',
@@ -821,7 +821,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                               style={{
                                 width: '100%', marginBottom: 6, padding: '4px 8px', borderRadius: 4,
                                 border: '1px solid var(--border)', background: 'var(--surface-2)',
-                                color: 'var(--accent-text)', fontSize: 10, fontFamily: 'var(--font-mono)',
+                                color: 'var(--accent-text)', fontSize: 11, fontFamily: 'var(--font-mono)',
                                 cursor: 'pointer', letterSpacing: '0.04em',
                               }}
                               title="Mount every log line (may be slow on very large runs)"
@@ -852,20 +852,20 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                               >
                                 <span
                                   className="select-none whitespace-nowrap"
-                                  style={{ color: 'var(--text-mute)', fontSize: 10.5, visibility: repeatMeta ? 'hidden' : 'visible' }}
+                                  style={{ color: 'var(--text-mute)', fontSize: 11, visibility: repeatMeta ? 'hidden' : 'visible' }}
                                 >
                                   {formatLogTimestamp(log.timestamp)}
                                 </span>
                                 <span
                                   className="select-none truncate"
-                                  style={{ color: 'var(--text-3)', fontSize: 10.5, visibility: repeatMeta ? 'hidden' : 'visible' }}
+                                  style={{ color: 'var(--text-3)', fontSize: 11, visibility: repeatMeta ? 'hidden' : 'visible' }}
                                   title={nodeName ?? ''}
                                 >
                                   {nodeName ?? ''}
                                 </span>
                                 <span
                                   className="select-none uppercase font-medium"
-                                  style={{ color: typeColor, fontSize: 10, letterSpacing: '0.06em' }}
+                                  style={{ color: typeColor, fontSize: 11, letterSpacing: '0.06em' }}
                                 >
                                   {log.type === 'input' ? 'INPUT' : log.type === 'output' ? 'OUTPUT' : log.type === 'error' ? 'ERROR' : log.type === 'flow' ? 'FLOW' : 'LOG'}
                                 </span>
@@ -1083,7 +1083,7 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
             onClick={assistant.toggle} title={`AI assistant (${ASSISTANT_SHORTCUT})`}
             style={{ height: 26, padding: '0 10px', gap: 6, fontSize: 12 }}>
             <Bot size={14} /> Assistant
-            <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: 10, opacity: .7 }}>{ASSISTANT_SHORTCUT}</kbd>
+            <kbd style={{ fontFamily: 'var(--font-mono)', fontSize: 11, opacity: .7 }}>{ASSISTANT_SHORTCUT}</kbd>
           </button>
         </div>
       </div>

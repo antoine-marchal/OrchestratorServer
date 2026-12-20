@@ -5,7 +5,7 @@
 #
 #   ./build-in-docker.sh [git-ref]
 #
-# Output RPM(s) are copied to packaging/rpm/dist/ on the host.
+# Output RPM(s) are copied to packaging/rpm/dist/ on the host, and to release/.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,3 +43,13 @@ docker run --rm \
 
 echo ">> RPM(s) in: $OUT_DIR"
 ls -1 "$OUT_DIR"/*.rpm
+
+# Also drop them in <repo>/release/, next to the Windows/Linux binaries from
+# build-server.bat / build-worker.bat. Best effort: a missing or read-only
+# release/ only warns, the RPMs stay in packaging/rpm/dist/.
+RELEASE_DIR="$REPO_ROOT/release"
+if mkdir -p "$RELEASE_DIR" 2>/dev/null && cp -f "$OUT_DIR"/*.rpm "$RELEASE_DIR"/ 2>/dev/null; then
+  echo ">> Copied to: $RELEASE_DIR"
+else
+  echo "WARNING: could not copy the RPM(s) to $RELEASE_DIR" >&2
+fi

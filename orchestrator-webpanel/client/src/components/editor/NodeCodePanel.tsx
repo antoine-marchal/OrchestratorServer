@@ -361,7 +361,7 @@ const NodeRunOutput: React.FC<{ running: boolean; status?: string; error?: strin
   const caption = running ? 'running…' : failed ? 'failed' : 'output';
   return (
     <div className="shrink-0 flex flex-col" style={{ maxHeight: '32%', minHeight: 72, borderTop: '1px solid var(--border)', background: 'var(--bg-2)' }}>
-      <div className="flex items-center gap-1.5 px-3 py-1.5 shrink-0" style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, letterSpacing: '0.04em', color: failed ? 'var(--err)' : 'var(--text-3)' }}>
+      <div className="flex items-center gap-1.5 px-3 py-1.5 shrink-0" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '0.04em', color: failed ? 'var(--err)' : 'var(--text-3)' }}>
         {running ? <Loader2 size={11} className="animate-spin" /> : failed ? <AlertCircle size={11} /> : null}
         <span><span style={{ color: 'var(--text-mute)' }}>// </span>{caption}{!running && executionTime !== undefined ? ` · ${(executionTime / 1000).toFixed(1)} s` : ''}</span>
       </div>

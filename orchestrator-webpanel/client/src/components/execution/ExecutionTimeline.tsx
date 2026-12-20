@@ -253,7 +253,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
           {ticks.map((t, i) => (
             <div key={i} style={{ position: 'absolute', left: `${t.pct}%`, top: 0, bottom: 0 }}>
               <div style={{ height: '100%', borderLeft: '1px dashed var(--border)' }} />
-              <span style={{ position: 'absolute', top: 6, left: i === ticks.length - 1 ? undefined : 3, right: i === ticks.length - 1 ? 3 : undefined, fontSize: 9, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+              <span style={{ position: 'absolute', top: 6, left: i === ticks.length - 1 ? undefined : 3, right: i === ticks.length - 1 ? 3 : undefined, fontSize: 11, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
                 {t.label}
               </span>
             </div>
@@ -305,7 +305,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
                 : <NodeIcon type={row.type || 'javascript'} />}
               <span className="truncate flex-1 ml-1">{row.label}</span>
               {row.runs.length > 1 && (
-                <span className="shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}>×{row.runs.length}</span>
+                <span className="shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}>×{row.runs.length}</span>
               )}
               {/**
               <RelationBadge direction="in" items={row.preds} />
@@ -337,12 +337,12 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
                   position: 'absolute', top: 1,
                   left: labelOnLeft ? undefined : `calc(${rightPct}% + 6px)`,
                   right: labelOnLeft ? `calc(${100 - ((row.runs[0].start - flowStart) / totalSpan) * 100}% + 6px)` : undefined,
-                  fontSize: 9.5, fontFamily: 'var(--font-mono)', color: 'var(--text-3)', whiteSpace: 'nowrap',
+                  fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-3)', whiteSpace: 'nowrap',
                 }}>
                   {/**{summary}**/}
                 </span>
               ) : (
-                <span style={{ position: 'absolute', top: 1, left: 4, fontSize: 9.5, fontFamily: 'var(--font-mono)', color: 'var(--text-mute)', fontStyle: 'italic' }}>not run</span>
+                <span style={{ position: 'absolute', top: 1, left: 4, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-mute)', fontStyle: 'italic' }}>not run</span>
               )}
             </div>
           </div>

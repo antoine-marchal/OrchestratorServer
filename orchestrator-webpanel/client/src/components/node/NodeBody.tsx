@@ -112,7 +112,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
           <div className="tc-node-output p-2">
             <div className="truncate" style={{ color: 'var(--text)' }}>{displayName}</div>
             {data.linkedSessionId && (
-              <div className="truncate mt-0.5" style={{ color: 'var(--text-3)', fontSize: 10.5 }} title={data.linkedSessionId}>
+              <div className="truncate mt-0.5" style={{ color: 'var(--text-3)', fontSize: 11 }} title={data.linkedSessionId}>
                 id: {data.linkedSessionId}
               </div>
             )}

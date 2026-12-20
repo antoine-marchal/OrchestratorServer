@@ -143,7 +143,7 @@ function RelationBadge({ direction, items }: { direction: 'in' | 'out'; items: {
     <span
       title={tooltip}
       className="flex items-center gap-0.5 shrink-0 leading-none px-1 py-0.5 rounded-sm"
-      style={{ background: 'var(--surface-2)', color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
+      style={{ background: 'var(--surface-2)', color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 11 }}
     >
       <Icon className="w-2.5 h-2.5" />
       <span className="truncate" style={{ maxWidth: 60 }}>{summarize(items)}</span>

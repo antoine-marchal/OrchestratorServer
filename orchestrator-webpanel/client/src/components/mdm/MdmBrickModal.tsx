@@ -37,7 +37,7 @@ function defaultParams(action: MdmBrickConfig['action'], prev: Record<string, Md
 }
 
 const box: React.CSSProperties = { background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)', borderRadius: 4, fontSize: 12 };
-const caption: React.CSSProperties = { fontSize: 10.5, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginBottom: 6 };
+const caption: React.CSSProperties = { fontSize: 11, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginBottom: 6 };
 const help: React.CSSProperties = { fontSize: 11, color: 'var(--text-3)', marginTop: 4, lineHeight: 1.45 };
 
 function Choice({ active, onClick, icon, title, text }: { active: boolean; onClick: () => void; icon?: React.ReactNode; title: string; text?: string }) {

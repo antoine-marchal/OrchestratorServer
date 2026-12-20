@@ -105,7 +105,7 @@ export function RelationBadge({ direction, items }: { direction: 'in' | 'out'; i
   return (
     <span
       title={tooltip}
-      className="flex items-center gap-0.5 shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm"
+      className="flex items-center gap-0.5 shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
       style={{ background: 'var(--surface-2)', color: direction === 'in' ? 'var(--text-3)' : 'var(--accent)', fontFamily: 'var(--font-mono)' }}
     >
       <Icon className="w-2.5 h-2.5" />
@@ -191,7 +191,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
         <span className="truncate flex-1 ml-1">{node.data?.label || node.id}</span>
         {multiRun && (
           <span
-            className="shrink-0 text-[10px] leading-none px-1 py-0.5 rounded-sm"
+            className="shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
             style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}
             title={`${runs.length} run instances`}
           >×{runs.length}</span>
@@ -214,7 +214,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
             <span className="w-3 h-3 shrink-0" />
             <StatusIcon status={run.hasError ? 'failed' : 'success'} />
             <span className="truncate flex-1 ml-1">run {idx + 1}</span>
-            <span className="shrink-0 text-[10px]" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+            <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
               {formatDurationShort(run.end - run.start)}
             </span>
           </div>
@@ -267,7 +267,7 @@ const ExecutionNodeTree: React.FC<ExecutionNodeTreeProps> = ({ nodes, edges, sel
         {selectedId && (
           <button
             onClick={() => onSelect(null)}
-            className="text-[10px] px-1.5 py-0.5 rounded-sm"
+            className="text-[11px] px-1.5 py-0.5 rounded-sm"
             style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
             title="Clear filter — show logs for all nodes"
           >

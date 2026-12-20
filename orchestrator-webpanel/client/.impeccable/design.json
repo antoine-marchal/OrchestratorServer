@@ -296,7 +296,7 @@
       "night-text-3": {
         "role": "neutral",
         "displayName": "Night Text 3",
-        "canonical": "#6E7889",
+        "canonical": "#818B9C",
         "cssVar": "--text-3",
         "theme": "dark",
         "tonalRamp": [
@@ -483,7 +483,7 @@
       "paper-text-3": {
         "role": "neutral",
         "displayName": "Paper Text 3",
-        "canonical": "#6A7280",
+        "canonical": "#5F6774",
         "cssVar": "--text-3",
         "theme": "light",
         "tonalRamp": [
@@ -683,7 +683,7 @@
       "refersTo": "chip",
       "description": "Mono pill filters with counts; active state in cobalt.",
       "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-chip-active\">all <span class=\"ds-count\">42</span></button><button class=\"ds-chip\">failed <span class=\"ds-count\">3</span></button></div>",
-      "css": ".ds-chips{display:flex;gap:6px;}.ds-chip{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font:11.5px var(--font-mono);display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:all 120ms;}.ds-chip:hover{border-color:var(--border-strong);color:var(--text);}.ds-chip:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);}.ds-chip-active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);}.ds-count{color:var(--text-3);font-size:10.5px;}.ds-chip-active .ds-count{color:var(--accent);opacity:.85;}"
+      "css": ".ds-chips{display:flex;gap:6px;}.ds-chip{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);font:11.5px var(--font-mono);display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:all 120ms;}.ds-chip:hover{border-color:var(--border-strong);color:var(--text);}.ds-chip:focus-visible{outline:none;box-shadow:0 0 0 3px var(--accent-soft);}.ds-chip-active{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);}.ds-count{color:var(--text-3);font-size:11px;}.ds-chip-active .ds-count{color:var(--accent);opacity:.85;}"
     },
     {
       "name": "Status Badges",
@@ -699,7 +699,7 @@
       "refersTo": "search-input",
       "description": "Mono search field with inset icon, kbd hint and cobalt focus halo.",
       "html": "<label class=\"ds-search\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg><input placeholder=\"Search flows…\"><kbd>/</kbd></label>",
-      "css": ".ds-search{position:relative;display:block;width:320px;}.ds-search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--text-3);}.ds-search input{width:100%;height:36px;padding:0 14px 0 38px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font:12px var(--font-mono);outline:none;transition:border-color 120ms,box-shadow 120ms;box-sizing:border-box;}.ds-search input::placeholder{color:var(--text-3);}.ds-search input:hover{border-color:var(--border-strong);}.ds-search input:focus-visible{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:10.5px var(--font-mono);color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-2);}"
+      "css": ".ds-search{position:relative;display:block;width:320px;}.ds-search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--text-3);}.ds-search input{width:100%;height:36px;padding:0 14px 0 38px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font:12px var(--font-mono);outline:none;transition:border-color 120ms,box-shadow 120ms;box-sizing:border-box;}.ds-search input::placeholder{color:var(--text-3);}.ds-search input:hover{border-color:var(--border-strong);}.ds-search input:focus-visible{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft);}.ds-search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:11px var(--font-mono);color:var(--text-3);padding:2px 6px;border:1px solid var(--border);border-radius:4px;background:var(--bg-2);}"
     },
     {
       "name": "Table Card",
@@ -707,7 +707,7 @@
       "refersTo": "card",
       "description": "Flat surface card holding a dense table with // captions.",
       "html": "<div class=\"ds-card\"><table class=\"ds-table\"><thead><tr><th>flow</th><th>status</th><th>duration</th></tr></thead><tbody><tr><td><b>e2e folders</b></td><td>ok</td><td class=\"ds-mono\">1.2<span>s</span></td></tr><tr><td><b>nightly sync</b></td><td>failed</td><td class=\"ds-mono\">41<span>s</span></td></tr></tbody></table></div>",
-      "css": ".ds-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;}.ds-table{width:100%;border-collapse:collapse;font:12.5px var(--font-sans);color:var(--text);}.ds-table th{text-align:left;font:500 10.5px var(--font-mono);letter-spacing:.04em;text-transform:lowercase;color:var(--text-3);padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);}.ds-table th::before{content:'//';color:var(--text-mute);margin-right:4px;}.ds-table td{padding:14px 16px;border-bottom:1px solid var(--border);}.ds-table tr:last-child td{border-bottom:0;}.ds-table tbody tr{transition:background 100ms;cursor:pointer;}.ds-table tbody tr:hover{background:var(--surface-2);}.ds-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;}.ds-mono span{color:var(--text-3);margin-left:2px;}"
+      "css": ".ds-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);overflow:hidden;}.ds-table{width:100%;border-collapse:collapse;font:12.5px var(--font-sans);color:var(--text);}.ds-table th{text-align:left;font:500 11px var(--font-mono);letter-spacing:.04em;text-transform:lowercase;color:var(--text-3);padding:10px 16px;border-bottom:1px solid var(--border);background:var(--surface-2);}.ds-table th::before{content:'//';color:var(--text-mute);margin-right:4px;}.ds-table td{padding:14px 16px;border-bottom:1px solid var(--border);}.ds-table tr:last-child td{border-bottom:0;}.ds-table tbody tr{transition:background 100ms;cursor:pointer;}.ds-table tbody tr:hover{background:var(--surface-2);}.ds-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;}.ds-mono span{color:var(--text-3);margin-left:2px;}"
     },
     {
       "name": "Tabs",

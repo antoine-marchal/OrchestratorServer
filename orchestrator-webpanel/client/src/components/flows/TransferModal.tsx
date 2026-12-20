@@ -46,7 +46,7 @@ export function TransferModal({ transfer, onClose }: { transfer: TransferState |
               <div style={{ height: 6, background: 'var(--surface-hi)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${u.error ? 100 : u.pct}%`, background: u.error ? 'var(--err)' : 'var(--accent)', transition: 'width 0.15s' }} />
               </div>
-              {u.error && <div style={{ fontSize: 10, color: 'var(--err)', marginTop: 2 }}>{u.error}</div>}
+              {u.error && <div style={{ fontSize: 11, color: 'var(--err)', marginTop: 2 }}>{u.error}</div>}
             </div>
           ))}
         </div>

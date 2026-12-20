@@ -21,7 +21,7 @@ colors:
   night-border-strong: "rgba(255, 255, 255, 0.13)"
   night-text: "#E6ECF2"
   night-text-2: "#A6B0BD"
-  night-text-3: "#6E7889"
+  night-text-3: "#818B9C"
   night-text-mute: "#4A5365"
   paper-bg: "#F7F7F3"
   paper-bg-2: "#FAFAF7"
@@ -32,7 +32,7 @@ colors:
   paper-border-strong: "rgba(14, 17, 22, 0.16)"
   paper-text: "#0E1116"
   paper-text-2: "#424A56"
-  paper-text-3: "#6A7280"
+  paper-text-3: "#5F6774"
   paper-text-mute: "#9AA1AB"
 typography:
   page-title:
@@ -65,7 +65,7 @@ typography:
     fontWeight: 400
   caption:
     fontFamily: "JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    fontSize: "10.5px"
+    fontSize: "11px"
     fontWeight: 500
     letterSpacing: "0.04em"
 rounded:
@@ -166,7 +166,7 @@ components:
 Name: Orchestrator
 Colors: primary: cobalt #1972DB; neutral: night-bg #0A0E14; signal: signal-ok oklch(0.72 0.13 155); primary: cobalt-soft color-mix(in srgb, #1972DB 14%, transparent) (+26 more in the sidecar)
 Fonts: JetBrains Mono (page-title, stat-value, data, caption); Inter (entity-name, body, control)
-Type sizes: page-title 26px, stat-value 26px, entity-name 13px, body 13px, control 12.5px, data 11.5px, caption 10.5px
+Type sizes: page-title 26px, stat-value 26px, entity-name 13px, body 13px, control 12.5px, data 11.5px, caption 11px
 Spacing: xs 4px, sm 8px, md 12px, lg 16px, xl 24px, page-x 36px
 Radius: sm 6px, md 10px, lg 14px, pill 999px
 North Star: "Terminal Cobalt"

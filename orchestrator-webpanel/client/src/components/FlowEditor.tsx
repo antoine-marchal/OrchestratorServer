@@ -62,7 +62,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   const edgeLabelStyles = useMemo(() => {
     return {
       labelStyle: {
-        fontSize: 10,
+        fontSize: 11,
         fontFamily: 'var(--font-mono)',
         fill: 'var(--text-2)',
       },

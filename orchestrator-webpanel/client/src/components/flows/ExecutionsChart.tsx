@@ -101,7 +101,7 @@ const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
 
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
         {/* Y axis */}
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: H, fontSize: 10, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', textAlign: 'right', minWidth: 18 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: H, fontSize: 11, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', textAlign: 'right', minWidth: 18 }}>
           <span>{maxTotal}</span>
           <span>{Math.round(maxTotal / 2)}</span>
           <span>0</span>
@@ -162,7 +162,7 @@ const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
             style={{
               position: 'absolute',
               left: `${(a.idx / nDays) * 100}%`,
-              fontSize: 10, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap',
+              fontSize: 11, color: 'var(--text-mute)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap',
             }}
           >
             {a.label}

@@ -261,7 +261,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--border)' }}>
         <History size={13} style={{ color: 'var(--accent-text)' }} />
         <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text)' }}>Version History</span>
-        <span style={{ fontSize: 10, color: 'var(--text-3)' }}>{versions.length}</span>
+        <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{versions.length}</span>
         <button
           onClick={load}
           className="ml-auto"
@@ -331,7 +331,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
             onFocus={e => e.currentTarget.select()}
             title="git clone URL — user = your login, password = an API key"
             style={{
-              flex: 1, height: 24, fontSize: 10, fontFamily: 'var(--font-mono)',
+              flex: 1, height: 24, fontSize: 11, fontFamily: 'var(--font-mono)',
               background: 'var(--surface-2)', color: 'var(--text-2)', border: '1px solid var(--border)',
               borderRadius: 4, padding: '0 6px',
             }}
@@ -340,7 +340,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
             {copied ? <Check size={12} style={{ color: 'var(--ok)' }} /> : <Copy size={12} />}
           </button>
         </div>
-        <div style={{ fontSize: 9, color: 'var(--text-3)' }}>auth: login + API key</div>
+        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>auth: login + API key</div>
       </div>
 
       <div style={{ flex: '0 1 auto', overflow: 'auto', borderBottom: '1px solid var(--border)', maxHeight: '40%' }}>
@@ -370,10 +370,10 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                   {isSelected ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
                   <span style={{ color: 'var(--text)' }}>{new Date(v.savedAt).toLocaleString()}</span>
                 </div>
-                <div style={{ marginLeft: 17, color: 'var(--text-2)', fontSize: 10 }}>
+                <div style={{ marginLeft: 17, color: 'var(--text-2)', fontSize: 11 }}>
                   {v.message || '(no message)'}
                 </div>
-                <div style={{ marginLeft: 17, color: 'var(--text-3)', fontSize: 10 }}>
+                <div style={{ marginLeft: 17, color: 'var(--text-3)', fontSize: 11 }}>
                   {v.author || 'unknown'} · <span style={{ fontFamily: 'var(--font-mono)' }}>{v._id.slice(0, 8)}</span>
                 </div>
                 {isSelected && (
@@ -381,21 +381,21 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                     <button
                       onClick={e => { e.stopPropagation(); setShowDiff(d => !d); }}
                       className="tc-btn ghost"
-                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 10 }}
+                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11 }}
                     >
                       <Diff size={10} />
                     </button>
                     <button
                       onClick={e => { e.stopPropagation(); restore(v._id); }}
                       className="tc-btn ghost"
-                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 10, color: 'var(--warn)' }}
+                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11, color: 'var(--warn)' }}
                     >
                       <RotateCcw size={10} />
                     </button>
                     <button
                       onClick={e => { e.stopPropagation(); reworkTo(v._id, 'root'); }}
                       className="tc-btn ghost"
-                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 10, color: 'var(--err)' }}
+                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11, color: 'var(--err)' }}
                       title="Make this the new root commit (drop older history)"
                     >
                       <Scissors size={10} />
@@ -403,7 +403,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                     <button
                       onClick={e => { e.stopPropagation(); reworkTo(v._id, 'head'); }}
                       className="tc-btn ghost"
-                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 10, color: 'var(--err)' }}
+                      style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11, color: 'var(--err)' }}
                       title="Reset branch tip here (drop newer commits)"
                     >
                       <ArrowDownToLine size={10} />

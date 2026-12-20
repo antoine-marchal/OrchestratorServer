@@ -70,7 +70,7 @@
   --border-strong: rgba(255, 255, 255, 0.13);
   --text: #E6ECF2;
   --text-2: #A6B0BD;
-  --text-3: #6E7889;
+  --text-3: #818B9C; /* ≥4.8:1 on every dark surface (was #6E7889, 3.7–4.3:1) */
   --text-mute: #4A5365;
   /* Cobalt for text and icons: #1972DB is 3.4–3.9:1 on these surfaces, this is ≥5.7:1. */
   --accent-text: #5B9DF0;
@@ -89,7 +89,7 @@
   --border-strong: rgba(14, 17, 22, 0.16);
   --text: #0E1116;
   --text-2: #424A56;
-  --text-3: #6A7280;
+  --text-3: #5F6774; /* ≥5.0:1 on every light surface (was #6A7280) */
   --text-mute: #9AA1AB;
   /* Cobalt for text and icons: ≥4.6:1 on every light surface, accent-soft included. */
   --accent-text: #1667C6;
@@ -184,7 +184,7 @@ html, body, #root {
 }
 .tc-brand .bracket { color: var(--text-3); }
 .tc-brand .word { color: var(--text); }
-.tc-brand .ver { color: var(--text-mute); font-size: 10.5px; margin-left: 4px; }
+.tc-brand .ver { color: var(--text-3); font-size: 11px; margin-left: 4px; }
 .tc-brand .pulse {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--ok);
@@ -276,7 +276,7 @@ html, body, #root {
 }
 .tc-nav-item .tc-nav-badge {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 6px;
   border-radius: 999px;
   background: oklch(0.66 0.18 22 / 0.18);
@@ -432,7 +432,7 @@ html, body, #root {
 .tc-stat:last-child { border-right: 0; }
 .tc-stat-label {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   color: var(--text-3);
   text-transform: lowercase;
@@ -495,7 +495,7 @@ html, body, #root {
   right: 10px; top: 50%;
   transform: translateY(-50%);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--text-3);
   padding: 2px 6px;
   border: 1px solid var(--border);
@@ -531,7 +531,7 @@ html, body, #root {
   border-color: var(--accent-line);
   color: var(--accent-text);
 }
-.tc-chip .count { color: var(--text-3); font-size: 10.5px; }
+.tc-chip .count { color: var(--text-3); font-size: 11px; }
 .tc-chip.active .count { color: var(--accent-text); opacity: 0.85; }
 
 /* ===== Card + Table ===== */
@@ -549,7 +549,7 @@ html, body, #root {
 .tc-table thead th {
   text-align: left;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   text-transform: lowercase;
   letter-spacing: 0.04em;
@@ -720,7 +720,7 @@ tr:hover .tc-row-actions { opacity: 1; }
   background: var(--surface-hi);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   border: 1px solid var(--border);
 }
 
@@ -790,7 +790,7 @@ tr:hover .tc-row-actions { opacity: 1; }
   color: var(--text-3);
   flex-wrap: wrap;
 }
-.tc-worker-card .meta .kv-label { color: var(--text-mute); display: block; margin-bottom: 2px; }
+.tc-worker-card .meta .kv-label { color: var(--text-3); display: block; margin-bottom: 2px; }
 .tc-worker-card .meta .kv-val { color: var(--text); }
 
 /* ===== Schedule pill ===== */
@@ -1350,3 +1350,9 @@ th:hover .tc-filter-btn, .tc-filter-btn:focus-visible, .tc-filter-btn.open { opa
 /* Lazy tables: the last row loads the next block of 100 */
 .tc-more-row td { text-align: center; padding: 10px; color: var(--text-3); font: 11.5px var(--font-mono); border-bottom: none; cursor: default; }
 .tc-more-row:hover td { background: transparent; }
+
+/* Keyboard focus stands out at ≥ 3:1 (WCAG 2.4.7 / 1.4.11): solid cobalt ring next to the halo.
+   Same rule as MDM. Text fields keep their border + halo only. */
+:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .cm-content:focus-visible { outline: none; }
+.tc-flow-tab:focus-visible, .tc-table tr:focus-visible, .tc-canvas-menu button:focus-visible, .tc-context-menu button:focus-visible { outline-offset: -2px; }

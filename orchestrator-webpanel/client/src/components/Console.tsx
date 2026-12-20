@@ -374,7 +374,7 @@ const Console: React.FC = () => {
           {runDivider && (
             <div className="my-1 flex items-center gap-2 select-none" style={{ color: 'var(--text-mute, #9aa4b2)' }}>
               <span className="flex-1 border-t border-gray-300 dark:border-gray-700" />
-              <span className="text-[10px] uppercase tracking-wider">{runDivider}</span>
+              <span className="text-[11px] uppercase tracking-wider">{runDivider}</span>
               <span className="flex-1 border-t border-gray-300 dark:border-gray-700" />
             </div>
           )}

@@ -275,7 +275,7 @@ export const UsersPanel: React.FC = () => {
                           <span className="text-xs" style={{ color: 'var(--text-3)' }}>
                             {k.lastUsedAt ? `Used ${new Date(k.lastUsedAt).toLocaleDateString()}` : 'Never used'}
                           </span>
-                          <button onClick={() => handleRevokeKey(u._id, k.id)} className="tc-btn ghost" style={{ height: 22, padding: '0 7px', gap: 3, fontSize: 10, color: 'var(--err)' }} title="Revoke key">
+                          <button onClick={() => handleRevokeKey(u._id, k.id)} className="tc-btn ghost" style={{ height: 22, padding: '0 7px', gap: 3, fontSize: 11, color: 'var(--err)' }} title="Revoke key">
                             <Trash2 size={10} /> Revoke
                           </button>
                         </div>

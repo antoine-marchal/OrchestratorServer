@@ -360,7 +360,7 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
             {nf.format(tree.count)} file{tree.count > 1 ? 's' : ''} · {formatBytes(tree.size)}
           </span>
         )}
-        <span style={{ fontSize: 10, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <span style={{ fontSize: 11, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           deployed to ORCHESTRATOR_EXECUTION_DIR before each run · unchanged files are skipped
         </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 4, flexShrink: 0 }}>

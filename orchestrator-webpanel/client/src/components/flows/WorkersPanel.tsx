@@ -80,7 +80,7 @@ const AccessEditor: React.FC<{
       </div>
       {mode !== 'open' && (
         <div>
-          <div style={{ fontSize: 10, color: '#6b7280', fontFamily: 'var(--font-mono)', marginBottom: 4, textTransform: 'uppercase' }}>Operators</div>
+          <div style={{ fontSize: 11, color: '#6b7280', fontFamily: 'var(--font-mono)', marginBottom: 4, textTransform: 'uppercase' }}>Operators</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', maxHeight: 96, overflowY: 'auto' }}>
             {userLogins.length === 0 && <span style={{ fontSize: 11, color: '#9ca3af' }}>no operators</span>}
             {userLogins.map(u => (

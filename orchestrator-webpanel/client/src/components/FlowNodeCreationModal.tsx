@@ -166,7 +166,7 @@ export default function FlowNodeCreationModal({
                       <GitBranch size={13} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
                       <div>
                         <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{f.name}</div>
-                        <div style={{ fontSize: 10, color: 'var(--text-3)' }}>{f.namespace} · {f.nodes?.length ?? 0} nodes</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{f.namespace} · {f.nodes?.length ?? 0} nodes</div>
                       </div>
                     </button>
                   ))
@@ -191,10 +191,10 @@ export default function FlowNodeCreationModal({
                     >
                       <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                         {session.name}
-                        {session.closed && <span style={{ color: 'var(--warn)', marginLeft: 6, fontSize: 10 }}>(closed)</span>}
-                        {session.id === currentLinkedSessionId && <span style={{ color: 'var(--ok)', marginLeft: 6, fontSize: 10 }}>(current)</span>}
+                        {session.closed && <span style={{ color: 'var(--warn)', marginLeft: 6, fontSize: 11 }}>(closed)</span>}
+                        {session.id === currentLinkedSessionId && <span style={{ color: 'var(--ok)', marginLeft: 6, fontSize: 11 }}>(current)</span>}
                       </div>
-                      <div style={{ fontSize: 10, color: 'var(--text-3)', marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
                         {session.closed ? `id: ${session.id}` : `${session.nodes} nodes, ${session.edges} edges`}
                       </div>
                     </button>
