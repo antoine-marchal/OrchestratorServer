@@ -319,7 +319,7 @@ export function hashCode(text: string): string {
   return (h >>> 0).toString(16);
 }
 
-export const isCodeTweaked = (code: string | undefined, cfg: MdmBrickConfig | undefined): boolean =>
+export const isCodeTweaked = (code: string | undefined, cfg: { codeHash?: string } | undefined): boolean =>
   !!cfg?.codeHash && hashCode(code || '') !== cfg.codeHash;
 
 /** What is missing before the brick can be generated. */

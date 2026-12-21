@@ -13,7 +13,7 @@ interface NodeCreationMenuProps {
 // Node types grouped by what they do, so the 11 entries scan as three short lists.
 const GROUPS: { label: string; ids: string[] }[] = [
   { label: 'code', ids: ['javascript', 'jsbackend', 'python', 'groovy', 'shell', 'batch', 'powershell'] },
-  { label: 'integration', ids: ['mdm'] },
+  { label: 'integration', ids: ['mdm', 'playwright'] },
   { label: 'control', ids: ['goto', 'flow'] },
   { label: 'data & notes', ids: ['variable', 'comment'] },
 ];

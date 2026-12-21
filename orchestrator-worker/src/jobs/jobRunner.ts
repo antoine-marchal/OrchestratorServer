@@ -5,7 +5,26 @@ import { http } from '../transport/httpClient';
 import { WORKER_NAME, EXECUTION_DIR } from '../config';
 import { executeNode } from '../runtimes';
 import { resolveSecrets } from './secrets';
+import { BROWSE_JOB, COLLECT_JOB, browseFiles, collectOutputs } from './outputs';
 import { ensureArtifactsExtracted, markExecNodeStart, markExecNodeEnd, jobHasArtifacts } from './artifacts';
+
+// Work on the execution folder rather than a node of a flow.
+async function runFolderJob(workerId: string, job: any, onLog: (type: 'log' | 'error', message: string) => Promise<void>): Promise<void> {
+  const url = `/api/v1/workers/${workerId}/jobs/${job._id}`;
+  // Input artifacts the run changed may be among the files: hold their clean-up.
+  markExecNodeStart(job.executionId);
+  try {
+    await http.post(`${url}/status`, { status: 'running' });
+    const output = job.node.type === BROWSE_JOB ? await browseFiles(job) : await collectOutputs(workerId, job, onLog);
+    await http.post(`${url}/complete`, { output, variables: {}, status: 'success' });
+  } catch (err: any) {
+    const error = err.response?.data?.error || err.message;
+    await http.post(`${url}/complete`, { status: 'failed', error }).catch(() => {});
+    console.error(`[worker] ${job.node.type} failed:`, error);
+  } finally {
+    markExecNodeEnd(job.executionId);
+  }
+}
 
 export async function executeJob(workerId: string, job: any): Promise<void> {
   const jobId = job._id;
@@ -15,8 +34,9 @@ export async function executeJob(workerId: string, job: any): Promise<void> {
   const execKey: string = job.executionId || jobId;
   const hasArtifacts = jobHasArtifacts(job);
   const onLog = (type: 'log' | 'error', message: string) => {
-    http.post(`/api/v1/workers/${workerId}/jobs/${jobId}/log`, { type, message }).catch(() => {});
+    return http.post(`/api/v1/workers/${workerId}/jobs/${jobId}/log`, { type, message }).then(() => {}, () => {});
   };
+  if (job.node?.type === COLLECT_JOB || job.node?.type === BROWSE_JOB) return runFolderJob(workerId, job, onLog);
   try {
     await http.post(`/api/v1/workers/${workerId}/jobs/${jobId}/status`, { status: 'running' });
     onLog('log', `[worker] running ${job.node?.type ?? 'node'} on "${WORKER_NAME}" (${process.platform}, cwd=${EXECUTION_DIR})`);

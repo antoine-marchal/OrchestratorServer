@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { copyGroovyJar } from '../../scripts/lib/prepare-pkg.mjs';
+import { stagePlaywright, copyGroovyJar } from '../../scripts/lib/prepare-pkg.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -12,3 +12,5 @@ copyGroovyJar({
     process.env.GROOVY_JAR,
   ],
 });
+
+stagePlaywright({ root });

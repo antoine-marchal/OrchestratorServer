@@ -70,7 +70,7 @@ export const pendingWorkerJobs = new Map<string, { resolve: (v: WorkerJobResult)
 // artifact manifests; larger sets (uploaded folders) go by manifest only.
 const INLINE_ARTIFACT_REFS_MAX = 200;
 
-export async function dispatchToWorker(workerId: string, node: any, executionId: string, nodeId: string, artifacts?: ArtifactEntry[]): Promise<WorkerJobResult> {
+export async function dispatchToWorker(workerId: string, node: any, executionId: string, nodeId: string, artifacts?: ArtifactEntry[], timeoutMs: number = DISPATCH_TIMEOUT_MS): Promise<WorkerJobResult> {
   const col = workerJobRepository;
   const jobId = uuidv4();
   // Artifacts are content-addressed (see artifactStore). The ref list itself is
@@ -96,7 +96,7 @@ export async function dispatchToWorker(workerId: string, node: any, executionId:
     const watch = setInterval(() => {
       const parent = jobs.get(executionId);
       const isKilled = !!(parent && parent.stopRequested);
-      const isTimedOut = Date.now() - startedAt > DISPATCH_TIMEOUT_MS;
+      const isTimedOut = Date.now() - startedAt > timeoutMs;
       if (!isKilled && !isTimedOut) return;
       clearInterval(watch);
       const pending = pendingWorkerJobs.get(jobId);
@@ -107,6 +107,8 @@ export async function dispatchToWorker(workerId: string, node: any, executionId:
         col.update({ _id: jobId }, { $set: { status: 'cancelled' } }).catch(() => {});
         pending.reject(new Error('Execution killed'));
       } else {
+        // Not started yet: nobody waits for it any more.
+        col.update({ _id: jobId, status: 'pending' }, { $set: { status: 'cancelled', completedAt: new Date().toISOString() } }).catch(() => {});
         pending.reject(new Error('Worker job timed out'));
       }
     }, 1000);

@@ -189,7 +189,8 @@ IP (the TCP peer), not to the end client's.
 | `Pkg: Error reading from file.` | `pkg` payload stripped off the binary. Rebuild — the spec disables strip (`%global __os_install_post %{nil}`). A correct install is ~110 MB, not ~49 MB. |
 | `FATAL: refusing to start ... placeholder secrets` | A secret is still `change_me_in_production` (or `ADMIN_PASSWORD=admin`). Run `sudo orchestrator-webpanel-gen-secrets`, then restart. |
 | `200` on `localhost` but no LAN access | firewalld — open `3939/tcp` (see above). |
-| `[node-exec] No system Node found` | Groovy/`.mjs` node execution needs a host Node **≥ 18** (the bundled binary is self-contained for the web panel itself). Install `nodejs >= 18` or set `NODE_EXECUTABLE_PATH`. |
+| `[node-exec] No system Node found` | Informational: JS nodes run on the Node embedded in the binary. Install `nodejs` or set `NODE_EXECUTABLE_PATH` to use another one. |
+| `No browser on this machine` | A Playwright node found no browser: install Edge, Chrome or Chromium (EPEL), or set `ORCHESTRATOR_BROWSER_PATH`. |
 
 Check `journalctl -u orchestrator-webpanel` for the exact startup error.
 
@@ -203,7 +204,8 @@ shells out to host interpreters per runtime — install only the ones you use
 # Groovy nodes — JRE 17 (groovyExec.jar is bundled; only the JRE is needed)
 sudo dnf install -y java-17-openjdk-headless
 
-# JavaScript / .mjs nodes — Node.js >= 18 (Rocky's default stream is 16)
+# JavaScript / .mjs nodes — optional: without a system Node they run on the one
+# embedded in the binary. To use your own, >= 18 (Rocky's default stream is 16):
 sudo dnf module reset  -y nodejs
 sudo dnf module enable -y nodejs:24
 sudo dnf install -y nodejs

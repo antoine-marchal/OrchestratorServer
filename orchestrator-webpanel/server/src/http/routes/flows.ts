@@ -4,7 +4,7 @@ import { flowRepository, scheduleRepository, userRepository, workerRepository } 
 import { nowUid } from '../../domain/execution/nodeExecutor';
 import { executeOrchestratorFlow } from '../../domain/execution/flowExecutor';
 import { register as registerCron, unregister as unregisterCron } from '../../infra/scheduler/cronScheduler';
-import { canUserUseWorker } from '../../domain/workers/workerService';
+import { canUserUseWorker, isWorkerOnline } from '../../domain/workers/workerService';
 import {
   commitFlowState,
   listCommits,
@@ -24,6 +24,7 @@ import { listExtraEntries, resolveExtraPath } from '../../infra/git/flowMaterial
 import { getRef, getObject } from '../../infra/git/gitStore';
 import { parseCommit } from '../../infra/git/gitObjects';
 import { putArtifacts, getArtifactBase64, getArtifactSize, artifactChunks, toArtifactRefs, findMissingShas, putArtifactPack, SHA256_RE } from '../../domain/execution/artifactStore';
+import { browseExecutionFolder, toOutputPatterns } from '../../domain/execution/executionOutputs';
 import { artifactPathSegments } from '../../infra/git/flowMaterialize';
 
 // Resolve a flow's active-branch HEAD tree sha (null when the repo has no commit).
@@ -153,6 +154,10 @@ router.put('/:id', requireFlowEditAccess, async (req: Request, res: Response) =>
       const incoming = Array.isArray(req.body.artifacts) ? req.body.artifacts : [];
       req.body.artifacts = await toArtifactRefs(incoming);
     }
+    if (req.body.outputs !== undefined) {
+      try { req.body.outputs = toOutputPatterns(req.body.outputs); }
+      catch (e: any) { return res.status(400).json({ error: { code: 'BAD_REQUEST', message: e.message } }) as any; }
+    }
     const col = flowRepository;
     let flow = await col.findOne({ _id: req.params.id });
     const expected = req.body.expectedUpdatedAt;
@@ -160,13 +165,13 @@ router.put('/:id', requireFlowEditAccess, async (req: Request, res: Response) =>
     if (expected !== undefined && (typeof expected !== 'string' || flow?.updatedAt !== expected ||
         (flow.activeBranch || 'main') !== req.body.expectedBranch)) return conflict();
     if (!flow) {
-      const { name = 'Untitled', namespace = 'default', description = '', nodes = [], edges = [], workerId = '', artifacts = [] } = req.body;
+      const { name = 'Untitled', namespace = 'default', description = '', nodes = [], edges = [], workerId = '', artifacts = [], outputs = [] } = req.body;
       const owner = (req as any).user?.login || 'unknown';
-      flow = { _id: req.params.id, name, namespace, description, nodes, edges, workerId, artifacts, owner, activeBranch: 'main', schedule: null, createdAt: now, updatedAt: now, lastExecution: null };
+      flow = { _id: req.params.id, name, namespace, description, nodes, edges, workerId, artifacts, outputs, owner, activeBranch: 'main', schedule: null, createdAt: now, updatedAt: now, lastExecution: null };
       await col.insert(flow);
     } else {
       const updates: any = { updatedAt: now };
-      for (const key of ['name', 'namespace', 'description', 'nodes', 'edges', 'workerId', 'artifacts', 'owner', 'variants']) {
+      for (const key of ['name', 'namespace', 'description', 'nodes', 'edges', 'workerId', 'artifacts', 'outputs', 'owner', 'variants']) {
         if (req.body[key] !== undefined) updates[key] = req.body[key];
       }
       const condition = expected === undefined ? {} : { updatedAt: expected, activeBranch: flow.activeBranch ?? { $exists: false } };
@@ -383,6 +388,25 @@ router.get('/:id/tree/raw', async (req: Request, res: Response) => {
   } catch (err: any) {
     if (!res.headersSent) res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
     else res.destroy();
+  }
+});
+
+// One level of the folder the flow runs in (server or its worker), to choose
+// which files its executions keep.
+router.get('/:id/outputs/browse', requireFlowEditAccess, async (req: Request, res: Response) => {
+  try {
+    const flow = await flowRepository.findOne({ _id: req.params.id });
+    if (!flow) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Flow not found' } }) as any;
+    if (flow.workerId) {
+      const worker = await workerRepository.findOne({ _id: flow.workerId });
+      if (worker && !canUserUseWorker((req as any).user, worker)) return res.status(403).json({ error: { code: 'FORBIDDEN', message: `You are not allowed to use worker "${worker.name}"` } }) as any;
+      if (!worker || !isWorkerOnline(worker.lastSeenAt)) return res.status(409).json({ error: { code: 'OFFLINE', message: `Worker ${worker ? `"${worker.name}" ` : ''}is offline: type the path instead.` } }) as any;
+    }
+    const listing = await browseExecutionFolder(flow.workerId || null, typeof req.query.path === 'string' ? req.query.path : '');
+    if (!listing) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Folder not found' } }) as any;
+    res.json(listing);
+  } catch (err: any) {
+    res.status(502).json({ error: { code: 'BROWSE_FAILED', message: err.message } });
   }
 });
 

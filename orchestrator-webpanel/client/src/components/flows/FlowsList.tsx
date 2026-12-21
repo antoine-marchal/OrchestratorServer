@@ -299,6 +299,7 @@ const FlowsList: React.FC = () => {
       nodes: JSON.parse(JSON.stringify(flow.nodes || [])),
       edges: JSON.parse(JSON.stringify(flow.edges || [])),
       schedule: flow.schedule ? { ...flow.schedule } : null,
+      outputs: [...(flow.outputs || [])],
     });
     navigate(`/flows/${duplicate.id}?tab=edit`);
   }, [createFlow, updateFlow, navigate]);
@@ -323,7 +324,7 @@ const FlowsList: React.FC = () => {
           workerId: '',
         });
         if (data.nodes || data.edges) {
-          updateFlow(flow.id, { nodes: data.nodes || [], edges: data.edges || [] });
+          updateFlow(flow.id, { nodes: data.nodes || [], edges: data.edges || [], ...(Array.isArray(data.outputs) ? { outputs: data.outputs } : {}) });
         }
         // Artifacts go in their own request: embedded bodies (artifactsEmbedded)
         // are stored by the server, which answers with the refs we keep locally.

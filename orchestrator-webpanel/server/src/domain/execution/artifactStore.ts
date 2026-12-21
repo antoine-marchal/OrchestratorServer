@@ -57,10 +57,69 @@ function chunked<T>(items: T[], size = IN_BATCH): T[][] {
   return out;
 }
 
+// Bodies being written, by sha: a second writer of the same body waits for the
+// first, and GC leaves their chunks alone.
+const writing = new Map<string, Promise<unknown>>();
+async function exclusive<T>(sha: string, fn: () => Promise<T>): Promise<T> {
+  while (writing.has(sha)) await writing.get(sha)!.catch(() => {});
+  const run = fn();
+  writing.set(sha, run);
+  try { return await run; } finally { writing.delete(sha); }
+}
+
+// Store a body as it is read, holding one chunk in memory. `sha` and `size` are
+// those announced by the sender: anything else is refused and leaves no trace.
+export async function putArtifactStream(body: AsyncIterable<Buffer>, sha: string, size: number): Promise<void> {
+  await exclusive(sha, async () => {
+    const col = getCollection('artifact_blobs');
+    if (await col.findOne({ _id: sha })) return;
+    const chunkCol = getCollection('artifact_chunks');
+    const enc = (b: Buffer) => (isMongoMode() ? b : b.toString('base64'));
+    const createdAt = new Date().toISOString();
+    const hash = crypto.createHash('sha256');
+    const gitHash = crypto.createHash('sha1').update(`blob ${size}\0`);
+    let parts: Buffer[] = [], held = 0, total = 0, chunks = 0;
+    const flush = async (all: boolean) => {
+      while (held >= CHUNK_BYTES || (all && held)) {
+        const buf = Buffer.concat(parts);
+        await chunkCol.insert({ _id: `${sha}:${chunks}`, sha, idx: chunks, data: enc(Buffer.from(buf.subarray(0, CHUNK_BYTES))), createdAt });
+        chunks++;
+        parts = buf.length > CHUNK_BYTES ? [buf.subarray(CHUNK_BYTES)] : [];
+        held = Math.max(0, buf.length - CHUNK_BYTES);
+      }
+    };
+    await chunkCol.remove({ sha }, { multi: true }); // left by an interrupted write
+    try {
+      for await (const part of body) {
+        total += part.length;
+        if (total > size) throw new Error('the file changed while it was read');
+        hash.update(part); gitHash.update(part);
+        parts.push(part); held += part.length;
+        if (size > CHUNK_BYTES && held >= CHUNK_BYTES) await flush(false);
+      }
+      if (total !== size || hash.digest('hex') !== sha) throw new Error('the file changed while it was read');
+      const gitSha = gitHash.digest('hex');
+      if (size > CHUNK_BYTES) {
+        await flush(true);
+        await col.insert({ _id: sha, size, chunks, gitSha, createdAt });
+      } else {
+        await col.insert({ _id: sha, data: enc(Buffer.concat(parts)), size, chunks: 0, gitSha, createdAt });
+      }
+    } catch (e) {
+      await chunkCol.remove({ sha }, { multi: true });
+      throw e;
+    }
+  });
+}
+
 // Store one body (idempotent) and return its sha256 + size.
 export async function putArtifactBuffer(buf: Buffer): Promise<{ sha: string; size: number }> {
-  const col = getCollection('artifact_blobs');
   const sha = sha256(buf);
+  return exclusive(sha, () => writeBody(buf, sha));
+}
+
+async function writeBody(buf: Buffer, sha: string): Promise<{ sha: string; size: number }> {
+  const col = getCollection('artifact_blobs');
   // Immutable + content-addressed: skip if the blob already exists.
   if (await col.findOne({ _id: sha })) return { sha, size: buf.length };
   const enc = (b: Buffer) => (isMongoMode() ? b : b.toString('base64'));
@@ -354,6 +413,10 @@ export async function gcArtifacts(minAgeMs = ARTIFACT_GC_MIN_AGE_MS): Promise<nu
       if (ref && typeof ref.sha === 'string') referenced.add(ref.sha);
     }
   }
+  // Files saved with an execution (see executionOutputs.ts).
+  for (const o of await getCollection('execution_outputs').find({})) {
+    for (const f of o.files || []) referenced.add(f.sha);
+  }
   // Git stores artifacts as pointers (sha256) rather than duplicating the bytes,
   // so any commit's pointer — including historical commits whose flow doc no
   // longer lists the artifact — keeps its blob alive.
@@ -375,7 +438,7 @@ export async function gcArtifacts(minAgeMs = ARTIFACT_GC_MIN_AGE_MS): Promise<nu
   const liveShas = new Set<string>((await blobsCol.find({}, { projection: { _id: 1 } })).map((b: any) => b._id));
   const chunks: any[] = await chunkCol.find({}, { projection: { _id: 1, sha: 1, createdAt: 1 } });
   for (const c of chunks) {
-    if (liveShas.has(c.sha)) continue;
+    if (liveShas.has(c.sha) || writing.has(c.sha)) continue;
     if (c.createdAt && new Date(c.createdAt).getTime() > cutoff) continue; // mid-upload
     await chunkCol.remove({ _id: c._id });
   }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import DraftInput from './DraftInput';
 import { nodeTypeIconClass } from '../../constants/nodeTypes';
 import { useNavigate } from 'react-router-dom';
@@ -23,9 +23,13 @@ import {
   CornerRightDown,
   Link2,
   Database,
+  AppWindow,
+  ScanEye,
   Settings2
 } from 'lucide-react';
 import { actionDef, isCodeTweaked, MDM_MODE_LABELS } from '../../utils/mdmBrick';
+import { describeUrl, PW_BROWSERS } from '../../utils/playwrightBrick';
+import { listScripts } from '../../utils/playwrightScripts';
 import { NodeData } from '../../types/node';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -80,14 +84,19 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
   // opens the "Modify Flow Node" modal (same UI as Create Flow Node).
   const setRepointNodeId = useUIStore(s => s.setRepointNodeId);
   const setMdmNodeId = useUIStore(s => s.setMdmNodeId);
+  const setPlaywrightNodeId = useUIStore(s => s.setPlaywrightNodeId);
   const mdm = data.mdm;
   const mdmTweaked = isCodeTweaked(data.code, mdm);
+  const pw = data.playwright;
+  const setPlaywrightScriptNodeId = useUIStore(s => s.setPlaywrightScriptNodeId);
+  const hasScripts = useMemo(() => !!pw && listScripts(data.code || '', pw).length > 0, [data.code, pw]);
+  const pwSteps = pw?.steps.filter(s => !s.disabled).length ?? 0;
   // Hovering an editable control must not drag the node or pan the canvas.
   const lockCanvas = {
     onMouseEnter: () => { updateNodeDraggable(nodeId, false); updatePanOnDrag(false); },
     onMouseLeave: () => { updateNodeDraggable(nodeId, true); updatePanOnDrag(true); },
   };
-  const TypeIcon = mdm ? Database : (() => {
+  const TypeIcon = mdm ? Database : pw ? AppWindow : (() => {
     switch (data.type) {
       case 'variable': return Hash;
       case 'flow': return GitBranch;
@@ -108,7 +117,7 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
     <div className="tc-node-section px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <TypeIcon className={`w-4 h-4 shrink-0 ${nodeTypeIconClass(mdm ? 'mdm' : data.type)}`} aria-hidden="true" />
+          <TypeIcon className={`w-4 h-4 shrink-0 ${nodeTypeIconClass(mdm ? 'mdm' : pw ? 'playwright' : data.type)}`} aria-hidden="true" />
           <DraftInput
             type="text"
             value={data.label || ''}
@@ -139,6 +148,17 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               <Settings2 className="w-3.5 h-3.5" />
             </button>
           )}
+          {pw && (
+            <button
+              type="button"
+              className="tc-node-btn nodrag"
+              onClick={event => { event.stopPropagation(); setPlaywrightNodeId(nodeId); }}
+              aria-label={`Configure Playwright brick ${label}`}
+              title="Configure the Playwright brick (URL, browser, steps, output)"
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+            </button>
+          )}
           {data.type !== 'variable' && data.type !== 'flow' && data.type !== 'goto' && (
             <button
               type="button"
@@ -148,6 +168,17 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               title="Edit code"
             >
               <Edit2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {hasScripts && (
+            <button
+              type="button"
+              className="tc-node-btn nodrag"
+              onClick={event => { event.stopPropagation(); setPlaywrightScriptNodeId(nodeId); }}
+              aria-label={`Edit the evaluated JavaScript of ${label}`}
+              title="Edit the evaluated JavaScript only"
+            >
+              <ScanEye className="w-3.5 h-3.5" />
             </button>
           )}
           {data.type === 'flow' && (
@@ -245,6 +276,20 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           <span aria-hidden="true">·</span>
           <span className="shrink-0">{MDM_MODE_LABELS[mdm.mode]?.label || mdm.mode}</span>
           {mdmTweaked && (
+            <span className="shrink-0" style={{ color: 'var(--warn)' }} title="The generated code was edited by hand">· code edited</span>
+          )}
+        </div>
+      )}
+
+      {/* Playwright brick summary */}
+      {pw && (
+        <div className="mt-1.5 flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <span className="truncate" style={{ color: 'var(--text-2)' }} title={pw.url.value}>{describeUrl(pw) || 'no URL'}</span>
+          <span aria-hidden="true">·</span>
+          <span className="shrink-0">{pwSteps} step{pwSteps === 1 ? '' : 's'}{pw.each ? ' ×n' : ''}</span>
+          <span aria-hidden="true">·</span>
+          <span className="shrink-0">{PW_BROWSERS.find(b => b.id === pw.browser)?.label || pw.browser}</span>
+          {isCodeTweaked(data.code, pw) && (
             <span className="shrink-0" style={{ color: 'var(--warn)' }} title="The generated code was edited by hand">· code edited</span>
           )}
         </div>

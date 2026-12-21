@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { nodeTypeIconClass } from '../../constants/nodeTypes';
 import { Code2, Hash, GitBranch, FileCode, Server, Coffee, Terminal, TerminalSquare, MessageSquare, CornerRightDown, ChevronRight, ChevronDown, Circle, ArrowDownLeft, ArrowUpRight, Loader2, CheckCircle2, AlertCircle, RefreshCw, Folder as FolderIcon, FolderOpen, FileText, Download, Eye, Play, Square, Trash2, } from 'lucide-react';
 import { useContextMenu } from '../ContextMenu';
+import { leaveOpenPanel } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
@@ -388,7 +389,7 @@ export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ ext
   // Click handler. If `parentFlow` is provided, the clicked node lives inside the
   // parent flow node's serialized sub-graph; hop into its linked session first.
   const handleSelect = async (node: Node, parentFlow: Node | null) => {
-    if (typeof node.data?.code !== 'string') return;
+    if (typeof node.data?.code !== 'string' || !leaveOpenPanel()) return;
 
     if (!parentFlow) { sessionStore.openNodeEditor(node.id); return; }
 

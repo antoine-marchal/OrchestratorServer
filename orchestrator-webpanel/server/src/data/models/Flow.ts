@@ -17,6 +17,9 @@ export interface Flow {
   nodes: any[];
   edges: any[];
   artifacts?: FlowArtifact[];
+  // Files, folders or globs of the execution folder saved with each execution.
+  // A setting of the flow, not versioned in git.
+  outputs?: string[];
   schedule?: {
     cron: string;
     enabled: boolean;

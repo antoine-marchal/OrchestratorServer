@@ -1,5 +1,6 @@
 import { spawn, ChildProcess } from 'child_process';
 import { scriptModeFor, stripTypeOnlyImports } from './nodeTypeScript';
+import { isEmbeddedNode, isPlaywrightSpec, nodeChildEnv, shippedPlaywright } from './playwrightRuntime';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -53,7 +54,11 @@ const bareResolver: (spec: string) => string | null = (() => {
 // Bare-specifier helpers shared by both rewriters.
 function specToFileUrl(spec: string): string | null {
   if (!spec || /^(\.|\/|file:|node:|https?:|data:)/.test(spec)) return null;
-  const resolved = bareResolver(spec);
+  // The user's own Playwright wins, except on the embedded Node, which can only
+  // load the patched copy (see playwrightRuntime.ts).
+  const resolved = isPlaywrightSpec(spec) && isEmbeddedNode(nodeExecutablePath)
+    ? shippedPlaywright(spec) ?? bareResolver(spec)
+    : bareResolver(spec) ?? shippedPlaywright(spec);
   if (!resolved) return null;
   return 'file:///' + resolved.replace(/\\/g, '/');
 }
@@ -344,7 +349,9 @@ function registerProcess(id: string, child: ChildProcess): void {
 function terminateProcess(id: string): void {
   const child = runningProcesses.get(id);
   if (child && child.pid) {
-    try { kill(child.pid); } catch { }
+    // The callback is required: without one, pkg's patched child_process.exec throws
+    // (on Windows, in the packaged binary) and nothing gets killed.
+    try { kill(child.pid, () => {}); } catch { }
   }
   runningProcesses.delete(id);
 }
@@ -389,6 +396,8 @@ export function releaseArtifacts(holder: string, targetDir: string): void {
 }
 
 function getNodeExecutablePath(): string {
+  // `embedded`: run scripts on the Node inside this binary, even if one is installed.
+  if (process.env.NODE_EXECUTABLE_PATH === 'embedded') return process.execPath;
   if (process.env.NODE_EXECUTABLE_PATH) return process.env.NODE_EXECUTABLE_PATH;
   // When packaged with pkg, process.execPath is the bundle itself, not a Node
   // runtime. Pkg's bundled Node 18 also can't `require()` ESM .mjs, and pkg
@@ -431,8 +440,8 @@ function getNodeExecutablePath(): string {
       }
     }
 
-    console.warn('[node-exec] No system Node found. Pkg-bundled server will fail to run .mjs scripts. Set NODE_EXECUTABLE_PATH to override.');
-    return 'node';
+    console.log('[node-exec] No system Node found: JS nodes run on the Node embedded in this binary. Set NODE_EXECUTABLE_PATH to override.');
+    return process.execPath;
   }
   return process.execPath;
 }
@@ -738,6 +747,7 @@ function processJsBackendNode(id: string, code: string, input: any, finish: Fini
   // as `browserType.launch: Target page, context or browser has been closed`.
   const child = spawn(nodeExecutablePath, [...scriptMode.args, tempScriptPath], {
     cwd: execCwd,
+    env: nodeChildEnv(nodeExecutablePath),
     shell: false,
     timeout: JS_BACKEND_TIMEOUT_MS || undefined,
   });
@@ -985,6 +995,7 @@ export function processJob(job: any): void {
     if (!flowData?.nodes || !flowData?.edges) { finish({ output: null, log: null, error: 'Invalid flow: missing nodes/edges' }); return; }
     (async () => {
       const { logs, restore } = createLogCollector();
+      let outcome: Parameters<FinishFn>[0];
       try {
         const { executeInlineFlow, parseFlowContent: pfc } = await import('./flowExecutor');
         const tempFlow = pfc(flowContent);
@@ -998,8 +1009,13 @@ export function processJob(job: any): void {
         const result = await executeInlineFlow(tempFlow, job.input, [], job.basePath || EXECUTION_DIR, effectiveTimeout || DEFAULT_FLOW_TIMEOUT_MS, ssePath, job.workerId || null, job.parentNodeId || null, job.artifacts, innerScope, job.triggerUser || null);
         restore();
         const logMessages = logs.map(l => l.type === 'error' ? `ERROR: ${l.message}` : l.message).join('\n');
-        finish({ output: result, log: logMessages || 'Successfully executed flow', error: null });
-      } catch (err: any) { restore(); finish({ output: null, log: null, error: `Error executing flow: ${err.message}` }); }
+        outcome = { output: result, log: logMessages || 'Successfully executed flow', error: null };
+      } catch (err: any) { restore(); outcome = { output: null, log: null, error: `Error executing flow: ${err.message}` }; }
+      // Still part of the run: the job is running and its log open (output files).
+      if (job.afterRun && !timedOut && !job.stopRequested) {
+        try { await job.afterRun(); } catch (err: any) { console.warn(`[flow] after-run step failed: ${err.message}`); }
+      }
+      finish(outcome);
     })();
     return;
   }

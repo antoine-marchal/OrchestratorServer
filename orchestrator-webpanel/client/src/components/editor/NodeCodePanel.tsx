@@ -2,14 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AssistantContext } from './assistant/context';
 import Editor, { OnMount, BeforeMount } from '@monaco-editor/react';
 import type { editor, IDisposable } from 'monaco-editor';
-import { ArrowLeft, FileCode, Save, HelpCircle, X, Play, Square, Check, AlertCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, FileCode, Save, HelpCircle, X, Play, Square, Check } from 'lucide-react';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useSessionStore } from '../../store/sessionStore';
+import { NodeRunOutput } from './NodeRunOutput';
+import { NodeViewSwitch } from '../brick/NodeViewSwitch';
+import { nodeViews, openNodeView } from '../../utils/nodeViews';
 import { useTheme } from '../../context/ThemeContext';
 import { jsSnippets, groovySnippets, batchSnippets, powershellSnippets, pythonSnippets } from '../../utils/monacoSnippets';
-import prettier from 'prettier/standalone';
-import parserBabel from 'prettier/plugins/babel';
-import pluginEstree from 'prettier/plugins/estree';
+import { configureTypeScript, defineTerminalCobaltTheme, prettierFormat } from './monacoSetup';
 
 const languageToMonacoLang: Record<string, string> = {
   // jsbackend runs as .mts on Node >= 22.6 (types stripped), so it is edited
@@ -19,90 +20,6 @@ const languageToMonacoLang: Record<string, string> = {
 };
 
 const FORMATTABLE = new Set(['javascript', 'jsbackend', 'playwright']);
-
-// Ambient declarations for what the jsbackend wrapper injects, so hovers and
-// completions know them. Flow variables are dynamic, hence semantic checks
-// stay off (see configureTypeScript): only syntax errors are reported.
-const JSBACKEND_LIB = `declare const input: any;
-declare let output: any;
-`;
-
-let tsConfigured = false;
-function configureTypeScript(monaco: any): void {
-  if (tsConfigured) return;
-  const ts = monaco.typescript ?? monaco.languages?.typescript;
-  if (!ts?.typescriptDefaults) return;
-  tsConfigured = true;
-  ts.typescriptDefaults.setCompilerOptions({
-    ...ts.typescriptDefaults.getCompilerOptions(),
-    target: ts.ScriptTarget.ESNext,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeJs,
-    allowNonTsExtensions: true,
-    strict: false,
-    noEmit: true,
-    esModuleInterop: true,
-  });
-  // Semantic validation would flag injected flow variables and unresolved
-  // packages; the runtime never type-checks either. Keep syntax errors only.
-  ts.typescriptDefaults.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: false });
-  ts.typescriptDefaults.addExtraLib(JSBACKEND_LIB, 'file:///orchestrator/jsbackend-globals.d.ts');
-}
-
-// Monaco cannot read CSS variables, so the Terminal Cobalt theme is built from
-// the computed tokens of the current theme when the editor mounts.
-function defineTerminalCobaltTheme(monaco: any, mode: 'dark' | 'light'): string {
-  const css = getComputedStyle(document.documentElement);
-  const hex = (name: string, fallback: string) => {
-    const v = css.getPropertyValue(name).trim();
-    return /^#[0-9a-f]{6}$/i.test(v) ? v : fallback;
-  };
-  const dark = mode === 'dark';
-  const bg = hex('--bg-2', dark ? '#0E141C' : '#FAFAF7');
-  const text = hex('--text', dark ? '#E6ECF2' : '#0E1116');
-  const text2 = hex('--text-2', dark ? '#A6B0BD' : '#424A56');
-  const text3 = hex('--text-3', dark ? '#6E7889' : '#6A7280');
-  const mute = hex('--text-mute', dark ? '#4A5365' : '#9AA1AB');
-  const hi = hex('--surface-hi', dark ? '#18202C' : '#F1F1EC');
-  const surface = hex('--surface', dark ? '#10161F' : '#FFFFFF');
-  const accent = hex('--accent', '#1972DB');
-  const name = dark ? 'terminal-cobalt-dark' : 'terminal-cobalt-light';
-  monaco.editor.defineTheme(name, {
-    base: dark ? 'vs-dark' : 'vs',
-    inherit: true,
-    rules: [{ token: 'comment', foreground: text3.slice(1), fontStyle: 'italic' }],
-    colors: {
-      'editor.background': bg,
-      'editor.foreground': text,
-      'editorLineNumber.foreground': mute,
-      'editorLineNumber.activeForeground': text2,
-      'editor.lineHighlightBackground': hi,
-      'editor.lineHighlightBorder': hi,
-      'editorCursor.foreground': accent,
-      'editor.selectionBackground': accent + '55',
-      'editor.inactiveSelectionBackground': accent + '30',
-      'editorIndentGuide.background1': hi,
-      'editorWidget.background': surface,
-      'editorSuggestWidget.background': surface,
-      'editorSuggestWidget.selectedBackground': hi,
-      'editorGutter.background': bg,
-      'minimap.background': bg,
-      'scrollbarSlider.background': text3 + '33',
-      'scrollbarSlider.hoverBackground': text3 + '55',
-      'focusBorder': accent + '80',
-    },
-  });
-  return name;
-}
-
-async function prettierFormat(code: string, language: string): Promise<string> {
-  if (language === 'jsbackend') {
-    // TypeScript parser (lazy-loaded) — also accepts plain JS.
-    const parserTs = await import('prettier/plugins/typescript');
-    return prettier.format(code, { parser: 'typescript', plugins: [parserTs, pluginEstree] });
-  }
-  return prettier.format(code, { parser: 'babel', plugins: [parserBabel, pluginEstree] });
-}
 
 interface NodeCodePanelProps {
   nodeId: string;
@@ -277,6 +194,7 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
           Graph
         </button>
         <span className="text-sm font-medium flex-1 truncate" style={{ color: 'var(--text)' }}>{node.data?.label || nodeId}</span>
+        <NodeViewSwitch views={nodeViews(node.data)} current="code" onSwitch={view => { flushCode(); openNodeView(nodeId, view, node.data); }} />
         <span className="px-1.5 py-0.5 rounded-sm" style={{ background: 'var(--surface-2)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{language}</span>
         {FORMATTABLE.has(language) && (
           <button onClick={formatWithPrettier} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
@@ -343,35 +261,6 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
         output={node.data?.output}
         executionTime={node.data?.executionTime}
       />
-    </div>
-  );
-};
-
-// Last run of this node, docked under the code so a test run never needs a
-// trip back to the graph.
-const NodeRunOutput: React.FC<{ running: boolean; status?: string; error?: string; output?: any; executionTime?: number }> = ({ running, status, error, output, executionTime }) => {
-  if (!running && status === undefined && output === undefined) return null;
-  const failed = status === 'failed';
-  const text = failed
-    ? (error || 'The node failed. Open the console for details.')
-    : output === undefined ? ''
-    : typeof output === 'object' && output !== null && 'output' in output
-      ? (typeof output.output === 'string' ? output.output : JSON.stringify(output.output, null, 2))
-      : (typeof output === 'string' ? output : JSON.stringify(output, null, 2));
-  const caption = running ? 'running…' : failed ? 'failed' : 'output';
-  return (
-    <div className="shrink-0 flex flex-col" style={{ maxHeight: '32%', minHeight: 72, borderTop: '1px solid var(--border)', background: 'var(--bg-2)' }}>
-      <div className="flex items-center gap-1.5 px-3 py-1.5 shrink-0" style={{ fontFamily: 'var(--font-mono)', fontSize: 11, letterSpacing: '0.04em', color: failed ? 'var(--err)' : 'var(--text-3)' }}>
-        {running ? <Loader2 size={11} className="animate-spin" /> : failed ? <AlertCircle size={11} /> : null}
-        <span><span style={{ color: 'var(--text-mute)' }}>// </span>{caption}{!running && executionTime !== undefined ? ` · ${(executionTime / 1000).toFixed(1)} s` : ''}</span>
-      </div>
-      {!running && (
-        <pre
-          role={failed ? 'alert' : undefined}
-          className="flex-1 overflow-auto px-3 pb-2 m-0 whitespace-pre-wrap"
-          style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5, lineHeight: 1.5, color: failed ? 'var(--err)' : 'var(--text-2)' }}
-        >{text}</pre>
-      )}
     </div>
   );
 };

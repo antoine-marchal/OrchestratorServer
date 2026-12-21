@@ -58,6 +58,7 @@ function mapServerFlow(f: any): OrchestratorFlow {
     nodes: f.nodes || [],
     edges: f.edges || [],
     artifacts: f.artifacts || [],
+    outputs: f.outputs || [],
     schedule: f.schedule || null,
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
@@ -84,6 +85,7 @@ function mapServerExec(e: any): FlowExecution {
     duration: e.duration ?? null,
     logs: e.logs || [],
     output: e.output ?? null,
+    outputFiles: e.outputFiles ?? null,
     error: e.error ?? null,
     nodes: Array.isArray(e.nodes) ? e.nodes : undefined,
     edges: Array.isArray(e.edges) ? e.edges : undefined,
@@ -105,6 +107,7 @@ interface FlowLibraryState {
   // Patch a flow in the local store only (no PUT). Used when the server already
   // persisted the change via a dedicated endpoint (e.g. artifact upload) and we
   // just need the UI to reflect the authoritative response.
+  setExecutionFiles: (execId: string, files: FlowExecution['outputFiles']) => void;
   updateFlowLocal: (id: string, data: Partial<OrchestratorFlow>) => void;
   deleteFlow: (id: string) => void;
   syncWorkerFlows: () => Promise<number>;
@@ -226,6 +229,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
           endTime: remoteExec.endTime ?? null,
           duration: remoteExec.duration ?? null,
           output: remoteExec.output ?? null,
+          outputFiles: remoteExec.outputFiles ?? null,
           error: remoteExec.error ?? null,
           logs: remoteExec.logs || [],
           nodes: Array.isArray(remoteExec.nodes) ? remoteExec.nodes : undefined,
@@ -342,6 +346,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
         variants: updated.variants || [],
       };
       if ('artifacts' in data) body.artifacts = (data as any).artifacts || [];
+      if (data.outputs) body.outputs = data.outputs;
       return flowsApi.update(id, body).then(saved => {
         // Keep the server revision for conditional edits, unless another local
         // change superseded this save while the request was in flight.
@@ -576,6 +581,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
               endTime: bExec.endTime,
               duration: bExec.duration,
               output: bExec.output,
+              outputFiles: bExec.outputFiles ?? null,
               error: bExec.error,
               workerId: bExec.workerId || '',
               workerName: bExec.workerName || '',
@@ -629,6 +635,8 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
       }
     },
 
+    setExecutionFiles: (execId, outputFiles) => updateExec(execId, { outputFiles }),
+
     // Pull the heavy detail (logs + node/edge graph) for one execution. The list
     // endpoint returns metadata only; this fills in the rest when the user opens
     // an execution. RUNNING execs are kept fresh by startPoll instead.
@@ -640,6 +648,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
           nodes: Array.isArray(d.nodes) ? d.nodes : undefined,
           edges: Array.isArray(d.edges) ? d.edges : undefined,
           output: d.output ?? null,
+          outputFiles: d.outputFiles ?? null,
           error: d.error ?? null,
           status: d.status as ExecutionStatus,
           endTime: d.endTime ?? null,

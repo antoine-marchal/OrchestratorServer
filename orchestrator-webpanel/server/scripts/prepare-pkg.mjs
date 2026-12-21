@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { copyGroovyJar, copyClientDist } from '../../../scripts/lib/prepare-pkg.mjs';
+import { stagePlaywright, copyGroovyJar, copyClientDist } from '../../../scripts/lib/prepare-pkg.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -14,3 +14,5 @@ copyGroovyJar({
 });
 
 copyClientDist({ root, clientDist: path.resolve(root, '../client/dist') });
+
+stagePlaywright({ root });

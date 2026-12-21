@@ -2,13 +2,19 @@ import type { Edge, Node } from '../types/xyflow';
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FlowNodeCreationModal from './FlowNodeCreationModal';
-import MdmBrickModal, { type MdmBrickResult } from './mdm/MdmBrickModal';
+import MdmBrickPanel, { type MdmBrickResult } from './mdm/MdmBrickPanel';
+import PlaywrightBrickPanel, { type PlaywrightBrickResult } from './playwright/PlaywrightBrickPanel';
+import type { BrickThen } from './brick/BrickPanel';
+import type { NodeData } from '../types/node';
+import { nodeViews, openNodeView } from '../utils/nodeViews';
+import PlaywrightScriptEditor from './playwright/PlaywrightScriptEditor';
+import { listScripts } from '../utils/playwrightScripts';
 import { hashCode, isCodeTweaked } from '../utils/mdmBrick';
 import FlowEditorToolbar from './FlowEditorToolbar';
 import { AssistantContext } from './editor/assistant/context';
 import NodeCreationMenu from './NodeCreationMenu';
 import { useContextMenu, type ContextMenuItem } from './ContextMenu';
-import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network, Database } from 'lucide-react';
+import { Code2, Play, Square, PencilLine, CopyPlus, Copy, Flag, Trash2, Unlink, Network, Database, AppWindow, ScanEye } from 'lucide-react';
 import { nodeTypeIconClass } from '../constants/nodeTypes';
 
 import {
@@ -604,6 +610,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     const items: ContextMenuItem[] = [];
     if (hasCode) items.push({ label: 'Edit code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => useSessionStore.getState().openNodeEditor(node.id) });
     if (node.data?.mdm) items.push({ label: 'Configure MDM brick', icon: Database, iconClassName: nodeTypeIconClass('mdm'), onSelect: () => useUIStore.getState().setMdmNodeId(node.id) });
+    if (node.data?.playwright) items.push({ label: 'Configure Playwright brick', icon: AppWindow, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightNodeId(node.id) });
+    if (node.data?.playwright && listScripts(node.data.code || '', node.data.playwright).length) items.push({ label: 'Edit evaluated JavaScript', icon: ScanEye, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightScriptNodeId(node.id) });
     if (type === 'flow') items.push({ label: 'Open sub-flow', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleNodeDoubleClick(event, node) });
     if (runnable) items.push(running
       ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
@@ -666,6 +674,13 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     // MDM brick: the assistant creates the node once it is configured.
     if (type === 'mdm') {
       setMdmCreate({ position });
+      closeMenus();
+      return;
+    }
+
+    // Playwright brick: same.
+    if (type === 'playwright') {
+      setPlaywrightCreate({ position });
       closeMenus();
       return;
     }
@@ -741,6 +756,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       return;
     } else if (node.data.mdm) {
       useUIStore.getState().setMdmNodeId(node.id);
+    } else if (node.data.playwright) {
+      useUIStore.getState().setPlaywrightNodeId(node.id);
     } else if (node.data.type !== 'goto' && node.data.type !== 'variable') {
       // For other node types (not goto, variable), open the regular editor modal
       openEditorModal(node.id);
@@ -814,25 +831,47 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   const setMdmNodeId = useUIStore((s) => s.setMdmNodeId);
   const mdmNode = mdmNodeId ? nodes.find((n) => n.id === mdmNodeId) : null;
 
-  const handleMdmSubmit = (r: MdmBrickResult) => {
-    // The brick IS a code node of the chosen mode; `mdm` keeps the settings and
-    // the hash of the generated code (to spot later hand edits).
-    const data = { type: r.config.mode, language: r.config.mode, code: r.code, mdm: { ...r.config, codeHash: hashCode(r.code) } };
-    let id: string;
-    if (mdmNodeId) {
-      id = mdmNodeId;
-      updateNodeData(id, { ...data, label: r.label });
-      setMdmNodeId(null);
-    } else {
-      id = `node-${Date.now()}`;
+  // A brick IS a code node: its settings sit next to the code they generated, with
+  // the hash of that code (to spot later hand edits).
+  const saveBrick = (nodeId: string | null, position: { x: number; y: number } | undefined, label: string, data: Partial<NodeData>, then: BrickThen) => {
+    const id = nodeId || `node-${Date.now()}`;
+    if (nodeId) updateNodeData(id, { ...data, label });
+    else {
       setNodesWithHistory([...nodes, {
-        id, type: 'custom', position: mdmCreate?.position || { x: 100, y: 100 },
-        data: { label: getUniqueNodeLabel(r.label), ...data }, draggable: true,
-      }]);
-      setMdmCreate(null);
+        id, type: 'custom', position: position || { x: 100, y: 100 }, data: { label: getUniqueNodeLabel(label), ...data }, draggable: true,
+      } as Node]);
     }
-    if (r.openCode) setTimeout(() => useSessionStore.getState().openNodeEditor(id), 0);
+    if (then === 'stay') return;
+    closeBricks();
+    if (then !== 'close') setTimeout(() => openNodeView(id, then, data), 0);
   };
+  const closeBricks = () => {
+    setMdmCreate(null); setPlaywrightCreate(null);
+    setMdmNodeId(null); setPlaywrightNodeId(null); setScriptNodeId(null);
+  };
+  // Nothing reopens by itself after the editor was left (another tab, another page).
+  // Deferred: StrictMode unmounts and mounts again at once.
+  const forget = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    clearTimeout(forget.current);
+    return () => { forget.current = setTimeout(() => useUIStore.setState({ mdmNodeId: null, playwrightNodeId: null, playwrightScriptNodeId: null }), 0); };
+  }, []);
+
+  const handleMdmSubmit = (r: MdmBrickResult) => saveBrick(mdmNodeId, mdmCreate?.position, r.label,
+    { type: r.config.mode, language: r.config.mode, code: r.code, mdm: { ...r.config, codeHash: hashCode(r.code) } }, r.then);
+
+  // ---- Playwright brick: same life cycle, always a Backend JS node ----
+  const [playwrightCreate, setPlaywrightCreate] = useState<{ position: { x: number; y: number } } | null>(null);
+  const playwrightNodeId = useUIStore((s) => s.playwrightNodeId);
+  const setPlaywrightNodeId = useUIStore((s) => s.setPlaywrightNodeId);
+  const playwrightNode = playwrightNodeId ? nodes.find((n) => n.id === playwrightNodeId) : null;
+
+  const scriptNodeId = useUIStore((s) => s.playwrightScriptNodeId);
+  const setScriptNodeId = useUIStore((s) => s.setPlaywrightScriptNodeId);
+  const scriptNode = scriptNodeId ? nodes.find((n) => n.id === scriptNodeId) : null;
+
+  const handlePlaywrightSubmit = (r: PlaywrightBrickResult) => saveBrick(playwrightNodeId, playwrightCreate?.position, r.label,
+    { type: 'jsbackend', language: 'jsbackend', code: r.code, playwright: { ...r.config, codeHash: hashCode(r.code) } }, r.then);
 
   // ---- Re-point an EXISTING flow node ("Modify Flow Node") — issue 3 ----
   const repointNodeId = useUIStore((s) => s.repointNodeId);
@@ -1011,15 +1050,42 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
 
       {/* MDM brick assistant */}
       {!readOnly && (mdmCreate || mdmNode) && (
-        <MdmBrickModal
+        <MdmBrickPanel
           key={mdmNode?.id || 'new'}
           initial={mdmNode?.data?.mdm ? {
-            config: mdmNode.data.mdm,
+            nodeId: mdmNode.id, views: nodeViews(mdmNode.data), config: mdmNode.data.mdm,
             label: String(mdmNode.data.label || ''),
             codeTweaked: isCodeTweaked(mdmNode.data.code, mdmNode.data.mdm),
           } : undefined}
           onSubmit={handleMdmSubmit}
-          onClose={() => { setMdmCreate(null); setMdmNodeId(null); }}
+          onSwitch={view => { if (mdmNode) openNodeView(mdmNode.id, view, mdmNode.data); }}
+          onClose={closeBricks}
+        />
+      )}
+
+      {/* Playwright brick assistant */}
+      {!readOnly && (playwrightCreate || playwrightNode) && (
+        <PlaywrightBrickPanel
+          key={playwrightNode?.id || 'new'}
+          initial={playwrightNode?.data?.playwright ? {
+            nodeId: playwrightNode.id, views: nodeViews(playwrightNode.data), config: playwrightNode.data.playwright,
+            label: String(playwrightNode.data.label || ''),
+            codeTweaked: isCodeTweaked(playwrightNode.data.code, playwrightNode.data.playwright),
+          } : undefined}
+          onSubmit={handlePlaywrightSubmit}
+          onSwitch={view => { if (playwrightNode) openNodeView(playwrightNode.id, view, playwrightNode.data); }}
+          onClose={closeBricks}
+        />
+      )}
+
+      {/* Scripts of a Playwright brick, one at a time */}
+      {!readOnly && scriptNode?.data?.playwright && (
+        <PlaywrightScriptEditor
+          key={scriptNode.id} nodeId={scriptNode.id}
+          label={String(scriptNode.data.label || 'node')} code={scriptNode.data.code || ''} config={scriptNode.data.playwright}
+          onSave={(data) => updateNodeData(scriptNode.id, data)}
+          onSwitch={view => openNodeView(scriptNode.id, view, scriptNode.data)}
+          onClose={closeBricks}
         />
       )}
 

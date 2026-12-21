@@ -1,5 +1,6 @@
 import type { Edge, Node } from './xyflow';
 import type { MdmBrickConfig } from '../utils/mdmBrick';
+import type { PlaywrightBrickConfig } from '../utils/playwrightBrick';
 
 
 // Extends Record so it satisfies @xyflow/react v12's Node<Data> constraint.
@@ -21,6 +22,8 @@ export interface NodeData extends Record<string, unknown> {
   // MDM brick: guided settings the node's code is generated from (the node
   // itself stays a jsbackend / javascript node). See utils/mdmBrick.ts.
   mdm?: MdmBrickConfig;
+  // Playwright brick: same principle, always a jsbackend node. See utils/playwrightBrick.ts.
+  playwright?: PlaywrightBrickConfig;
 
   //Add Goto-specific fields
   conditions?: Array<{

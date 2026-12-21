@@ -14,6 +14,7 @@ import {
 import { setWorkerToken } from './transport/httpClient';
 import { register, sendHeartbeat, deregister } from './lifecycle';
 import { poll } from './poller';
+import { shippedPlaywright } from './runtimes/playwrightRuntime';
 
 /* ─── pkg asset extraction ──────────────────────────────────────────────── */
 
@@ -36,6 +37,7 @@ function extractGroovyJar(): void {
 
 async function main(): Promise<void> {
   extractGroovyJar();
+  shippedPlaywright('playwright'); // extracts the embedded Playwright now rather than during a node's run
   console.log(`[worker] Starting "${WORKER_NAME}" (${process.platform}), connecting to ${ORCHESTRATOR_URL}`);
   console.log(`[worker] Execution mode: ${EXECUTION_MODE}`);
 

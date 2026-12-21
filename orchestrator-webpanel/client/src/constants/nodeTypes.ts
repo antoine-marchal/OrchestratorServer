@@ -10,7 +10,8 @@ import {
   CornerRightDown,
   Code2,
   FileTerminal,
-  Database
+  Database,
+  AppWindow
 } from 'lucide-react';
 import { LucideIcon } from 'lucide-react';
 
@@ -109,6 +110,14 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
     iconColor: 'text-teal-500'
   },
   {
+    // Guided brick: opens the Playwright assistant, which creates a jsbackend
+    // node carrying `data.playwright` (see utils/playwrightBrick.ts).
+    id: 'playwright',
+    label: 'Playwright',
+    icon: AppWindow,
+    iconColor: 'text-orange-500'
+  },
+  {
     id: 'goto',
     label: 'Goto',
     icon: CornerRightDown,
@@ -132,5 +141,6 @@ export const NODE_TYPE_ICON_CLASS: Record<string, string> = {
   goto: 'text-yellow-600',
   comment: 'text-gray-500',
   mdm: 'text-teal-500',
+  playwright: 'text-orange-500',
 };
 export const nodeTypeIconClass = (type?: string): string => NODE_TYPE_ICON_CLASS[type || ''] || 'text-blue-500';

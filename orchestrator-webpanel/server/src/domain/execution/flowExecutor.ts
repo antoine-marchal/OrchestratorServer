@@ -6,6 +6,7 @@ import { snapshotFlowForExecution, flowFieldsAtCommit, branchRef } from '../../i
 import { toArtifactRefs } from './artifactStore';
 import { getRef } from '../../infra/git/gitStore';
 import { saveExecutionLogs } from './executionLogs';
+import { collectOutputs } from './executionOutputs';
 import { eventBus } from '../../infra/scheduler/eventBus';
 import kill from 'tree-kill';
 import { ChildProcess } from 'child_process';
@@ -60,7 +61,7 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
   // When this node is a flowRef invocation, we also create a dedicated
   // execution record for the referenced flow so it appears in its own
   // executions list and the global one — with triggeredBy = "triggered - <flow1>".
-  let nestedExec: { execId: string; flowId: string; startTime: string; nodeIds: Set<string> } | null = null;
+  let nestedExec: { execId: string; flowId: string; startTime: string; nodeIds: Set<string>; outputs: string[] } | null = null;
   // flowRef sub-flows run under their OWN assigned worker, not the parent
   // flow's. flow1 (workerA) calling flow2 (workerB) → flow2 dispatched to
   // workerB. Falls back to the parent's workerId only when the sub-flow has
@@ -154,7 +155,7 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
           parentExecutionId: jobId || null,
           parentNodeId: nodeId,
         });
-        nestedExec = { execId, flowId: referencedFlow._id, startTime, nodeIds: nestedNodeIds };
+        nestedExec = { execId, flowId: referencedFlow._id, startTime, nodeIds: nestedNodeIds, outputs: referencedFlow.outputs || [] };
       } catch (e: any) {
         console.warn(`[flow] failed to create nested execution record: ${e.message}`);
       }
@@ -296,6 +297,12 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
       startTime: new Date().toISOString(),
       stopRequested: false,
     };
+    if (nestedExec?.outputs.length) {
+      const { execId, outputs, startTime } = nestedExec;
+      job.afterRun = () => collectOutputs({
+        execId, patterns: outputs, startedAt: Date.parse(startTime), workerId: effectiveWorkerId, jobId: transientJobId, stopped: () => job.stopRequested,
+      });
+    }
     jobs.set(transientJobId, job);
     processJob(job);
 
@@ -807,12 +814,22 @@ export async function executeOrchestratorFlow(flowId: string, triggeredBy: strin
     stopRequested: false,
   };
 
+  if (flow.outputs?.length) {
+    job.afterRun = () => collectOutputs({
+      execId: executionId, patterns: flow.outputs, startedAt: runStartedAt, workerId: resolvedWorkerId, jobId, stopped: () => job.stopRequested,
+    });
+  }
+
   jobs.set(jobId, job);
   await execsCol.update({ _id: executionId }, { $set: { jobId } });
+
+  // A queued run (sequential mode) must not claim the files of the one before it.
+  let runStartedAt = Date.now();
 
   // Start the job and resolve once it reaches a terminal state. In sequential
   // mode this promise is what the next queued flow waits on.
   const runFlow = (): Promise<void> => new Promise<void>((resolveRun) => {
+  runStartedAt = Date.now();
   setTimeout(() => processJob(job), 0);
 
   const monitor = setInterval(async () => {

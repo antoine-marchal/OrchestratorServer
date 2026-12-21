@@ -50,3 +50,4 @@ workerWorkspace
 graphify-out
 documentation/RAR
 /orchestrator-runner/target/
+.playwright-runtime

@@ -31,6 +31,8 @@ export interface OrchestratorFlow {
   nodes: any[];
   edges: any[];
   artifacts?: FlowArtifact[];
+  /** Files, folders or globs of the execution folder saved with each execution. */
+  outputs?: string[];
   schedule: { cron: string; enabled: boolean; timezone: string } | null;
   createdAt: string;
   updatedAt: string;
@@ -75,6 +77,8 @@ export interface FlowExecution {
   duration: number | null;
   logs: LogEntry[];
   output: any;
+  /** Files saved with this run. */
+  outputFiles?: { count: number; size: number } | null;
   error: string | null;
   // Snapshot of the flow graph at execution time. Falls back to the flow's
   // current nodes/edges if absent (e.g., older executions created before the

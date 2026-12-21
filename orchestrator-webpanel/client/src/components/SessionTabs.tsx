@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSessionStore } from '../store/sessionStore';
+import { leaveOpenPanel } from '../store/uiStore';
 import { useFlowLibraryStore } from '../store/flowLibraryStore';
 import { sanitizeNodesForSave, sanitizeEdgesForSave } from '../utils/flowSanitize';
 import { X, Plus, Edit2, Server, GripVertical, KeyRound, Star } from 'lucide-react';
@@ -288,11 +289,12 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
 
 
   const handleCreateSession = async () => {
-    await createSession(undefined, flowId);
+    if (leaveOpenPanel()) await createSession(undefined, flowId);
   };
 
   const handleCloseSession = async (sessionId: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    if (sessionId === activeSessionId && !leaveOpenPanel()) return;
     await closeSession(sessionId);
   };
 
@@ -424,7 +426,7 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
               isMain={!!(session as any).isMain}
               isEditing={editingSessionId === session.id}
               editingName={editingName}
-              onSwitch={() => switchSession(session.id)}
+              onSwitch={() => { if (session.id !== activeSessionId && leaveOpenPanel()) switchSession(session.id); }}
               onClose={(e) => handleCloseSession(session.id, e)}
               onEdit={(e) => handleEditSession(session.id, session.name, e)}
               onSetMain={(e) => handleSetMain(session.id, e)}

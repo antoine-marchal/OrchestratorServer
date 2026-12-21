@@ -1,3 +1,4 @@
+import { ExecutionFilesButton } from './ExecutionFilesButton';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, RefreshCw, Trash2, Eye, Play, Loader2, GitBranch } from 'lucide-react';
@@ -254,6 +255,7 @@ const ExecutionsList: React.FC = () => {
                       </td>
                       <td onClick={e => e.stopPropagation()}>
                         <div className="tc-row-actions">
+                          <ExecutionFilesButton exec={exec} canDelete={exec.status !== 'RUNNING' && canDeleteExec(exec)} />
                           <button
                             className="tc-icon-btn"
                             onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}

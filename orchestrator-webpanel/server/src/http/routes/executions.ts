@@ -3,7 +3,12 @@ import type { Request } from '../request';
 import { executionRepository, flowRepository } from '../../data/repositories';
 import { jobs, jobLogBuffers, terminateJobAndChildren, executionSSEListeners, executionNodeStatuses } from '../../domain/execution/nodeExecutor';
 import { loadExecutionLogs, deleteExecutionLogs } from '../../domain/execution/executionLogs';
+import { deleteOutputs, getOutputs, removeOutputs } from '../../domain/execution/executionOutputs';
+import { artifactChunks } from '../../domain/execution/artifactStore';
+import { zipArchive, ZIP_MAX_BYTES, ZIP_MAX_FILES } from '../../domain/execution/zipStream';
 import { flowFieldsAtCommit } from '../../infra/git/flowCommit';
+import { pipeline } from 'stream/promises';
+import { Readable } from 'stream';
 
 const router = Router();
 
@@ -83,6 +88,7 @@ router.delete('/', async (req: Request, res: Response) => {
 
     const removed = await execsCol.remove(query, { multi: true });
     await deleteExecutionLogs(toDelete.map((e: any) => e._id));
+    await deleteOutputs(toDelete.map((e: any) => e._id));
 
     if (flowId) {
       await flowsCol.update({ _id: flowId }, { $set: { lastExecution: null } });
@@ -136,6 +142,7 @@ router.post('/bulk-delete', async (req: Request, res: Response) => {
       for (const exec of toDelete) if (exec.jobId) jobLogBuffers.delete(exec.jobId);
       await execsCol.remove({ _id: { $in: deletedIds } }, { multi: true });
       await deleteExecutionLogs(deletedIds);
+      await deleteOutputs(deletedIds);
 
       // Repoint each affected flow's lastExecution when it referenced a deleted row.
       const deletedSet = new Set(deletedIds);
@@ -183,6 +190,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     if (exec.jobId) jobLogBuffers.delete(exec.jobId);
     await execsCol.remove({ _id: exec._id });
     await deleteExecutionLogs([exec._id]);
+    await deleteOutputs([exec._id]);
 
     // If the flow's lastExecution pointer referenced this row, repoint it to the
     // most recent surviving execution for that flow (or null when none remain).
@@ -196,6 +204,71 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
 
     res.json({ deleted: 1 });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+/* ─── output artifacts ───────────────────────────────────────────────────── */
+
+router.get('/:id/outputs', async (req: Request, res: Response) => {
+  try {
+    if (!await executionRepository.findOne({ _id: req.params.id })) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Execution not found' } }) as any;
+    res.json({ files: await getOutputs(req.params.id) });
+  } catch (err: any) {
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+const sendFile = async (res: Response, name: string, type: string, body: AsyncIterable<Buffer>, size?: number) => {
+  res.setHeader('Content-Type', type);
+  if (size !== undefined) res.setHeader('Content-Length', String(size));
+  res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`);
+  // Ends quietly when the browser leaves; a failure cuts the download short.
+  await pipeline(Readable.from(body), res).catch((e: any) => { if (e.code !== 'ERR_STREAM_PREMATURE_CLOSE') console.warn(`[outputs] download of ${name} failed: ${e.message}`); });
+};
+
+// One file, by path.
+router.get('/:id/outputs/raw', async (req: Request, res: Response) => {
+  try {
+    const file = (await getOutputs(req.params.id)).find(f => f.name === req.query.path);
+    if (!file) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'File not found' } }) as any;
+    await sendFile(res, file.name.split('/').pop()!, 'application/octet-stream', artifactChunks(file.sha), file.size);
+  } catch (err: any) {
+    if (!res.headersSent) res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+// Everything, or one folder (?folder=), as a ZIP.
+router.get('/:id/outputs/archive', async (req: Request, res: Response) => {
+  try {
+    const folder = typeof req.query.folder === 'string' ? req.query.folder : '';
+    const files = (await getOutputs(req.params.id)).filter(f => !folder || f.name.startsWith(`${folder}/`));
+    if (!files.length) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'No output file' } }) as any;
+    if (files.length > ZIP_MAX_FILES || files.reduce((n, f) => n + f.size, 0) > ZIP_MAX_BYTES) {
+      return res.status(413).json({ error: { code: 'TOO_LARGE', message: 'Too large for one archive: download a folder or single files' } }) as any;
+    }
+    const name = `${folder.split('/').pop() || `outputs-${req.params.id}`}.zip`;
+    await sendFile(res, name, 'application/zip', zipArchive(files.map(f => ({ name: f.name, size: f.size, body: () => artifactChunks(f.sha) }))));
+  } catch (err: any) {
+    if (!res.headersSent) res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+// Delete output files, keeping the execution: { names, folders } or { all: true }.
+// Same rule as deleting the execution.
+router.post('/:id/outputs/delete', async (req: Request, res: Response) => {
+  try {
+    const exec = await executionRepository.findOne({ _id: req.params.id });
+    if (!exec) return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Execution not found' } }) as any;
+    const isAuthor = !!req.user?.login && exec.triggeredUser === req.user.login;
+    if (req.user?.role !== 'admin' && !(req.user?.role === 'operator' && isAuthor)) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'You can only delete the files of executions you triggered' } }) as any;
+    }
+    if (exec.status === 'RUNNING') return res.status(409).json({ error: { code: 'CONFLICT', message: 'This execution is still running' } }) as any;
+    const strings = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : [];
+    const names = req.body?.all === true ? (await getOutputs(exec._id)).map(f => f.name) : strings(req.body?.names);
+    res.json({ files: await removeOutputs(exec._id, names, strings(req.body?.folders)) });
   } catch (err: any) {
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
   }

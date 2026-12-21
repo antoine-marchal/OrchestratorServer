@@ -31,14 +31,15 @@ Remote execution agent for the Orchestrator platform. Self-registers with the ce
 2. It long-polls `GET /api/v1/workers/:id/jobs` for pending jobs.
 3. For each job it downloads any referenced artifacts by `sha` (`GET /api/v1/workers/:id/jobs/:jobId/artifacts/:sha`), extracts them to the execution dir (auto-unpacking archives), then executes the node in a child process and posts the result back.
 4. A separate heartbeat loop keeps the worker's `status` as `online` in the server.
-5. Artifacts are cleaned up after the job (unless `ORCHESTRATOR_KEEP_ARTIFACTS=true`, or a sibling job from the same flow is still running).
-6. On `SIGINT`/`SIGTERM` the agent deregisters cleanly.
+5. When a run ends and its flow has *output files to keep*, the worker looks for the ones written during the run and sends those the server does not have yet.
+6. Artifacts are cleaned up after the job (unless `ORCHESTRATOR_KEEP_ARTIFACTS=true`, or a sibling job from the same flow is still running).
+7. On `SIGINT`/`SIGTERM` the agent deregisters cleanly.
 
 ## Supported Node Types
 
 | Type | Runtime | Notes |
 |---|---|---|
-| `javascript` / `jsbackend` | Node.js (current process's `node`) | ESM module, has access to `input`, `output`, named variables. Playwright is bundled — `require('playwright')` for browser automation. |
+| `javascript` / `jsbackend` | Node.js (current process's `node`) | ESM module, has access to `input`, `output`, named variables. Playwright is bundled — `import { chromium } from 'playwright'`. |
 | `python` | `python` on `$PATH` | Reads/writes JSON via temp files; variables round-tripped as JSON |
 | `groovy` | `java -jar groovyExec.jar` | Requires Java 11+; `groovyExec.jar` must be present |
 | `powershell` | `powershell.exe` (Win) / `pwsh` (Linux/Mac) | Variables loaded from JSON; output via `$env:OUTPUT` file path |
@@ -47,8 +48,13 @@ Remote execution agent for the Orchestrator platform. Self-registers with the ce
 | `variable` | — | Returns the named variable value; no subprocess |
 | `comment` / `goto` | — | Pass-through; no execution |
 
-> There is no first-class `playwright` node type — browser automation runs inside
-> a `javascript`/`jsbackend` node via the bundled `playwright` package.
+> There is no `playwright` node type on the wire: the web panel's Playwright brick
+> generates a `jsbackend` node that uses the bundled `playwright` package.
+>
+> The packaged binary embeds Playwright and extracts it to
+> `<ORCHESTRATOR_WORK_DIR>/.playwright-runtime` at startup. JS nodes run on the
+> system Node, or on the Node embedded in the binary when there is none (or with
+> `NODE_EXECUTABLE_PATH=embedded`).
 
 Each runner:
 - Wraps user code with boilerplate that injects `input` and named flow variables.
@@ -106,6 +112,7 @@ orchestrator-worker/
 │   ├── jobs/
 │   │   ├── jobRunner.ts       # Per-job orchestration (download artifacts → run → report)
 │   │   ├── artifacts.ts       # Artifact download + extraction
+│   │   ├── outputs.ts         # Output files: finds and sends them, lists the folder
 │   │   └── secrets.ts         # Secret resolution
 │   └── runtimes/
 │       ├── index.ts           # Node type → runtime registry + executeNode dispatcher
@@ -129,7 +136,7 @@ orchestrator-worker/
 | **Java 11+** | Groovy nodes (`java` on `$PATH`) |
 | **Python** | Python nodes (`python` on `$PATH`) |
 | **bash** | Shell nodes (Linux/Mac only) |
-| **Playwright browsers** | Browser automation inside JS nodes — run `npx playwright install chromium` once (`playwright` is bundled) |
+| **Browser** | Playwright bricks: Edge or Chrome installed, `ORCHESTRATOR_BROWSER_PATH`, or `npx playwright install chromium` |
 | **PowerShell / pwsh** | PowerShell nodes |
 
 If a runtime is missing the job fails with a clear error; other node types are unaffected.

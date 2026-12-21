@@ -7,6 +7,7 @@ import path from 'path';
 import { createRequire } from 'module';
 import { runProcess } from './processRunner';
 import { scriptModeFor, stripTypeOnlyImports } from './nodeTypeScript';
+import { isEmbeddedNode, isPlaywrightSpec, nodeChildEnv, shippedPlaywright } from './playwrightRuntime';
 import { INBOX, nowUid, safeUnlink, normalizeOutput } from './shared';
 import type { LogStreamFn, NodeResult } from './types';
 
@@ -14,6 +15,8 @@ import type { LogStreamFn, NodeResult } from './types';
 // system Node — `process.execPath` would be the worker binary and pkg intercepts
 // `spawn('node', ...)`. See server's nodeExecutor.getNodeExecutablePath.
 function getNodeExecutablePath(): string {
+  // `embedded`: run scripts on the Node inside this binary, even if one is installed.
+  if (process.env.NODE_EXECUTABLE_PATH === 'embedded') return process.execPath;
   if (process.env.NODE_EXECUTABLE_PATH) return process.env.NODE_EXECUTABLE_PATH;
   if ((process as any).pkg) {
     const isWin = process.platform === 'win32';
@@ -42,8 +45,8 @@ function getNodeExecutablePath(): string {
         try { if (fs.existsSync(c)) return c; } catch { /* skip */ }
       }
     }
-    console.warn('[worker:node-exec] No system Node found. Pkg-bundled worker will fail to run .mjs. Set NODE_EXECUTABLE_PATH to override.');
-    return 'node';
+    console.log('[worker:node-exec] No system Node found: JS nodes run on the Node embedded in this binary. Set NODE_EXECUTABLE_PATH to override.');
+    return process.execPath;
   }
   return process.execPath;
 }
@@ -73,7 +76,11 @@ const bareResolver: (spec: string) => string | null = (() => {
 
 function specToFileUrl(spec: string): string | null {
   if (!spec || /^(\.|\/|file:|node:|https?:|data:)/.test(spec)) return null;
-  const resolved = bareResolver(spec);
+  // The user's own Playwright wins, except on the embedded Node, which can only
+  // load the patched copy (see playwrightRuntime.ts).
+  const resolved = isPlaywrightSpec(spec) && isEmbeddedNode(NODE_EXEC_PATH)
+    ? shippedPlaywright(spec) ?? bareResolver(spec)
+    : bareResolver(spec) ?? shippedPlaywright(spec);
   if (!resolved) return null;
   return 'file:///' + resolved.replace(/\\/g, '/');
 }
@@ -174,7 +181,7 @@ fs.writeFileSync(${JSON.stringify(outputPath)}, JSON.stringify(output), 'utf8');
 
   fs.writeFileSync(scriptPath, wrapped, 'utf8');
   try {
-    const { exitCode, stderr } = await runProcess(NODE_EXEC_PATH, [...scriptMode.args, scriptPath], { timeoutMs, onLog });
+    const { exitCode, stderr } = await runProcess(NODE_EXEC_PATH, [...scriptMode.args, scriptPath], { timeoutMs, onLog, env: nodeChildEnv(NODE_EXEC_PATH) });
     if (exitCode !== 0) throw new Error(stderr || `Process exited with code ${exitCode}`);
 
     let output: any = null;

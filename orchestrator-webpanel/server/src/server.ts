@@ -13,6 +13,7 @@ import { DEFAULT_ROLES } from './data/models/Role';
 import { setExecuteFlowFn, loadAll as loadCronSchedules } from './infra/scheduler/cronScheduler';
 import { eventBus } from './infra/scheduler/eventBus';
 import { executeOrchestratorFlow } from './domain/execution/flowExecutor';
+import { shippedPlaywright } from './domain/execution/playwrightRuntime';
 import { gcArtifacts, putArtifacts } from './domain/execution/artifactStore';
 
 import jobsRouter from './http/routes/jobs';
@@ -94,6 +95,7 @@ function extractGroovyJar(): void {
 }
 
 extractGroovyJar();
+shippedPlaywright('playwright'); // extracts the embedded Playwright now rather than during a node's run
 
 const app = express();
 

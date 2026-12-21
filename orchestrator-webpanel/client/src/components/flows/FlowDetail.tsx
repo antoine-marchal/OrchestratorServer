@@ -10,7 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock,
+  Clock, FolderOutput,
   Download,
   Edit3,
   GanttChartSquare,
@@ -34,11 +34,14 @@ import { useSessionStore } from '../../store/sessionStore';
 import { apiClient, executionsApi, usersApi } from '../../api';
 import StatusBadge from './StatusBadge';
 import ScheduleModal from './ScheduleModal';
+import { ExecutionFilesButton } from './ExecutionFilesButton';
+import { OutputPathsDialog } from './OutputPathsDialog';
 import { TransferModal } from './TransferModal';
 import ArtifactsPanel from './ArtifactsPanel';
 import ExportOrButton from './ExportOrButton';
 import FlowEditor from '../FlowEditor';
 import SessionTabs from '../SessionTabs';
+import { leaveOpenPanel } from '../../store/uiStore';
 import { EditorLayout } from '../editor/EditorLayout';
 import { AssistantContext, ASSISTANT_SHORTCUT, useAssistantState } from '../editor/assistant/context';
 import ExecutionGraph from '../execution/ExecutionGraph';
@@ -556,6 +559,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
             <div className="flex items-center justify-between mb-1">
               <StatusBadge status={exec.status} size="sm" />
               <div className="flex items-center gap-1">
+                <ExecutionFilesButton exec={exec} canDelete={exec.status !== 'RUNNING' && canDeleteExec(exec)} />
                 {exec.status === 'RUNNING' && canEdit && (
                   <button
                     onClick={e => { e.stopPropagation(); killExecution(exec.id); }}
@@ -625,6 +629,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                 }}
                 title={`Execution id: ${selectedExec.id}`}
               />
+              <ExecutionFilesButton key={selectedExec.id} exec={selectedExec} canDelete={selectedExec.status !== 'RUNNING' && canDeleteExec(selectedExec)} />
               <button
                 onClick={() => setShowGraph(g => !g)}
                 className={`tc-icon-btn${showGraph ? ' active' : ''}`}
@@ -1136,6 +1141,8 @@ const FlowDetail: React.FC = () => {
   const highlightExec = searchParams.get('exec') || undefined;
   const [activeTab, setActiveTab] = useState<TabId>(tabParam);
   const [showSchedule, setShowSchedule] = useState(false);
+  // Flow whose output paths are being chosen: going to another flow closes the dialog.
+  const [outputsFor, setOutputsFor] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [renamingName, setRenamingName] = useState(false);
@@ -1173,6 +1180,7 @@ const FlowDetail: React.FC = () => {
   }, [tabParam, rawTabParam]);
 
   const switchTab = (tab: TabId) => {
+    if (!leaveOpenPanel()) return;
     setActiveTab(tab);
     const p = new URLSearchParams(searchParams);
     p.set('tab', tab);
@@ -1345,6 +1353,18 @@ const FlowDetail: React.FC = () => {
                 <Clock size={14} />
               </button>
             )}
+            {canEditThisFlow && (
+              <button
+                onClick={() => setOutputsFor(flow.id)}
+                className="tc-btn ghost"
+                aria-label="Output files to keep"
+                title={flow.outputs?.length ? `Output files kept with each run: ${flow.outputs.join(', ')}` : 'Choose files to keep with each run'}
+                style={{ height: 28, minWidth: 28, padding: '0 6px', gap: 5, justifyContent: 'center', ...(flow.outputs?.length ? { color: 'var(--accent-text)' } : {}) }}
+              >
+                <FolderOutput size={14} />
+                {!!flow.outputs?.length && <span style={{ font: '11px var(--font-mono)' }}>{flow.outputs.length}</span>}
+              </button>
+            )}
             <ExportOrButton flow={flow} className="tc-btn ghost" style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }} />
             {canEdit && (
               <button
@@ -1451,6 +1471,9 @@ const FlowDetail: React.FC = () => {
         {activeTab === 'edit' && <EditorTab flow={flow} />}
       </div>
 
+      {outputsFor === flow.id && (
+        <OutputPathsDialog flow={flow} machine={assignedWorker ? `worker ${assignedWorker.name}` : flow.workerId ? 'the worker' : 'the server'} onClose={() => setOutputsFor(null)} />
+      )}
       {showSchedule && (
         <ScheduleModal flow={flow} onClose={() => setShowSchedule(false)} onSave={handleScheduleSave} />
       )}

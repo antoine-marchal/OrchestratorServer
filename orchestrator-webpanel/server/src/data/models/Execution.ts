@@ -24,6 +24,8 @@ export interface Execution {
   // inline — kept optional here for the detail endpoint which re-attaches them.
   logs?: any[];
   output: any;
+  // Files saved with this run; the list is in `execution_outputs`.
+  outputFiles?: { count: number; size: number } | null;
   error: string | null;
   displayName?: string;
   nodeStatuses: Record<string, NodeStatus>;

@@ -74,6 +74,7 @@ export async function exportOrFile(
     nodes: resolveNodes(flow, allFlows),
     edges: flow.edges || [],
     artifacts,
+    ...(flow.outputs?.length ? { outputs: flow.outputs } : {}),
   };
   if (opts.includeArtifacts && refs.length) data.artifactsEmbedded = true;
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

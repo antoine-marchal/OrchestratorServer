@@ -1,4 +1,4 @@
-import { Router, Response, NextFunction } from 'express';
+import express, { Router, Response, NextFunction } from 'express';
 import type { Request } from '../request';
 import crypto from 'crypto';
 import { randomUUID as uuidv4 } from 'crypto';
@@ -6,7 +6,8 @@ import { workerJobRepository, workerRepository } from '../../data/repositories';
 import { authMiddleware } from '../middleware/auth';
 import { emitJobLog } from '../../domain/execution/nodeExecutor';
 import { extractSecretNames, resolveSecretValues } from '../../domain/secrets/secretService';
-import { getArtifactBase64, getArtifactSize, artifactChunks, getArtifactBuffer, getArtifactManifest, packHeader, SHA256_RE } from '../../domain/execution/artifactStore';
+import { getArtifactBase64, getArtifactSize, artifactChunks, getArtifactBuffer, getArtifactManifest, packHeader, parsePack, putArtifactPack, putArtifactStream, SHA256_RE } from '../../domain/execution/artifactStore';
+import { CLOCK_MARGIN_MS, COLLECT_JOB, declareOutputs, getOutputs, OUTPUT_MAX_BYTES, OUTPUT_MAX_FILES } from '../../domain/execution/executionOutputs';
 import type { WorkerAccess } from '../../data/models/Worker';
 import {
   hashWorkerToken,
@@ -300,6 +301,53 @@ router.get('/:id/jobs/:jobId/artifacts/:sha/raw', workerAuth, async (req: Reques
     res.end();
   } catch (err: any) {
     if (!res.headersSent) res.status(500).json({ error: err.message }); else res.destroy(err);
+  }
+});
+
+// Output files of a run, sent by a collection job (see executionOutputs.ts):
+// start → manifest (what is about to come) → bodies, in packs or streamed one by one.
+async function collectJob(req: Request, res: Response): Promise<any | null> {
+  const job = await workerJobRepository.findOne({ _id: req.params.jobId, workerId: req.params.id });
+  if (!job || job.node?.type !== COLLECT_JOB) { res.status(404).json({ error: 'Job not found' }); return null; }
+  // Killed or timed out: nobody will record what arrives now.
+  if (!pendingWorkerJobs.has(job._id)) { res.status(409).json({ error: 'This collection is over' }); return null; }
+  return job;
+}
+
+router.post('/:id/jobs/:jobId/outputs/start', workerAuth, async (req: Request, res: Response) => {
+  const job = await collectJob(req, res);
+  if (!job) return;
+  const { patterns, startedAt } = job.node.data;
+  res.json({ patterns, elapsedMs: Date.now() - startedAt + CLOCK_MARGIN_MS, maxFiles: OUTPUT_MAX_FILES, maxBytes: OUTPUT_MAX_BYTES });
+});
+
+router.post('/:id/jobs/:jobId/outputs/manifest', workerAuth, async (req: Request, res: Response) => {
+  const job = await collectJob(req, res);
+  if (!job) return;
+  try { res.json({ missing: await declareOutputs(job.node.data.execId, req.body?.files) }); }
+  catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+router.post('/:id/jobs/:jobId/outputs/pack', workerAuth, express.raw({ type: () => true, limit: '64mb' }), async (req: Request, res: Response) => {
+  const job = await collectJob(req, res);
+  if (!job) return;
+  try {
+    const announced = new Set((await getOutputs(job.node.data.execId)).map(f => f.sha));
+    for (const { sha } of parsePack(req.body)) if (!announced.has(sha)) throw new Error('a body was not announced');
+    res.json({ stored: await putArtifactPack(req.body) });
+  } catch (err: any) { res.status(400).json({ error: err.message }); }
+});
+
+router.post('/:id/jobs/:jobId/outputs/blobs/:sha', workerAuth, async (req: Request, res: Response) => {
+  const job = await collectJob(req, res);
+  if (!job) return;
+  try {
+    const file = (await getOutputs(job.node.data.execId)).find(f => f.sha === req.params.sha);
+    if (!file) return res.status(400).json({ error: 'this body was not announced' }) as any;
+    await putArtifactStream(req, file.sha, file.size);
+    res.json({ ok: true });
+  } catch (err: any) {
+    if (!res.headersSent) res.status(400).json({ error: err.message });
   }
 });
 

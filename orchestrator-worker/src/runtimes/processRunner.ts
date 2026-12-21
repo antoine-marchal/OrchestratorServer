@@ -56,7 +56,9 @@ export function runProcess(cmd: string, args: string[], opts: RunOpts): Promise<
     let timer: NodeJS.Timeout | null = null;
     if (opts.timeoutMs && opts.timeoutMs > 0) {
       timer = setTimeout(() => {
-        if (child.pid) kill(child.pid);
+        // The callback is required: without one, pkg's patched child_process.exec throws
+        // (on Windows, in the packaged binary) and nothing gets killed.
+        if (child.pid) kill(child.pid, () => {});
         resolve({ stdout, stderr: stderr + '\n[TIMEOUT]', exitCode: -1 });
       }, opts.timeoutMs);
     }

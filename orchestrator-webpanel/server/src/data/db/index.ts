@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 
 const COLLECTION_NAMES = [
-  'ai_settings', 'users', 'roles', 'secrets', 'flows', 'executions', 'execution_logs',
+  'ai_settings', 'users', 'roles', 'secrets', 'flows', 'executions', 'execution_logs', 'execution_outputs',
   'schedules', 'trigger_tokens', 'workers', 'worker_jobs', 'artifact_blobs', 'artifact_chunks', 'artifact_manifests', 'sessions',
   'git_objects', 'git_object_chunks', 'git_refs', 'mdm_connections',
 ] as const;

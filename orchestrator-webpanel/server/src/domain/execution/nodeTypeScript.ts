@@ -47,7 +47,9 @@ export function scriptModeFor(nodeExecutable: string): NodeScriptMode {
   const hit = cache.get(nodeExecutable);
   if (hit) return hit;
   let version: string | null = null;
-  if (nodeExecutable === process.execPath && !(process as any).pkg) {
+  // Also true in a pkg binary running scripts on its own embedded Node — never
+  // probe that one with --version, it would start the program itself.
+  if (nodeExecutable === process.execPath) {
     version = process.version;
   } else {
     try {
