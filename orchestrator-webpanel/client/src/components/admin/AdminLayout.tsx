@@ -1,13 +1,12 @@
 import { SkTable } from '../Skeleton';
+import { ErrorBox, TagTitle } from '../Shell';
 import { tr, trx, locale } from '../../i18n';
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Bot, Users, Lock, Plus, Trash2, Key,
+  Lock, Plus, Trash2, Key,
   Eye, EyeOff, ChevronDown, ChevronRight,
-  AlertCircle, Search, ShieldCheck, RefreshCw, Database,
+  Search, ShieldCheck, RefreshCw, Copy, Braces,
 } from 'lucide-react';
-import { MdmPanel } from './MdmPanel';
-import { AiWorkspaceSettings } from '../AiSettingsDialog';
 import { useSearchParams } from 'react-router-dom';
 import { usersApi, secretsApi, workersApi } from '../../api';
 import { useAuth } from '../../hooks/useAuth';
@@ -16,14 +15,19 @@ import type { User, Secret, WorkerOption, AdminTab } from './adminTypes';
 import { RawKeyModal } from './RawKeyModal';
 import { RoleBadge } from './RoleBadge';
 import { LoadMoreRow, useLazyRows } from '../filters/lazyRows';
+import { useContextMenu, type ContextMenuItem } from '../ContextMenu';
+import { ask, copyText, toast } from '../feedback';
 
 /* ─── Main component ─────────────────────────────────── */
 
-export const AdminLayout: React.FC = () => {
+// What ${{ secrets.NAME }} accepts, see SECRET_REF_RE on the server.
+const SECRET_NAME = /^[A-Za-z0-9_]+$/;
+
+export const AdminLayout: React.FC<{ section: AdminTab }> = ({ section }) => {
   const { canManageUsers, canRevealSecret, canDeleteSecret, canCreateSecret } = useAuth();
   const [searchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<AdminTab>(
-    searchParams.get('tab') === 'mdm' ? 'mdm' : canManageUsers ? (searchParams.get('tab') === 'ai' ? 'ai' : 'users') : 'secrets');
+  const activeTab = section;
+  const menu = useContextMenu();
 
   /* ── Users state ── */
   const [users, setUsers] = useState<User[]>([]);
@@ -54,7 +58,10 @@ export const AdminLayout: React.FC = () => {
   const [secScope, setSecScope] = useState<'global' | 'flow' | 'worker'>('global');
   const [secFlowId, setSecFlowId] = useState('');
   const [secWorkerId, setSecWorkerId] = useState('');
-  const [secretSearch, setSecretSearch] = useState('');
+  const [secretSearch, setSecretSearch] = useState(searchParams.get('q') ?? '');
+  // The palette can ask for a secret while this page is already open.
+  useEffect(() => { const q = searchParams.get('q'); if (q !== null) setSecretSearch(q); }, [searchParams]);
+  const [secChecked, setSecChecked] = useState(false);
   const [workerOptions, setWorkerOptions] = useState<WorkerOption[]>([]);
 
   /* ── Loaders ── */
@@ -107,6 +114,8 @@ export const AdminLayout: React.FC = () => {
   };
 
   const handleDeleteUser = async (id: string) => {
+    const u = users.find(x => x._id === id);
+    if (!await ask({ title: tr('Delete the user "{0}"?', u?.login ?? id), body: tr('Their API keys stop working at once. Their flows stay. This cannot be undone.'), action: tr('Delete user'), danger: true })) return;
     try {
       await usersApi.remove(id);
       await loadUsers();
@@ -124,6 +133,8 @@ export const AdminLayout: React.FC = () => {
   };
 
   const handleRevokeKey = async (userId: string, keyId: string) => {
+    const key = users.find(x => x._id === userId)?.apiKeys?.find(k => k.id === keyId);
+    if (!await ask({ title: tr('Revoke the key "{0}"?', key?.label ?? ''), body: tr('Whatever uses it is refused from now on. This cannot be undone.'), action: tr('Revoke key'), danger: true })) return;
     try {
       await usersApi.deleteApiKey(userId, keyId);
       await loadUsers();
@@ -140,23 +151,28 @@ export const AdminLayout: React.FC = () => {
 
   /* ── Secret actions ── */
   const handleCreateSecret = async () => {
-    if (!secName.trim() || !secValue.trim()) return;
+    setSecChecked(true);
+    if (!SECRET_NAME.test(secName.trim()) || !secValue) return;
     if (secScope === 'worker' && !secWorkerId) {
       setSecretsError(tr('Pick a worker for worker-scoped secret'));
       return;
     }
     try {
-      const body: any = { name: secName.trim(), value: secValue.trim(), scope: secScope };
+      const body: any = { name: secName.trim(), value: secValue, scope: secScope }; // the value goes as typed: a space can belong to it
       if (secScope === 'flow' && secFlowId.trim()) body.flowId = secFlowId.trim();
       if (secScope === 'worker') body.workerId = secWorkerId;
       await secretsApi.create(body);
       setShowCreateSecret(false);
+      setSecChecked(false);
+      toast.ok(tr('Secret {0} saved', body.name));
       setSecName(''); setSecValue(''); setSecScope('global'); setSecFlowId(''); setSecWorkerId('');
       await loadSecrets();
     } catch (e: any) { setSecretsError(e?.message ?? tr('Failed to create secret')); }
   };
 
   const handleDeleteSecret = async (id: string) => {
+    const s = secrets.find(x => x._id === id);
+    if (!await ask({ title: tr('Delete the secret "{0}"?', s?.name ?? id), body: tr('The flows that use it fail from their next run. This cannot be undone.'), action: tr('Delete secret'), danger: true })) return;
     try {
       await secretsApi.remove(id);
       await loadSecrets();
@@ -208,21 +224,32 @@ export const AdminLayout: React.FC = () => {
     workerScoped: secrets.filter(s => s.scope === 'worker').length,
   };
 
+  const userItems = (u: User): ContextMenuItem[] => [
+    { label: tr('Add API key'), icon: Key, onSelect: () => { setKeyUserId(u._id); setKeyLabel(''); } },
+    { label: tr('Change password'), icon: Lock, onSelect: () => { setPwdUserId(u._id); setNewPwd(''); } },
+    { label: tr('Copy login'), icon: Copy, onSelect: () => void copyText(u.login) },
+    'separator',
+    { label: tr('Delete user'), icon: Trash2, danger: true, onSelect: () => void handleDeleteUser(u._id) },
+  ];
+  const reference = (s: Secret) => `\${{ secrets.${s.name} }}`;
+  const copyReference = (s: Secret) => void copyText(reference(s), tr('{0} copied: paste it in the code of a node', reference(s)));
+  const secretItems = (s: Secret): ContextMenuItem[] => [
+    ...(SECRET_NAME.test(s.name) ? [{ label: tr('Copy reference'), icon: Braces, onSelect: () => copyReference(s) }] : []),
+    { label: tr('Copy name'), icon: Copy, onSelect: () => void copyText(s.name) },
+    ...(canRevealSecret ? [{ label: revealedValues[s._id] !== undefined ? tr('Hide value') : tr('Reveal value (admin)'), icon: revealedValues[s._id] !== undefined ? EyeOff : Eye, onSelect: () => void handleReveal(s._id) }] : []),
+    ...(canDeleteSecret ? ['separator' as const, { label: tr('Delete secret'), icon: Trash2, danger: true, onSelect: () => void handleDeleteSecret(s._id) }] : []),
+  ];
+
   /* ── Render ── */
   return (
     <div className="tc-page">
+      {menu.element}
       {/* Header */}
       <div className="tc-page-header">
         <div className="tc-page-title">
-          <h1>
-            <span className="br">&lt;</span>
-            <span className="name">{tr('Admin')}</span>
-            <span className="slash"> /&gt;</span>
-          </h1>
+          <TagTitle>{section === 'secrets' ? tr('Secrets') : tr('Access')}</TagTitle>
           <span className="subtitle">
-            {activeTab === 'ai' ? <>{tr('assistant connection')}</>
-              : activeTab === 'mdm' ? <>{tr('subscribed MDM instances')}</>
-              : activeTab === 'users' && canManageUsers
+            {activeTab === 'users'
               ? <>{trx('{0} user', <span className="num">{users.length}</span>)}{users.length !== 1 ? 's' : ''}</>
               : <>{trx('{0} secret', <span className="num">{secrets.length}</span>)}{secrets.length !== 1 ? 's' : ''}</>
             }
@@ -230,58 +257,24 @@ export const AdminLayout: React.FC = () => {
         </div>
 
         <div className="tc-toolbar">
-          {/* Tab switcher */}
-          {(
-            <div style={{ display: 'flex', gap: 2, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 3 }}>
-              {canManageUsers && <button
-                className={activeTab === 'users' ? 'tc-btn primary' : 'tc-btn ghost'}
-                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
-                onClick={() => setActiveTab('users')}
-              >
-                <Users size={12} />{' '}{tr('Users')}
-              </button>}
-              <button
-                className={activeTab === 'secrets' ? 'tc-btn primary' : 'tc-btn ghost'}
-                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
-                onClick={() => setActiveTab('secrets')}
-              >
-                <Lock size={12} />{' '}{tr('Secrets')}
-              </button>
-              <button
-                className={activeTab === 'mdm' ? 'tc-btn primary' : 'tc-btn ghost'}
-                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
-                onClick={() => setActiveTab('mdm')}
-              >
-                <Database size={12} />{' '}{tr('MDM')}
-              </button>
-              {canManageUsers && <button
-                className={activeTab === 'ai' ? 'tc-btn primary' : 'tc-btn ghost'}
-                style={{ height: 26, padding: '0 12px', fontSize: 12, borderRadius: 6 }}
-                onClick={() => setActiveTab('ai')}
-              >
-                <Bot size={12} />{' '}{tr('AI')}
-              </button>}
-            </div>
-          )}
-
-          {activeTab !== 'ai' && activeTab !== 'mdm' && <button
+          <button
             className="tc-btn ghost"
             onClick={activeTab === 'users' ? loadUsers : loadSecrets}
             title={tr('Refresh')}
           >
             <RefreshCw size={13} />{' '}{tr('Refresh')}
-          </button>}
+          </button>
 
           {activeTab === 'users' ? (
             canManageUsers && (
               <button className="tc-btn primary" onClick={() => setShowCreateUser(v => !v)}>
-                <Plus size={13} />{' '}{tr('Add User')}
+                <Plus size={13} />{' '}{tr('New user')}
               </button>
             )
           ) : activeTab === 'secrets' && (
             canCreateSecret && (
               <button className="tc-btn primary" onClick={() => setShowCreateSecret(v => !v)}>
-                <Plus size={13} />{' '}{tr('Add Secret')}
+                <Plus size={13} />{' '}{tr('New secret')}
               </button>
             )
           )}
@@ -295,15 +288,15 @@ export const AdminLayout: React.FC = () => {
           <div className="tc-stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('total')}</span>
-              <span className="tc-stat-value accent">{userStats.total}</span>
+              <span className="tc-stat-value">{userStats.total}</span>
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('admin')}</span>
-              <span className="tc-stat-value" style={{ color: 'var(--accent-text)' }}>{userStats.admin}</span>
+              <span className="tc-stat-value">{userStats.admin}</span>
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('operator')}</span>
-              <span className="tc-stat-value ok">{userStats.operator}</span>
+              <span className="tc-stat-value">{userStats.operator}</span>
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('viewer')}</span>
@@ -314,7 +307,7 @@ export const AdminLayout: React.FC = () => {
           {/* Create user form */}
           {showCreateUser && (
             <div className="tc-card" style={{ marginBottom: 12, padding: 16 }}>
-              <div className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{tr('New User')}</div>
+              <div className="tc-caption" style={{ marginBottom: 12 }}>{tr('new user')}</div>
               <div className="flex flex-col gap-3">
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8 }}>
                   <input
@@ -322,8 +315,7 @@ export const AdminLayout: React.FC = () => {
                     onChange={e => setNewLogin(e.target.value)}
                     placeholder={tr('Login')}
                     autoComplete="off"
-                    className="px-3 py-1.5 rounded-sm text-xs"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                    className="tc-input"
                   />
                   <div className="relative">
                     <input
@@ -332,8 +324,7 @@ export const AdminLayout: React.FC = () => {
                       onChange={e => setNewPassword(e.target.value)}
                       placeholder={tr('Password')}
                       autoComplete="new-password"
-                      className="w-full px-3 py-1.5 rounded-sm text-xs"
-                      style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                      className="tc-input"
                     />
                     <button onClick={() => setShowPwd(!showPwd)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}>
                       {showPwd ? <EyeOff size={13} /> : <Eye size={13} />}
@@ -342,8 +333,7 @@ export const AdminLayout: React.FC = () => {
                   <select
                     value={newRole}
                     onChange={e => setNewRole(e.target.value)}
-                    className="px-3 py-1.5 rounded-sm text-xs"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                    className="tc-input"
                   >
                     <option value="admin">{tr('Admin')}</option>
                     <option value="operator">{tr('Operator')}</option>
@@ -351,20 +341,15 @@ export const AdminLayout: React.FC = () => {
                   </select>
                 </div>
                 <div className="flex gap-2 justify-end">
-                  <button onClick={() => setShowCreateUser(false)} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>{tr('Cancel')}</button>
-                  <button onClick={handleCreateUser} className="tc-btn primary" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{tr('Create')}</button>
+                  <button onClick={() => setShowCreateUser(false)} className="tc-btn ghost sm">{tr('Cancel')}</button>
+                  <button onClick={handleCreateUser} className="tc-btn primary sm">{tr('Create')}</button>
                 </div>
               </div>
             </div>
           )}
 
           {/* Error */}
-          {usersError && (
-            <div className="flex items-center gap-2 p-3 rounded-sm text-xs mb-3"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--err)' }}>
-              <AlertCircle size={13} /> {usersError}
-            </div>
-          )}
+          <div style={{ marginBottom: usersError ? 12 : 0 }}><ErrorBox error={usersError} onRetry={loadUsers} /></div>
 
           {/* Search */}
           <div className="tc-search">
@@ -384,7 +369,7 @@ export const AdminLayout: React.FC = () => {
           ) : filteredUsers.length === 0 ? (
             <div className="tc-card">
               <div className="tc-empty">
-                {userSearch ? tr('no users match "{0}"', userSearch) : tr('no users yet')}
+                {userSearch ? tr('// no user matches "{0}"', userSearch) : tr('// no user yet')}
               </div>
             </div>
           ) : (
@@ -403,7 +388,7 @@ export const AdminLayout: React.FC = () => {
                 <tbody>
                   {lazyUsers.shown.map(u => (
                     <React.Fragment key={u._id}>
-                      <tr onClick={() => setExpandedUser(expandedUser === u._id ? null : u._id)}>
+                      <tr onClick={() => setExpandedUser(expandedUser === u._id ? null : u._id)} onContextMenu={e => menu.open(e, userItems(u), u.login)}>
                         <td style={{ paddingRight: 0, width: 24, color: 'var(--text-3)' }}>
                           {expandedUser === u._id ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                         </td>
@@ -556,12 +541,6 @@ export const AdminLayout: React.FC = () => {
         </>
       )}
 
-      {/* ── AI TAB ────────────────────────────────────── */}
-      {activeTab === 'ai' && canManageUsers && <AiWorkspaceSettings />}
-
-      {/* ── MDM TAB ───────────────────────────────────── */}
-      {activeTab === 'mdm' && <MdmPanel />}
-
       {/* ── SECRETS TAB ───────────────────────────────── */}
       {activeTab === 'secrets' && (
         <>
@@ -569,7 +548,7 @@ export const AdminLayout: React.FC = () => {
           <div className="tc-stats" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('total')}</span>
-              <span className="tc-stat-value accent">{secretStats.total}</span>
+              <span className="tc-stat-value">{secretStats.total}</span>
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('global')}</span>
@@ -577,52 +556,58 @@ export const AdminLayout: React.FC = () => {
             </div>
             <div className="tc-stat">
               <span className="tc-stat-label">{tr('worker-scoped')}</span>
-              <span className="tc-stat-value warn">{secretStats.workerScoped}</span>
+              <span className="tc-stat-value">{secretStats.workerScoped}</span>
             </div>
           </div>
 
           {/* Hint */}
-          <div className="text-xs mb-3" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <div className="tc-meta">
             {trx('AES-256-GCM encrypted at rest · reference with {0} in node code', <code style={{ color: 'var(--accent-text)' }}>{'${{ secrets.NAME }}'}</code>)}
           </div>
 
           {/* Create secret form */}
           {showCreateSecret && (
             <div className="tc-card" style={{ marginBottom: 12, padding: 16 }}>
-              <div className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{tr('New Secret')}</div>
+              <div className="tc-caption" style={{ marginBottom: 12 }}>{tr('new secret')}</div>
               <div className="flex flex-col gap-3">
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8 }}>
                   <input
                     value={secName}
                     onChange={e => setSecName(e.target.value)}
                     placeholder={tr('Secret name (e.g. DB_PASSWORD)')}
-                    className="px-3 py-1.5 rounded-sm text-xs font-mono"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                    className="tc-input mono"
                   />
                   <input
                     type="password"
                     value={secValue}
                     onChange={e => setSecValue(e.target.value)}
                     placeholder={tr('Secret value')}
-                    className="px-3 py-1.5 rounded-sm text-xs"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                    className="tc-input"
                   />
                   <select
                     value={secScope}
                     onChange={e => setSecScope(e.target.value as any)}
-                    className="px-3 py-1.5 rounded-sm text-xs"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                    className="tc-input"
                   >
                     <option value="global">{tr('Global')}</option>
                     <option value="worker">{tr('Worker-scoped')}</option>
                   </select>
                 </div>
+                {((secChecked && !secValue) || (secChecked && !secName.trim()) || (!!secName.trim() && !SECRET_NAME.test(secName.trim()))) && (
+                  <p role="alert" style={{ margin: 0, fontSize: 12, color: 'var(--err)' }}>
+                    {!secName.trim() ? tr('Give the secret a name.') : !SECRET_NAME.test(secName.trim()) ? tr('Use letters, digits and _ only: a flow cannot read another name.') : tr('Give the secret a value.')}
+                  </p>
+                )}
+                {secValue !== secValue.trim() && (
+                  <p role="status" style={{ margin: 0, fontSize: 12, color: 'var(--warn)' }}>
+                    {tr('The value starts or ends with a space. It is kept as typed: remove it if it comes from a copy.')}
+                  </p>
+                )}
                 {secScope === 'worker' && (
                   <select
                     value={secWorkerId}
                     onChange={e => setSecWorkerId(e.target.value)}
-                    className="px-3 py-1.5 rounded-sm text-xs font-mono"
-                    style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)', maxWidth: 320 }}
+                    className="tc-input mono" style={{ maxWidth: 320 }}
                   >
                     <option value="">{tr('— pick worker —')}</option>
                     {workerOptions.map(w => (
@@ -631,20 +616,15 @@ export const AdminLayout: React.FC = () => {
                   </select>
                 )}
                 <div className="flex gap-2 justify-end">
-                  <button onClick={() => setShowCreateSecret(false)} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>{tr('Cancel')}</button>
-                  <button onClick={handleCreateSecret} className="tc-btn primary" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{tr('Save')}</button>
+                  <button onClick={() => setShowCreateSecret(false)} className="tc-btn ghost sm">{tr('Cancel')}</button>
+                  <button onClick={handleCreateSecret} className="tc-btn primary sm">{tr('Save')}</button>
                 </div>
               </div>
             </div>
           )}
 
           {/* Error */}
-          {secretsError && (
-            <div className="flex items-center gap-2 p-3 rounded-sm text-xs mb-3"
-              style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--err)' }}>
-              <AlertCircle size={13} /> {secretsError}
-            </div>
-          )}
+          <div style={{ marginBottom: secretsError ? 12 : 0 }}><ErrorBox error={secretsError} onRetry={loadSecrets} /></div>
 
           {/* Search */}
           <div className="tc-search">
@@ -662,7 +642,7 @@ export const AdminLayout: React.FC = () => {
           ) : filteredSecrets.length === 0 ? (
             <div className="tc-card">
               <div className="tc-empty">
-                {secretSearch ? tr('no secrets match "{0}"', secretSearch) : tr('no secrets yet')}
+                {secretSearch ? tr('// no secret matches "{0}"', secretSearch) : tr('// no secret yet')}
               </div>
             </div>
           ) : (
@@ -679,7 +659,7 @@ export const AdminLayout: React.FC = () => {
                 </thead>
                 <tbody>
                   {lazySecrets.shown.map(s => (
-                    <tr key={s._id} style={{ cursor: 'default' }}>
+                    <tr key={s._id} style={{ cursor: 'default' }} onContextMenu={e => menu.open(e, secretItems(s), s.name)}>
                       <td>
                         <div className="tc-flow-cell">
                           <span className="tc-flow-icon" style={{ width: 28, height: 28, borderRadius: 7 }}>
@@ -696,7 +676,7 @@ export const AdminLayout: React.FC = () => {
                           padding: '2px 8px', borderRadius: 4,
                           background: 'var(--surface-hi)', border: '1px solid var(--border)',
                           fontFamily: 'var(--font-mono)', fontSize: 11,
-                          color: s.scope === 'global' ? 'var(--ok)' : s.scope === 'worker' ? 'var(--accent)' : 'var(--warn)',
+                          color: 'var(--text-2)',
                         }}>
                           {s.scope}
                           {s.scope === 'flow' && s.flowId ? ` · ${s.flowId.slice(0, 8)}` : ''}
@@ -717,6 +697,9 @@ export const AdminLayout: React.FC = () => {
                       </td>
                       <td>
                         <div className="tc-row-actions">
+                          <button className="tc-icon-btn" disabled={!SECRET_NAME.test(s.name)} title={SECRET_NAME.test(s.name) ? tr('Copy reference') : tr('Use letters, digits and _ only: a flow cannot read another name.')} aria-label={tr('Copy the reference of {0}', s.name)} onClick={() => copyReference(s)}>
+                            <Braces size={13} />
+                          </button>
                           {canRevealSecret && (
                             <button
                               className="tc-icon-btn"

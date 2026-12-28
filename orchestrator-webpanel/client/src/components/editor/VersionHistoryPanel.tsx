@@ -1,4 +1,6 @@
 import { SkCode, SkList } from '../Skeleton';
+import { PromptDialog } from '../Dialog';
+import { ask } from '../feedback';
 import { tr, trx, locale } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { History, RotateCcw, Diff, RefreshCw, ChevronRight, ChevronDown, GitBranch, Copy, Check, Plus, Trash2, Scissors, ArrowDownToLine } from 'lucide-react';
@@ -80,6 +82,8 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   const [showDiff, setShowDiff] = useState(true);
   const [branches, setBranches] = useState<string[]>([]);
   const [activeBranch, setActiveBranch] = useState<string>('main');
+  const [branchPrompt, setBranchPrompt] = useState<'create' | 'delete' | null>(null);
+  const deletable = branches.filter(b => b !== 'main' && b !== activeBranch);
   const [copied, setCopied] = useState(false);
 
   const cloneUrl = flowId ? `${window.location.origin}/git/${flowId}` : '';
@@ -151,10 +155,8 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   }, [flowId, activeBranch, applyToSession, loadAll, load, loadBranches]);
 
   // Create a new branch from the current active HEAD, then switch to it.
-  const createBranch = useCallback(async () => {
+  const createBranch = async (name: string) => {
     if (!flowId) return;
-    const name = window.prompt(tr('New branch name (from current HEAD):'))?.trim();
-    if (!name) return;
     try {
       const data: any = await flowGitApi.createBranch(flowId, name);
       if (Array.isArray(data?.branches)) setBranches(data.branches);
@@ -162,7 +164,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
     } catch (e: any) {
       setError(e?.message ?? tr('Failed to create branch'));
     }
-  }, [flowId]);
+  };
 
   // Delete a branch (never main, never the active one). Asks for confirmation
   // and, if the deleted branch was selected, falls back to the active branch.
@@ -170,7 +172,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
     if (!flowId) return;
     if (branch === 'main') { setError(tr('The main branch cannot be deleted')); return; }
     if (branch === activeBranch) { setError(tr('Check out another branch before deleting this one')); return; }
-    if (!confirm(tr('Delete branch "{0}"? This permanently removes it and any commits only it kept. This cannot be undone.', branch))) return;
+    if (!await ask({ title: tr('Delete branch "{0}"?', branch), body: tr('This permanently removes it and any commits only it kept. This cannot be undone.'), action: tr('Delete branch'), danger: true })) return;
     try {
       const data: any = await flowGitApi.deleteBranch(flowId, branch);
       if (Array.isArray(data?.branches)) setBranches(data.branches);
@@ -186,10 +188,9 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   // Both GC unreachable objects server-side. Irreversible.
   const reworkTo = useCallback(async (commit: string, mode: 'root' | 'head') => {
     if (!flowId) return;
-    const msg = mode === 'root'
-      ? tr('Make {0} the new root of "{1}"?\nOlder commits are permanently deleted.', commit.slice(0, 8), activeBranch)
-      : tr('Reset "{0}" to {1}?\nNewer commits are permanently deleted.', activeBranch, commit.slice(0, 8));
-    if (!confirm(msg)) return;
+    if (!await ask(mode === 'root'
+      ? { title: tr('Make {0} the new root of "{1}"?', commit.slice(0, 8), activeBranch), body: tr('Older commits are permanently deleted.'), action: tr('Delete older commits'), danger: true }
+      : { title: tr('Reset "{0}" to {1}?', activeBranch, commit.slice(0, 8)), body: tr('Newer commits are permanently deleted.'), action: tr('Delete newer commits'), danger: true })) return;
     try {
       const data: any = await flowGitApi.reset(flowId, activeBranch, commit, mode);
       const f = data?.flow;
@@ -224,7 +225,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
 
   const restore = useCallback(async (vid: string) => {
     if (!flowId) return;
-    if (!confirm(tr('Restore this version? The current state is snapshotted first so this is reversible.'))) return;
+    if (!await ask({ title: tr('Restore this version?'), body: tr('The current state is snapshotted first so this is reversible.'), action: tr('Restore') })) return;
     try {
       // Restore on the server, then push the restored payload into both
       // the flow library AND the active editor session. Without the session
@@ -296,35 +297,32 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
               <option key={b} value={b}>{b}{b === activeBranch ? tr(' (active)') : ''}</option>
             ))}
           </select>
-          <button onClick={createBranch} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title={tr('Create branch from current HEAD')}>
+          <button onClick={() => setBranchPrompt('create')} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title={tr('Create branch from current HEAD')}>
             <Plus size={12} />
           </button>
-          {(() => {
-            // Deletable = everything except main and the checked-out branch.
-            const deletable = (branches.length ? branches : [activeBranch]).filter(b => b !== 'main' && b !== activeBranch);
-            const onDelete = () => {
-              if (deletable.length === 0) { setError(tr('No deletable branch — "main" and the active branch are protected')); return; }
-              let target = deletable[0];
-              if (deletable.length > 1) {
-                const ans = window.prompt(tr('Branch to delete (one of: {0}):', deletable.join(', ')), '')?.trim();
-                if (!ans) return;
-                if (!deletable.includes(ans)) { setError(tr('"{0}" is not a deletable branch', ans)); return; }
-                target = ans;
-              }
-              deleteBranch(target);
-            };
-            return (
-              <button
-                onClick={onDelete}
-                disabled={deletable.length === 0}
-                className="tc-btn ghost"
-                style={{ height: 24, padding: '0 6px', opacity: deletable.length === 0 ? 0.4 : 1 }}
-                title={deletable.length === 0 ? tr('No deletable branch (main and the active branch are protected)') : tr('Delete a branch (not main / not the active one)')}
-              >
-                <Trash2 size={12} />
-              </button>
-            );
-          })()}
+          {branchPrompt && (
+            <PromptDialog
+              title={branchPrompt === 'create' ? tr('Create branch') : tr('Delete branch')}
+              label={branchPrompt === 'create' ? tr('New branch name (from current HEAD):') : tr('Branch to delete (one of: {0}):', deletable.join(', '))}
+              action={branchPrompt === 'create' ? tr('Create branch') : tr('Continue')}
+              onClose={() => setBranchPrompt(null)}
+              onSubmit={name => {
+                setBranchPrompt(null);
+                if (branchPrompt === 'create') createBranch(name);
+                else if (deletable.includes(name)) deleteBranch(name);
+                else setError(tr('"{0}" is not a deletable branch', name));
+              }}
+            />
+          )}
+          <button
+            onClick={() => deletable.length === 1 ? deleteBranch(deletable[0]) : setBranchPrompt('delete')}
+            disabled={deletable.length === 0}
+            className="tc-btn ghost"
+            style={{ height: 24, padding: '0 6px', opacity: deletable.length === 0 ? 0.4 : 1 }}
+            title={deletable.length === 0 ? tr('No deletable branch (main and the active branch are protected)') : tr('Delete a branch (not main / not the active one)')}
+          >
+            <Trash2 size={12} />
+          </button>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <input

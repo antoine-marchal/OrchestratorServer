@@ -9,6 +9,8 @@ interface ChartExec {
 
 interface ExecutionsChartProps {
   executions: ChartExec[];
+  /** Said next to the title when the chart does not cover every run. */
+  note?: string;
 }
 
 const STATUS_ORDER: ExecutionStatus[] = ['SUCCESS', 'FAILED', 'KILLED', 'RUNNING', 'QUEUED'];
@@ -37,7 +39,7 @@ function fmtDayFull(t: number): string {
   return new Date(t).toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
+const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions, note }) => {
   const [hover, setHover] = useState<number | null>(null);
 
   const { bars, maxTotal, presentStatuses, axisLabels } = useMemo(() => {
@@ -87,7 +89,7 @@ const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
   return (
     <div className="tc-card" style={{ padding: '14px 16px 10px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)', letterSpacing: '0.06em' }}>{tr('// executions per day')}</span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)', letterSpacing: '0.06em' }}>{tr('// executions per day')}{note && ` · ${note}`}</span>
         <div style={{ display: 'flex', gap: 12 }}>
           {presentStatuses.map(s => (
             <span key={s} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-3)' }}>

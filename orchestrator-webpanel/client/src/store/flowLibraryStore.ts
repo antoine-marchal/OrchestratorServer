@@ -8,7 +8,9 @@ export type { OrchestratorFlow, FlowExecution };
 
 const FLOWS_KEY = 'orchestrator-flows';
 const EXECS_KEY = 'orchestrator-executions';
-const MAX_EXECUTIONS = 500;
+// Rows kept in localStorage; memory holds every page the user has loaded.
+const MAX_STORED_EXECUTIONS = 500;
+const SYNC_LIMIT = 100;
 
 function uid(): string {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -46,6 +48,26 @@ function stopPoll(execId: string) {
 
 let schedulerTimer: ReturnType<typeof setInterval> | null = null;
 
+// Resolves once the first flow list has settled: runs are matched to their flow,
+// so syncing them earlier would drop them all.
+let flowsRequested = false;
+let flowsSettled: () => void = () => {};
+const flowsReady = new Promise<void>(resolve => { flowsSettled = resolve; });
+
+// Saves in flight, by flow: only the latest one decides whether the flow is saved.
+const saveSeq = new Map<string, number>();
+// Requests on one flow leave one after the other: two at once could reach the server in the wrong order.
+const flowQueue = new Map<string, Promise<unknown>>();
+function inOrder<T>(id: string, send: () => Promise<T>): Promise<T> {
+  const next = (flowQueue.get(id) ?? Promise.resolve()).then(send, send);
+  flowQueue.set(id, next);
+  return next;
+}
+// Flows created here that the server has not confirmed yet: a refresh must not drop them.
+const unconfirmed = new Set<string>();
+// Fields updateFlow only sends when asked to, kept until a save goes through so a retry sends them again.
+const unsentFields = new Map<string, Record<string, unknown>>();
+
 function mapServerFlow(f: any): OrchestratorFlow {
   return {
     id: f._id || f.id,
@@ -61,6 +83,8 @@ function mapServerFlow(f: any): OrchestratorFlow {
     artifacts: f.artifacts || [],
     outputs: f.outputs || [],
     schedule: f.schedule || null,
+    crons: f.crons || [],
+    triggers: f.triggers || { api: 0, event: 0 },
     createdAt: f.createdAt,
     updatedAt: f.updatedAt,
     lastExecution: f.lastExecution || null,
@@ -101,10 +125,17 @@ interface FlowLibraryState {
   // The FlowsList uses this to show a loading state instead of the "no flows
   // yet" empty state while the initial request is still in flight.
   loaded: boolean;
+  /** Why the server refused the last save of a flow, by flow id. */
+  saveErrors: Record<string, string>;
+  /** Counts the times the local changes of a flow were discarded; the open editor drops its own then. */
+  discards: Record<string, number>;
 
   loadAll: () => void;
   createFlow: (data: { name: string; namespace?: string; description?: string; workerId?: string }) => OrchestratorFlow;
-  updateFlow: (id: string, data: Partial<OrchestratorFlow>) => Promise<void>;
+  /** Resolves to false when the server refused the save (see saveErrors). */
+  updateFlow: (id: string, data: Partial<OrchestratorFlow>) => Promise<boolean>;
+  /** Give up the local changes of a flow that could not be saved. */
+  discardUnsaved: (id: string) => void;
   // Patch a flow in the local store only (no PUT). Used when the server already
   // persisted the change via a dedicated endpoint (e.g. artifact upload) and we
   // just need the UI to reflect the authoritative response.
@@ -125,6 +156,9 @@ interface FlowLibraryState {
   startScheduler: () => void;
   stopScheduler: () => void;
   syncBackendExecutions: (flowId?: string) => Promise<void>;
+  /** Load one page of older runs. `next` is where the following page starts, null at the end. */
+  loadOlderExecutions: (q: { flowId?: string; statuses?: string[]; before?: string; limit?: number }) => Promise<{ added: number; next: string | null }>;
+  /** Rejects when the server cannot give it, so that missing logs are not taken for an empty run. */
   fetchExecutionDetail: (execId: string) => Promise<void>;
 }
 
@@ -169,22 +203,21 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
     for (const e of executions) byId.set(e.id, e);
     const sorted = Array.from(byId.values())
       .sort((a, b) => new Date(b.startTime || 0).getTime() - new Date(a.startTime || 0).getTime());
-    const trimmed = sorted.slice(0, MAX_EXECUTIONS);
     // Store metadata only — logs/nodes/edges are re-fetched on demand and would
     // otherwise blow the localStorage quota (see stripExecForStorage).
-    saveJSON(EXECS_KEY, trimmed.map(stripExecForStorage));
+    saveJSON(EXECS_KEY, sorted.slice(0, MAX_STORED_EXECUTIONS).map(stripExecForStorage));
     // Same reference-stability trick as persistFlows: skip the set when the
     // payload is structurally identical, otherwise reuse existing exec
     // objects element-by-element to prevent the executions list from
     // flashing on every poll.
     const current = get().executions;
-    if (current.length === trimmed.length) {
+    if (current.length === sorted.length) {
       let allSame = true;
       const merged: FlowExecution[] = [];
-      for (let i = 0; i < trimmed.length; i++) {
-        const next = trimmed[i];
+      for (let i = 0; i < sorted.length; i++) {
+        const next = sorted[i];
         const prev = current[i];
-        if (prev && prev.id === next.id && JSON.stringify(prev) === JSON.stringify(next)) {
+        if (prev === next || (prev && prev.id === next.id && JSON.stringify(prev) === JSON.stringify(next))) {
           merged.push(prev);
         } else {
           merged.push(next);
@@ -195,7 +228,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
       set({ executions: merged });
       return;
     }
-    set({ executions: trimmed });
+    set({ executions: sorted });
   }
 
   function updateExec(id: string, patch: Partial<FlowExecution>) {
@@ -211,6 +244,43 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
     ));
   }
 
+  function setSaveError(id: string, message: string | null) {
+    const { [id]: previous, ...others } = get().saveErrors;
+    if (message === null && previous === undefined) return;
+    set({ saveErrors: message === null ? others : { ...others, [id]: message } });
+  }
+
+  /** Follow a save until the server answers, and record why it failed if it did. */
+  async function trackSave(id: string, send: () => Promise<any>): Promise<{ ok: boolean; saved?: any }> {
+    const seq = (saveSeq.get(id) ?? 0) + 1;
+    saveSeq.set(id, seq);
+    const latest = () => saveSeq.get(id) === seq;
+    const discards = get().discards[id];
+    try {
+      let sent = false;
+      const saved = await inOrder(id, async () => {
+        if (get().discards[id] !== discards) return undefined; // given up while it waited its turn
+        sent = true;
+        return send();
+      });
+      if (!sent) return { ok: false };
+      unconfirmed.delete(id);
+      if (latest()) { unsentFields.delete(id); setSaveError(id, null); }
+      return { ok: true, saved };
+    } catch (err) {
+      console.error(err);
+      if (latest()) setSaveError(id, err instanceof Error ? err.message : tr('Unknown error'));
+      return { ok: false };
+    }
+  }
+
+  /** An answer that left the server before the run ended, and arrives once we know it did. */
+  const isOutdated = (execId: string, answered: string): boolean => {
+    const known = getExecs().find(e => e.id === execId);
+    const active = (s: string) => s === 'RUNNING' || s === 'QUEUED';
+    return !!known && !active(known.status) && active(answered);
+  };
+
   function startPoll(execId: string) {
     if (polls.has(execId)) return;
 
@@ -220,6 +290,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
 
       try {
         const remoteExec: any = await executionsApi.get(execId);
+        if (isOutdated(execId, remoteExec.status)) { stopPoll(execId); return; }
         const status: ExecutionStatus =
           remoteExec.status === 'SUCCESS' ? 'SUCCESS' :
           remoteExec.status === 'FAILED' ? 'FAILED' :
@@ -257,8 +328,11 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
     executions: [],
     schedulerActive: false,
     loaded: false,
+    saveErrors: {},
+    discards: {},
 
     loadAll: () => {
+      flowsRequested = true;
       // First call only: hydrate from localStorage so the UI has something to
       // render before the network request comes back. Subsequent calls (the
       // FlowsList polls this every 5s) skip the hydrate — replaying it on
@@ -286,13 +360,15 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
           const merged = serverFlows.map(sf => {
             const local = localById.get(sf.id);
             if (local && local.updatedAt && sf.updatedAt && new Date(local.updatedAt).getTime() > new Date(sf.updatedAt).getTime()) {
-              return local;
+              // …but its schedules are the server's: no local edit changes them.
+              return { ...local, schedule: sf.schedule, crons: sf.crons, triggers: sf.triggers };
             }
             return sf;
           });
-          persistFlows(merged);
+          const onServer = new Set(serverFlows.map(f => f.id));
+          persistFlows([...get().flows.filter(f => unconfirmed.has(f.id) && !onServer.has(f.id)), ...merged]);
         } catch { /* server may not be ready yet */ }
-        finally { if (!get().loaded) set({ loaded: true }); }
+        finally { if (!get().loaded) set({ loaded: true }); flowsSettled(); }
       })();
     },
 
@@ -314,25 +390,25 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
       persistFlows([flow, ...getFlows()]);
 
       // Upsert on server using the same local id (PUT = upsert)
-      flowsApi.update(flow.id, {
+      unconfirmed.add(flow.id);
+      void trackSave(flow.id, () => flowsApi.update(flow.id, {
         name: flow.name, namespace: flow.namespace,
         description: flow.description, nodes: [], edges: [],
         workerId: flow.workerId || '',
-      }).catch(console.error);
+      }));
 
       return flow;
     },
 
-    updateFlow: (id, data) => {
+    updateFlow: async (id, data) => {
       const existing = getFlows().find(f => f.id === id);
-      if (!existing) return Promise.resolve();
+      if (!existing) return false;
       const updated = { ...existing, ...data, updatedAt: new Date().toISOString() };
       persistFlows(getFlows().map(f => f.id === id ? updated : f));
 
-      // Return the PUT promise so callers that must guarantee the server has
-      // the latest definition before acting (e.g. executeFlow) can await it.
-      // Most callers fire-and-forget; the .catch keeps those from producing
-      // unhandled rejections.
+      // Callers that need the server to have the latest definition before acting
+      // (e.g. executeFlow) await the result. Most fire and forget: a refused save
+      // then shows in the SaveErrorBar.
       // NOTE: artifacts are deliberately omitted unless the caller explicitly set
       // them in `data`. Autosave (nodes/edges) must NOT send the store's artifact
       // list — it can be stale (e.g. a git push or another tab just added one),
@@ -346,15 +422,29 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
         owner: updated.owner,
         variants: updated.variants || [],
       };
-      if ('artifacts' in data) body.artifacts = (data as any).artifacts || [];
-      if (data.outputs) body.outputs = data.outputs;
-      return flowsApi.update(id, body).then(saved => {
-        // Keep the server revision for conditional edits, unless another local
-        // change superseded this save while the request was in flight.
-        if (saved?.updatedAt && getFlows().find(f => f.id === id) === updated) {
-          get().updateFlowLocal(id, { updatedAt: saved.updatedAt });
-        }
-      }).catch(err => { console.error(err); });
+      const extra = {
+        ...unsentFields.get(id),
+        ...('artifacts' in data ? { artifacts: data.artifacts || [] } : {}),
+        ...(data.outputs ? { outputs: data.outputs } : {}),
+      };
+      unsentFields.set(id, extra);
+      const { ok, saved } = await trackSave(id, () => flowsApi.update(id, { ...body, ...extra }));
+      // Keep the server revision for conditional edits, unless another local
+      // change superseded this save while the request was in flight.
+      if (saved?.updatedAt && getFlows().find(f => f.id === id) === updated) {
+        get().updateFlowLocal(id, { updatedAt: saved.updatedAt });
+      }
+      return ok;
+    },
+
+    discardUnsaved: (id) => {
+      saveSeq.set(id, (saveSeq.get(id) ?? 0) + 1); // a late answer no longer counts
+      unsentFields.delete(id);
+      unconfirmed.delete(id);
+      set({ discards: { ...get().discards, [id]: (get().discards[id] ?? 0) + 1 } });
+      setSaveError(id, null);
+      get().updateFlowLocal(id, { updatedAt: '' }); // no longer newer than the server's copy
+      get().loadAll();
     },
 
     updateFlowLocal: (id, data) => {
@@ -364,9 +454,14 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
     },
 
     deleteFlow: (id) => {
+      unconfirmed.delete(id);
+      set({ discards: { ...get().discards, [id]: (get().discards[id] ?? 0) + 1 } }); // a save still waiting would create it again
+      saveSeq.set(id, (saveSeq.get(id) ?? 0) + 1);
+      unsentFields.delete(id);
+      setSaveError(id, null);
       persistFlows(getFlows().filter(f => f.id !== id));
       getExecs().filter(e => e.flowId === id && e.status === 'RUNNING').forEach(e => stopPoll(e.id));
-      flowsApi.remove(id).catch(console.error);
+      inOrder(id, () => flowsApi.remove(id)).catch(console.error);
     },
 
     syncWorkerFlows: async () => {
@@ -454,7 +549,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
       removed.forEach(e => stopPoll(e.id));
 
       const url = flowId ? `/api/v1/executions?flowId=${encodeURIComponent(flowId)}` : '/api/v1/executions';
-      await apiClient.delete(url).catch(console.error);
+      await apiClient.delete(url);
 
       persistExecs(getExecs().filter(e => flowId && e.flowId !== flowId));
 
@@ -543,12 +638,17 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
     },
 
     syncBackendExecutions: async (flowId) => {
+      if (!get().loaded) {
+        if (!flowsRequested) get().loadAll();
+        await flowsReady;
+      }
+      const askedAt = Date.now();
       const localExecs = getExecs();
       const knownById = new Map(localExecs.map(e => [e.id, e]));
       const knownFlowIds = new Set(getFlows().map(f => f.id));
 
       try {
-        const query = flowId ? `?flowId=${encodeURIComponent(flowId)}&limit=100` : '?limit=100';
+        const query = flowId ? `?flowId=${encodeURIComponent(flowId)}&limit=${SYNC_LIMIT}` : `?limit=${SYNC_LIMIT}`;
         const data: any = await executionsApi.list(query);
         const backendExecs: any[] = data.executions || [];
 
@@ -573,6 +673,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
 
           if (knownById.has(id)) {
             const prev = knownById.get(id)!;
+            if (isOutdated(id, bExec.status)) continue;
             // The list endpoint is metadata-only — logs/nodes/edges are fetched
             // lazily via fetchExecutionDetail. Only patch them when the row
             // happens to carry them, so we never clobber already-fetched detail.
@@ -598,11 +699,19 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
           }
         }
 
+        // Runs of this window that the server no longer has were deleted elsewhere.
+        // A run started seconds ago may simply have missed this answer: keep it.
+        const answered = new Set(backendExecs.map(e => e._id || e.id));
+        const windowStart = backendExecs.length < SYNC_LIMIT ? '' : backendExecs[backendExecs.length - 1].startTime;
+        const deletedElsewhere = (e: FlowExecution) =>
+          !answered.has(e.id) && knownById.has(e.id) && (!flowId || e.flowId === flowId) &&
+          e.startTime > windowStart && askedAt - new Date(e.startTime).getTime() > 30_000;
+
         // Compose from the LIVE store (not the stale snapshot) so a concurrent
         // detail fetch that already wrote logs/nodes/edges survives this poll.
         const merged = [
           ...newExecs,
-          ...getExecs().map(e => {
+          ...getExecs().filter(e => !deletedElsewhere(e)).map(e => {
             const patch = patchById.get(e.id);
             return patch ? { ...e, ...patch } : e;
           }),
@@ -636,28 +745,44 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
       }
     },
 
+    loadOlderExecutions: async ({ flowId, statuses = [], before, limit = 100 }) => {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (flowId) params.set('flowId', flowId);
+      if (statuses.length) params.set('status', statuses.join(','));
+      if (before) params.set('before', before);
+      const data: any = await executionsApi.list(`?${params}`);
+      const rows: any[] = data.executions || [];
+      const known = new Set(getExecs().map(e => e.id));
+      const flowIds = new Set(getFlows().map(f => f.id));
+      const older = rows.filter(r => !known.has(r._id || r.id) && flowIds.has(r.flowId)).map(mapServerExec);
+      if (older.length) persistExecs([...getExecs(), ...older]);
+      const last = rows.at(-1)?.startTime ?? null;
+      return { added: older.length, next: rows.length < limit ? null
+        // a whole page within one millisecond: step over it rather than stop there
+        : last === before ? new Date(Date.parse(last) - 1).toISOString() : last };
+    },
+
     setExecutionFiles: (execId, outputFiles) => updateExec(execId, { outputFiles }),
 
     // Pull the heavy detail (logs + node/edge graph) for one execution. The list
     // endpoint returns metadata only; this fills in the rest when the user opens
     // an execution. RUNNING execs are kept fresh by startPoll instead.
     fetchExecutionDetail: async (execId) => {
-      try {
-        const d: any = await executionsApi.get(execId);
-        updateExec(execId, {
-          logs: d.logs || [],
-          nodes: Array.isArray(d.nodes) ? d.nodes : undefined,
-          edges: Array.isArray(d.edges) ? d.edges : undefined,
-          output: d.output ?? null,
-          outputFiles: d.outputFiles ?? null,
-          error: d.error ?? null,
-          status: d.status as ExecutionStatus,
-          endTime: d.endTime ?? null,
-          duration: d.duration ?? null,
-        });
-      } catch (err) {
-        console.error('[flowLibraryStore] fetchExecutionDetail failed:', err);
-      }
+      const d: any = await executionsApi.get(execId);
+      // Opened from a link: an older run that no loaded page contains.
+      if (!getExecs().some(e => e.id === execId)) { persistExecs([...getExecs(), mapServerExec(d)]); return; }
+      if (isOutdated(execId, d.status)) return;
+      updateExec(execId, {
+        logs: d.logs || [],
+        nodes: Array.isArray(d.nodes) ? d.nodes : undefined,
+        edges: Array.isArray(d.edges) ? d.edges : undefined,
+        output: d.output ?? null,
+        outputFiles: d.outputFiles ?? null,
+        error: d.error ?? null,
+        status: d.status as ExecutionStatus,
+        endTime: d.endTime ?? null,
+        duration: d.duration ?? null,
+      });
     },
   };
 });

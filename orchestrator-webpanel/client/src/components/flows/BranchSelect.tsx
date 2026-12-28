@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import { toast } from '../feedback';
 import React, { useState } from 'react';
 import { flowGitApi } from '../../api';
 
@@ -27,8 +28,8 @@ export const BranchSelect: React.FC<{
       const list: string[] = Array.isArray(data?.branches) ? data.branches : [];
       if (!list.includes(current)) list.unshift(current);
       setBranches(list);
-    } catch { setBranches([current]); }
-    finally { setLoaded(true); }
+      setLoaded(true);
+    } catch (e) { toast.err(tr('The branches could not be loaded: {0}', e instanceof Error ? e.message : String(e))); } // asked again next time
   };
 
   const onChange = async (branch: string) => {
@@ -39,7 +40,7 @@ export const BranchSelect: React.FC<{
       await flowGitApi.checkout(flowId, branch);
       onChanged?.();
     } catch (e) {
-      alert(e instanceof Error ? e.message : tr('Branch checkout failed'));
+      toast.err(e, tr('Branch checkout failed'));
     } finally { setBusy(false); }
   };
 
@@ -52,7 +53,7 @@ export const BranchSelect: React.FC<{
       onFocus={ensure}
       onClick={e => e.stopPropagation()}
       onChange={e => { e.stopPropagation(); onChange(e.target.value); }}
-      title={tr('Active git branch')}
+      title={onSelect ? tr('Branch this configuration runs') : tr('Active branch: what Execute and the triggers run, and what the editor shows')}
       style={style}
     >
       {(opts.includes(current) ? opts : [current, ...opts]).map(b => (

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { nodeTypeIconClass } from '../../constants/nodeTypes';
 import { Code2, Hash, GitBranch, FileCode, Server, Coffee, Terminal, TerminalSquare, MessageSquare, CornerRightDown, ChevronRight, ChevronDown, Circle, ArrowDownLeft, ArrowUpRight, Loader2, CheckCircle2, AlertCircle, RefreshCw, Folder as FolderIcon, FolderOpen, FileText, Download, Eye, Play, Square, Trash2, } from 'lucide-react';
 import { useContextMenu } from '../ContextMenu';
+import { nameStyle } from '../execution/ExecutionNodeTree';
 import { leaveOpenPanel } from '../../store/uiStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useFlowStore } from '../../store/sessionFlowStore';
@@ -144,10 +145,10 @@ function RelationBadge({ direction, items }: { direction: 'in' | 'out'; items: {
   return (
     <span
       title={tooltip}
-      className="flex items-center gap-0.5 shrink-0 leading-none px-1 py-0.5 rounded-sm"
+      className="flex items-center gap-0.5 min-w-0 leading-none px-1 py-0.5 rounded-sm"
       style={{ background: 'var(--surface-2)', color: 'var(--text-2)', fontFamily: 'var(--font-mono)', fontSize: 11 }}
     >
-      <Icon className="w-2.5 h-2.5" />
+      <Icon className="w-2.5 h-2.5 shrink-0" />
       <span className="truncate" style={{ maxWidth: 60 }}>{summarize(items)}</span>
     </span>
   );
@@ -198,7 +199,7 @@ function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modi
     >
       <span className="w-3 h-3 shrink-0" />
       <NodeIcon type={type} />
-      <span className="truncate flex-1 ml-1" style={{ fontFamily: 'var(--font-mono)' }}>{name}</span>
+      <span className="truncate ml-1" style={{ fontFamily: 'var(--font-mono)', ...nameStyle(rel) }}>{name}</span>
       <RelationBadge direction="in" items={rel.preds} />
       <RelationBadge direction="out" items={rel.succs} />
       {isModified && <Circle className="w-1.5 h-1.5 shrink-0" style={{ color: 'var(--warn)', fill: 'var(--warn)' }} aria-label={tr('Unsaved changes')} />}
@@ -390,7 +391,7 @@ export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ ext
   // Click handler. If `parentFlow` is provided, the clicked node lives inside the
   // parent flow node's serialized sub-graph; hop into its linked session first.
   const handleSelect = async (node: Node, parentFlow: Node | null) => {
-    if (typeof node.data?.code !== 'string' || !leaveOpenPanel()) return;
+    if (typeof node.data?.code !== 'string' || !await leaveOpenPanel()) return;
 
     if (!parentFlow) { sessionStore.openNodeEditor(node.id); return; }
 

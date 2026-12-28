@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Orchestrator: a ring around a bolt. Sibling of the MDM's mark. -->
+  <rect width="256" height="256" rx="56" fill="#0B1017"/>
+  <circle cx="128" cy="128" r="84" fill="none" stroke="#1F7AE0" stroke-width="24"/>
+  <path d="M140 72 92 140h32l-8 44 48-68h-32z" fill="#EAF2FE"/>
+</svg>

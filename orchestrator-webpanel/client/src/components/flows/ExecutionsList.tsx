@@ -1,9 +1,10 @@
 import { SkTable } from '../Skeleton';
-import { tr, trx } from '../../i18n';
+import { ErrorBox, TagTitle } from '../Shell';
+import { tr, trx, locale } from '../../i18n';
 import { ExecutionFilesButton } from './ExecutionFilesButton';
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, RefreshCw, Trash2, Eye, Play, Loader2, GitBranch } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, RefreshCw, Trash2, Eye, RotateCcw, GitBranch } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
 import { ClearExecutionsButton } from './ClearExecutionsButton';
 import StatusBadge from './StatusBadge';
@@ -11,10 +12,14 @@ import ExecIdCell from './ExecIdCell';
 import ExecutionsChart from './ExecutionsChart';
 import type { ExecutionStatus } from '../../types/flows';
 import { useAuth } from '../../hooks/useAuth';
-import { useServerWorkers, canUseWorker } from '../../hooks/useServerWorkers';
+import { runPath, runTarget, useRunActions } from '../../hooks/useRunActions';
+import { useStored } from '../../hooks/useStored';
+import { useContextMenu } from '../ContextMenu';
 import { executionColumns, useFilters, applyFilters, FilterHeader, ActiveFilters, looksLikeIp } from '../filters/columnFilters';
 import type { FlowExecution } from '../../types/flows';
 import { LoadMoreRow, useLazyRows } from '../filters/lazyRows';
+import { useRunHistory } from '../../hooks/useRunHistory';
+import { OlderRuns } from './OlderRuns';
 
 const COLS = executionColumns<FlowExecution>();
 const COL_LIST = [COLS.id, COLS.flow, COLS.status, COLS.worker, COLS.branch, COLS.trigger, COLS.by, COLS.started, COLS.duration];
@@ -42,63 +47,46 @@ const CHIP_LABELS: Record<string, string> = {
 
 const ExecutionsList: React.FC = () => {
   const navigate = useNavigate();
-  const { executions, killExecution, clearExecutions, deleteExecution, syncBackendExecutions, executeFlow, loaded } = useFlowLibraryStore();
-  const { canEdit, isAdmin, role, login } = useAuth();
-  const { workers: serverWorkers } = useServerWorkers();
+  const { executions, clearExecutions, syncBackendExecutions } = useFlowLibraryStore();
+  const { isAdmin } = useAuth();
+  const runs = useRunActions(() => void history.refresh());
+  const menu = useContextMenu();
 
-  // May the user re-run on the worker this execution used? (server always ok)
-  const canRunExec = (exec: { workerId?: string }) => {
-    if (!exec.workerId) return true;
-    const w = serverWorkers.find(sw => sw._id === exec.workerId);
-    return !!w && canUseWorker(w, role, login);
-  };
-
-  // Who may delete a single execution: admins delete any; operators delete only
-  // the ones they triggered (exec.triggeredUser === their login). Mirrors the
-  // server-side rule in routes/executions.ts.
-  const canDeleteExec = (exec: { triggeredUser?: string | null; status: ExecutionStatus }) =>
-    exec.status !== 'RUNNING' && (isAdmin || (role === 'operator' && !!login && exec.triggeredUser === login));
-
-  const [search, setSearch] = useState('');
-  const { filters, setFilter, clearAll } = useFilters();
+  const [search, setSearch] = useStored('orchestrator_executions_search', '');
+  const { filters, setFilter, clearAll } = useFilters('orchestrator_filters_executions');
+  // A link to one status replaces the filters kept from the last visit.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    const status = params.get('status');
+    if (!status) return;
+    clearAll(); setSearch('');
+    setFilter('status', { kind: 'facet', values: [status] });
+    setParams({}, { replace: true });
+  }, [params]);
   const statusSel = filters.status?.kind === 'facet' ? filters.status.values : [];
   const statusFilter: ExecutionStatus | 'ALL' | 'MIXED' = statusSel.length === 0 ? 'ALL' : statusSel.length === 1 ? statusSel[0] as ExecutionStatus : 'MIXED';
   const setStatusFilter = (s: ExecutionStatus | 'ALL') => setFilter('status', s === 'ALL' ? undefined : { kind: 'facet', values: [s] });
+  const history = useRunHistory({ statuses: statusSel });
+  // Every other filter only sees the runs already loaded.
+  const partial = !!search || Object.keys(filters).some(k => k !== 'status');
   const [, setTick] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [rerunningId, setRerunningId] = useState<string | null>(null);
-
-  const handleDelete = async (execId: string) => {
-    if (!confirm(tr('Delete this execution? This cannot be undone.'))) return;
-    try {
-      await deleteExecution(execId);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Delete failed'));
-    }
-  };
-
-  const handleRerun = async (exec: { id: string; flowId: string; workerId?: string; branch?: string }) => {
-    setRerunningId(exec.id);
-    try {
-      // Re-run the same flow on the same worker + branch the original used.
-      const execId = await executeFlow(exec.flowId, 'manual', { workerId: exec.workerId || '', branch: exec.branch });
-      navigate(`/flows/${exec.flowId}?tab=executions&exec=${execId}`);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Execution failed'));
-    } finally {
-      setRerunningId(null);
-    }
-  };
 
   useEffect(() => {
     const t = setInterval(() => setTick(n => n + 1), 3000);
     return () => clearInterval(t);
   }, []);
 
+  useEffect(() => {
+    syncBackendExecutions();
+    const t = setInterval(syncBackendExecutions, 5000);
+    return () => clearInterval(t);
+  }, [syncBackendExecutions]);
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await syncBackendExecutions();
+      await Promise.all([syncBackendExecutions(), history.refresh()]);
     } finally {
       setIsRefreshing(false);
       setTick(n => n + 1);
@@ -117,23 +105,26 @@ const ExecutionsList: React.FC = () => {
   const fh = { rows: searched, cols: COL_LIST, filters, setFilter };
   const lazy = useLazyRows(filtered, [search, filters]);
 
-  const statusCounts: Record<string, number> = { ALL: executions.length };
-  for (const s of ALL_STATUSES) {
-    statusCounts[s] = executions.filter(e => e.status === s).length;
-  }
+  // Counts come from the server: the list only holds the pages loaded so far.
+  const { counts } = history;
+  const countOf = (s: ExecutionStatus | 'ALL') => counts ? (s === 'ALL' ? counts.total : counts.byStatus[s] ?? 0).toLocaleString(locale) : '…';
+  const matching = partial || history.total === null ? filtered.length : Math.max(history.total, filtered.length);
+  const older = !partial && history.hasOlder;
+  const loadMore = () => {
+    if (lazy.hasMore) lazy.more();
+    else void history.loadOlder().then(added => { if (added) lazy.more(); });
+  };
+  const waiting = filtered.length === 0 && (counts ? older || history.loading : !history.error);
 
   return (
     <div className="tc-page">
+      {menu.element}
       {/* Page header */}
       <div className="tc-page-header">
         <div className="tc-page-title">
-          <h1>
-            <span className="br">&lt;</span>
-            <span className="name">{tr('Executions')}</span>
-            <span className="slash"> /&gt;</span>
-          </h1>
+          <TagTitle>{tr('Executions')}</TagTitle>
           <span className="subtitle">
-            {trx('{0} total', <span className="num">{executions.length}</span>)}
+            {trx('{0} total', <span className="num">{countOf('ALL')}</span>)}
           </span>
         </div>
         <div className="tc-toolbar">
@@ -141,8 +132,9 @@ const ExecutionsList: React.FC = () => {
             shown={filtered}
             filtered={!!search || Object.keys(filters).length > 0}
             isAdmin={isAdmin}
-            canDelete={canDeleteExec}
-            onClearAll={() => clearExecutions()}
+            canDelete={runs.canDelete}
+            onClearAll={async () => { await clearExecutions(); await history.refresh(); }}
+            onDeleted={() => void history.refresh()}
           />
           <button
             className="tc-btn ghost"
@@ -164,7 +156,7 @@ const ExecutionsList: React.FC = () => {
             onClick={() => setStatusFilter(s)}
           >
             {CHIP_LABELS[s]}
-            <span className="count">{statusCounts[s] ?? 0}</span>
+            <span className="count">{countOf(s)}</span>
           </button>
         ))}
       </div>
@@ -179,16 +171,18 @@ const ExecutionsList: React.FC = () => {
         />
       </div>
 
-      <ActiveFilters cols={COL_LIST} filters={filters} setFilter={setFilter} clearAll={clearAll} total={searched.length} shown={filtered.length} />
+      <ActiveFilters cols={COL_LIST} filters={filters} setFilter={setFilter} clearAll={clearAll} total={partial ? searched.length : counts?.total ?? searched.length} shown={matching} />
+      {history.error && <div style={{ marginBottom: 12 }}><ErrorBox error={tr('The run history could not be loaded: {0}', history.error)} onRetry={() => void history.refresh()} /></div>}
 
       {/* Chart for current filter */}
-      {filtered.length > 0 && <ExecutionsChart executions={filtered} />}
+      {filtered.length > 0 && <ExecutionsChart executions={filtered}
+        note={history.hasOlder ? tr('{0} of {1} runs loaded', history.loaded.toLocaleString(locale), (history.total ?? 0).toLocaleString(locale)) : undefined} />}
 
       {/* Table */}
-      {!loaded && executions.length === 0 ? <SkTable cols={9} /> : filtered.length === 0 ? (
+      {waiting ? <SkTable cols={9} /> : filtered.length === 0 ? (
         <div className="tc-card">
           <div className="tc-empty">
-            {search || filtered.length !== executions.length ? <>{trx('no executions match the current filters · {0}', <button className="tc-filter-link" onClick={() => { clearAll(); setSearch(''); }}>{tr('clear filters')}</button>)}</> : tr('no executions yet')}
+            {search || Object.keys(filters).length > 0 ? <>{trx('// no execution matches the filters · {0}', <button className="tc-filter-link" onClick={() => { clearAll(); setSearch(''); }}>{tr('clear filters')}</button>)}</> : tr('// no execution yet')}
           </div>
         </div>
       ) : (
@@ -214,7 +208,8 @@ const ExecutionsList: React.FC = () => {
                   return (
                     <tr
                       key={exec.id}
-                      onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
+                      onClick={() => navigate(runPath(exec))}
+                      onContextMenu={e => menu.open(e, runs.items(exec), exec.flowName)}
                     >
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
@@ -257,39 +252,23 @@ const ExecutionsList: React.FC = () => {
                       </td>
                       <td onClick={e => e.stopPropagation()}>
                         <div className="tc-row-actions">
-                          <ExecutionFilesButton exec={exec} canDelete={exec.status !== 'RUNNING' && canDeleteExec(exec)} />
-                          <button
-                            className="tc-icon-btn"
-                            onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
-                            title={tr('View execution')}
-                          >
+                          <ExecutionFilesButton exec={exec} canDelete={runs.canDelete(exec)} />
+                          <button className="tc-icon-btn" onClick={() => navigate(runPath(exec))} title={tr('View execution')} aria-label={tr('View execution')}>
                             <Eye size={14} />
                           </button>
-                          {exec.status === 'RUNNING' && canEdit && (
-                            <button
-                              className="tc-icon-btn danger"
-                              onClick={() => killExecution(exec.id)}
-                              title={tr('Kill execution')}
-                            >
+                          {runs.canKill(exec) && (
+                            <button className="tc-icon-btn danger" onClick={() => runs.kill(exec.id)} title={tr('Kill execution')}>
                               <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>{tr('Kill')}</span>
                             </button>
                           )}
-                          {exec.status !== 'RUNNING' && canEdit && canRunExec(exec) && (
-                            <button
-                              className="tc-icon-btn"
-                              onClick={() => handleRerun(exec)}
-                              disabled={rerunningId === exec.id}
-                              title={tr('Re-run (same worker & branch)')}
-                            >
-                              {rerunningId === exec.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
+                          {runs.canRerun(exec) && (
+                            <button className="tc-icon-btn" onClick={() => runs.rerun(exec)} disabled={runs.rerunningId === exec.id}
+                              title={tr('Re-run on {0}', runTarget(exec))} aria-label={tr('Re-run on {0}', runTarget(exec))}>
+                              <RotateCcw size={14} className={runs.rerunningId === exec.id ? 'animate-spin' : ''} />
                             </button>
                           )}
-                          {canDeleteExec(exec) && (
-                            <button
-                              className="tc-icon-btn danger"
-                              onClick={() => handleDelete(exec.id)}
-                              title={tr('Delete execution')}
-                            >
+                          {runs.canDelete(exec) && (
+                            <button className="tc-icon-btn danger" onClick={() => runs.remove(exec)} title={tr('Delete execution')} aria-label={tr('Delete execution')}>
                               <Trash2 size={14} />
                             </button>
                           )}
@@ -298,12 +277,13 @@ const ExecutionsList: React.FC = () => {
                     </tr>
                   );
                 })}
-                <LoadMoreRow colSpan={COL_LIST.length + 1} {...lazy} />
+                <LoadMoreRow colSpan={COL_LIST.length + 1} shown={lazy.shown} total={matching} hasMore={lazy.hasMore || older} more={loadMore} />
               </tbody>
             </table>
           </div>
         </div>
       )}
+      {partial && <OlderRuns history={history} partial />}
     </div>
   );
 };

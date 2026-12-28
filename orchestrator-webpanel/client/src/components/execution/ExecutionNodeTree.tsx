@@ -99,6 +99,9 @@ function summarize(items: { label: string }[]): string {
   return `${items[0].label} +${items.length - 1}`;
 }
 
+/** The name of a node comes first: its links share what it leaves, and never more than 45% of the row. */
+export const nameStyle = (rel: NodeRelations): React.CSSProperties => ({ flex: '1 0 auto', maxWidth: rel.preds.length || rel.succs.length ? '55%' : '85%' });
+
 export function RelationBadge({ direction, items }: { direction: 'in' | 'out'; items: { id: string; label: string }[] }) {
   if (!items.length) return null;
   const Icon = direction === 'in' ? ArrowDownLeft : ArrowUpRight;
@@ -106,10 +109,10 @@ export function RelationBadge({ direction, items }: { direction: 'in' | 'out'; i
   return (
     <span
       title={tooltip}
-      className="flex items-center gap-0.5 shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
+      className="flex items-center gap-0.5 min-w-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
       style={{ background: 'var(--surface-2)', color: direction === 'in' ? 'var(--text-3)' : 'var(--accent)', fontFamily: 'var(--font-mono)' }}
     >
-      <Icon className="w-2.5 h-2.5" />
+      <Icon className="w-2.5 h-2.5 shrink-0" />
       <span className="truncate" style={{ maxWidth: 60 }}>{summarize(items)}</span>
     </span>
   );
@@ -173,7 +176,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
     <div>
       <div
         className={`flex items-center gap-1 px-2 py-1 cursor-pointer rounded-xs text-xs select-none
-          ${isSelected ? 'bg-blue-600/20 text-blue-400' : 'hover:bg-white/5 text-gray-300'}`}
+          ${isSelected ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : 'hover:bg-[var(--surface-hi)] text-[var(--text)]'}`}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
         // Click toggles selection: click again to clear filter.
         onClick={() => onSelect(isSelected ? null : scope)}
@@ -189,7 +192,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
           <span className="w-3 h-3 shrink-0" />
         )}
         <NodeIcon type={type} />
-        <span className="truncate flex-1 ml-1">{node.data?.label || node.id}</span>
+        <span className="truncate ml-1" title={node.data?.label || node.id} style={nameStyle(rel)}>{node.data?.label || node.id}</span>
         {multiRun && (
           <span
             className="shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
@@ -264,7 +267,7 @@ const ExecutionNodeTree: React.FC<ExecutionNodeTreeProps> = ({ nodes, edges, sel
   return (
     <div className="h-full overflow-y-auto py-2" style={{ background: 'var(--bg-2)', borderRight: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between px-3 py-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>{tr('Nodes')}</span>
+        <span className="tc-caption">{tr('Nodes')}</span>
         {selectedId && (
           <button
             onClick={() => onSelect(null)}

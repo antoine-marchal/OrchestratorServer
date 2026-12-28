@@ -3,11 +3,9 @@ import React from 'react';
 import { useFlowStore } from '../store/sessionFlowStore';
 import { useSessionStore } from '../store/sessionStore';
 import { Terminal, X, Trash2, Maximize2, Minimize2, Clock, Download } from 'lucide-react';
-import { useTheme } from "../context/ThemeContext";
 import { NODE_SCOPE_SEP, scopeKeyOf } from '../utils/execScope';
 
 const Console: React.FC = () => {
-  const { theme: _theme } = useTheme();
   const activeSession = useSessionStore(s => s.getActiveSession());
   const {
     consoleMessages,
@@ -96,7 +94,7 @@ const Console: React.FC = () => {
     return (
       <button
         onClick={toggleConsole}
-        className="absolute bottom-4 left-4 bg-gray-200 dark:bg-gray-800 text-gray-900 dark:text-gray-100 p-2 rounded-full shadow-lg hover:bg-gray-700 hover:text-white transition-colors"
+        className="absolute bottom-4 left-4 bg-[var(--surface)] text-[var(--text)] p-2 rounded-full shadow-lg hover:bg-[var(--surface-hi)] hover:text-[var(--text)] transition-colors"
       >
         <Terminal className="w-5 h-5" />
       </button>
@@ -235,7 +233,7 @@ const Console: React.FC = () => {
   return (
     <div
       className={`
-        absolute bottom-0 left-0 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 shadow-lg rounded-t-lg
+        absolute bottom-0 left-0 bg-[var(--surface)] text-[var(--text)] shadow-lg rounded-t-lg
         transition-all duration-300 z-[28]
         ${fullscreen
           ? 'top-0 w-full h-full rounded-none'
@@ -246,15 +244,15 @@ const Console: React.FC = () => {
       onMouseEnter={() => setMouseOverConsole(true)}
       onMouseLeave={() => setMouseOverConsole(false)}
     >
-      <div className="flex left-[5px] items-center justify-between p-2 border-b border-gray-300 dark:border-gray-700 ">
+      <div className="flex left-[5px] items-center justify-between p-2 border-b border-[var(--border)] ">
         <div className="flex items-center gap-2">
           <Terminal className="w-4 h-4" />
-          <span className="font-medium">{tr('Console')}</span>
+          <span className="tc-caption">{tr('Console')}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setFullscreen()}
-            className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
+            className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm"
             title={fullscreen ? tr('Exit fullscreen') : tr('Fullscreen')}
           >
             {fullscreen ? (
@@ -265,7 +263,7 @@ const Console: React.FC = () => {
           </button>
           <button
             onClick={clearConsole}
-            className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
+            className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm"
             title={tr('Clear console')}
           >
             <Trash2 className="w-4 h-4" />
@@ -278,7 +276,7 @@ const Console: React.FC = () => {
                 setTimeoutDropdownOpen((v) => !v);
                 setLogDropdownOpen(false);
               }}
-              className="p-1 hover:bg-gray-700  hover:text-white rounded-sm flex items-center"
+              className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm flex items-center"
               title={tr('Node execution timeout')}
             >
               <Clock className="w-4 h-4" />
@@ -287,14 +285,14 @@ const Console: React.FC = () => {
             {timeoutDropdownOpen && (
               <div
                 ref={timeoutDropdownRef}
-                className="absolute right-0 mt-2 w-36 bg-gray-200 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-sm shadow-xl z-50"
+                className="absolute right-0 mt-2 w-48 bg-[var(--surface)] border border-[var(--border)] rounded-sm shadow-xl z-50"
               >
-                <div className="py-1 px-2 text-xs text-gray-600 dark:text-gray-400 border-b border-gray-300 dark:border-gray-700">{tr('Execution Timeout')}</div>
+                <div className="py-1 px-2 tc-caption border-b border-[var(--border)]">{tr('Execution Timeout')}</div>
                 {[5, 30, 60, 120, 600, 1200, Infinity].map((seconds) => (
                   <button
                     key={String(seconds)}
-                    className={`w-full text-left px-3 py-1 hover:bg-gray-700 hover:text-white ${
-                      nodeExecutionTimeout === seconds * 1000 ? 'bg-gray-700 text-white' : ''
+                    className={`w-full text-left px-3 py-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] ${
+                      nodeExecutionTimeout === seconds * 1000 ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]' : ''
                     }`}
                     onClick={() => {
                       setNodeExecutionTimeout(seconds * 1000);
@@ -314,7 +312,7 @@ const Console: React.FC = () => {
               setLogDropdownOpen((v) => !v);
               setTimeoutDropdownOpen(false);
             }}
-            className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
+            className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm"
             title={tr('Log level filter')}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -322,9 +320,9 @@ const Console: React.FC = () => {
             </svg>
           </button>
           {logDropdownOpen && (
-            <div ref={logDropdownRef} className="absolute right-0 mt-2 w-36 bg-gray-200 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-sm shadow-xl z-50">
+            <div ref={logDropdownRef} className="absolute right-0 mt-2 w-48 bg-[var(--surface)] border border-[var(--border)] rounded-sm shadow-xl z-50">
               {LOG_TYPES.map((item) => (
-                <label key={item.value} className="flex items-center px-3 py-1 cursor-pointer hover:bg-gray-700 hover:text-white">
+                <label key={item.value} className="flex items-center px-3 py-1 cursor-pointer hover:bg-[var(--surface-hi)] hover:text-[var(--text)]">
                   <input
                     type="checkbox"
                     checked={visibleTypes.includes(item.value)}
@@ -340,7 +338,7 @@ const Console: React.FC = () => {
 
           <button
             onClick={handleExportLogs}
-            className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
+            className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm"
             title={tr('Export logs')}
           >
             <Download className="w-4 h-4" />
@@ -348,7 +346,7 @@ const Console: React.FC = () => {
 
           <button
             onClick={toggleConsole}
-            className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
+            className="p-1 hover:bg-[var(--surface-hi)] hover:text-[var(--text)] rounded-sm"
             title={tr('Close console')}
           >
             <X className="w-4 h-4" />
@@ -376,9 +374,9 @@ const Console: React.FC = () => {
           <React.Fragment key={i}>
           {runDivider && (
             <div className="my-1 flex items-center gap-2 select-none" style={{ color: 'var(--text-mute, #9aa4b2)' }}>
-              <span className="flex-1 border-t border-gray-300 dark:border-gray-700" />
+              <span className="flex-1 border-t border-[var(--border)]" />
               <span className="text-[11px] uppercase tracking-wider">{runDivider}</span>
-              <span className="flex-1 border-t border-gray-300 dark:border-gray-700" />
+              <span className="flex-1 border-t border-[var(--border)]" />
             </div>
           )}
           <div
@@ -387,13 +385,13 @@ const Console: React.FC = () => {
                 : msg.type === 'input'
                   ? 'text-blue-600 dark:text-blue-400'
                   : msg.type === 'log'
-                    ? 'text-gray-600 dark:text-gray-400'
+                    ? 'text-[var(--text-2)]'
                     : msg.type === 'flow'
                       ? 'text-yellow-600 dark:text-yellow-400'
                       : 'text-green-600 dark:text-green-400'
               }`}
           >
-            <span className="text-gray-500 shrink-0 pr-2 select-none">
+            <span className="text-[var(--text-3)] shrink-0 pr-2 select-none">
               [{new Date(msg.timestamp).toLocaleTimeString(locale)}] {getScopedLabel(msg)}:
             </span>
             <span

@@ -117,7 +117,7 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
   if (readOnly) return null;
 
   return (
-    <Panel position="top-right">
+    <Panel position="top-right" style={{ maxWidth: 'calc(100% - 24px)' }}>
       <div className="tc-canvas-toolbar" role="toolbar" aria-label={tr('Canvas tools')}>
         {!embedded && (
           <>
@@ -129,8 +129,11 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
         )}
         {/* Debug run inside the editor (outputs land on the nodes). The page
             header's Execute dispatches a recorded server execution instead. */}
-        <ToolButton icon={PlayCircle} label={tr('Run in editor')} onClick={executeFlow} />
-        <ToolButton icon={Square} label={tr('Stop running nodes')} onClick={stopFlow} danger />
+        <button type="button" className="tc-btn ghost" style={{ height: 28, padding: '0 8px', gap: 5 }} onClick={executeFlow}
+          title={tr('Try the flow here: the results show on the nodes and nothing is kept in the history. Execute, at the top, makes a real run.')}>
+          <PlayCircle size={14} />{tr('Test')}
+        </button>
+        <ToolButton icon={Square} label={tr('Stop the test')} onClick={stopFlow} danger />
         <Divider />
         <ToolButton icon={Undo2} label={tr('Undo')} shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo()} />
         <ToolButton icon={Redo2} label={tr('Redo')} shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo()} />

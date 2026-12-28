@@ -4,6 +4,7 @@ import { executionRepository, flowRepository } from '../../data/repositories';
 import { jobs, jobLogBuffers, terminateJobAndChildren, executionSSEListeners, executionNodeStatuses } from '../../domain/execution/nodeExecutor';
 import { loadExecutionLogs, deleteExecutionLogs } from '../../domain/execution/executionLogs';
 import { deleteOutputs, getOutputs, removeOutputs } from '../../domain/execution/executionOutputs';
+import { BadExecutionQuery, executionCounts, executionListQuery } from '../../domain/execution/executionQueries';
 import { artifactChunks } from '../../domain/execution/artifactStore';
 import { zipArchive, ZIP_MAX_BYTES, ZIP_MAX_FILES } from '../../domain/execution/zipStream';
 import { flowFieldsAtCommit } from '../../infra/git/flowCommit';
@@ -19,10 +20,13 @@ const LIST_PROJECTION = { logs: 0, nodes: 0, edges: 0, nodeStatuses: 0 } as cons
 // Fill an execution doc with the fields a detail view needs: logs (from the
 // separate store or the live in-memory buffer) and the node/edge graph
 // (reconstructed from the pinned git commit when not inlined).
-async function hydrateExecution(exec: any): Promise<any> {
+export async function hydrateExecution(exec: any): Promise<any> {
   if (!Array.isArray(exec.logs) || exec.logs.length === 0) {
-    const live = exec.status === 'RUNNING' && exec.jobId ? jobLogBuffers.get(exec.jobId) : null;
-    exec.logs = (live && live.length) ? live : await loadExecutionLogs(exec._id);
+    // A run can be marked as ended (killed, or by GET /:id) before the executor has
+    // stored its logs. The buffer outlives that moment: use it until they are there.
+    const live = (exec.jobId && jobLogBuffers.get(exec.jobId)) || [];
+    const stored = exec.status === 'RUNNING' && live.length ? [] : await loadExecutionLogs(exec._id);
+    exec.logs = stored.length ? stored : live;
   }
   if ((!Array.isArray(exec.nodes) || !exec.nodes.length) && exec.flowCommit) {
     try {
@@ -37,16 +41,7 @@ async function hydrateExecution(exec: any): Promise<any> {
 router.get('/', async (req: Request, res: Response) => {
   try {
     const col = executionRepository;
-    const query: any = {};
-    if (req.query.flowId) query.flowId = req.query.flowId;
-    if (req.query.status) query.status = req.query.status;
-    if (req.query.since) {
-      const since = new Date(req.query.since as string);
-      if (isNaN(since.getTime())) {
-        return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid "since" date' } }) as any;
-      }
-      query.startTime = { $gt: since.toISOString() };
-    }
+    const query = executionListQuery(req.query);
 
     const limit = Math.min(parseInt((req.query.limit as string) || '50', 10) || 50, 500);
     const offset = Math.max(parseInt((req.query.offset as string) || '0', 10) || 0, 0);
@@ -62,6 +57,17 @@ router.get('/', async (req: Request, res: Response) => {
     ]);
 
     res.json({ executions: page, total });
+  } catch (err: any) {
+    if (err instanceof BadExecutionQuery) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: err.message } }) as any;
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
+  }
+});
+
+// Exact counts per status: the client only holds the pages it has loaded.
+// Declared before /:id, which would otherwise take "stats" for an execution id.
+router.get('/stats', async (req: Request, res: Response) => {
+  try {
+    res.json(await executionCounts(req.query.flowId as string | undefined));
   } catch (err: any) {
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
   }

@@ -11,7 +11,7 @@ import { NodeViewSwitch } from '../brick/NodeViewSwitch';
 import { nodeViews, openNodeView } from '../../utils/nodeViews';
 import { useTheme } from '../../context/ThemeContext';
 import { jsSnippets, groovySnippets, batchSnippets, powershellSnippets, pythonSnippets } from '../../utils/monacoSnippets';
-import { configureTypeScript, defineTerminalCobaltTheme, prettierFormat } from './monacoSetup';
+import { configureTypeScript, defineTerminalCobaltTheme, prettierFormat, registerSecretCompletions } from './monacoSetup';
 
 const languageToMonacoLang: Record<string, string> = {
   // jsbackend runs as .mts on Node >= 22.6 (types stripped), so it is edited
@@ -117,6 +117,7 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
       disposablesRef.current.push(p);
     };
     configureTypeScript(monaco);
+    registerSecretCompletions(monaco);
     reg('javascript', jsSnippets);
     reg('typescript', jsSnippets);
     reg('java', groovySnippets);

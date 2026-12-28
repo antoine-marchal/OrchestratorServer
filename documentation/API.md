@@ -141,6 +141,7 @@ Montées sur `/api/v1/executions` ; tout requiert une authentification.
 | Méthode | Chemin | Description |
 |---|---|---|
 | GET | `/executions` | Liste les exécutions (chaque enregistrement porte la `branch` exécutée). Pagination côté base (sort/skip/limit) et filtrage par flux/statut. |
+| GET | `/executions/stats` | Nombre exact d'exécutions, total et par statut. `?flowId=` pour un seul flux. |
 | DELETE | `/executions` | Vide l'historique en masse. **admin seulement.** |
 | DELETE | `/executions/:id` | Supprime une exécution. admin = n'importe laquelle ; operator = uniquement les siennes. |
 | GET | `/executions/:id` | Récupère une exécution ; se répare d'elle-même si son job en mémoire a été perdu. |
@@ -163,13 +164,13 @@ Montées sur `/api/v1/schedules` ; tout requiert une authentification.
 |---|---|---|
 | GET | `/schedules` | Liste les planifications. |
 | POST | `/schedules/cron` | Crée une planification cron. Le corps inclut `flowId`, `cronExpr`, `label`, `enabled`. Optionnel `variantId`+`workerId`+`branch` pour planifier une variante. |
-| POST | `/schedules/event` | Crée une planification événement. Le corps inclut `flowId`, `eventName`, `enabled`. |
+| POST | `/schedules/event` | Crée une planification événement. Le corps inclut `flowId`, `eventName`, `enabled`. Optionnel `sourceFlowId` (ne réagir qu'à ce flux), `filePattern` (ex. `*.csv`) et `variantId`+`workerId`+`branch`. |
 | POST | `/schedules/api-trigger` | Crée un trigger HTTP → renvoie l'URL/token du trigger. Optionnel `variantId`+`workerId`+`branch` (le trigger lance la variante). |
 | PATCH | `/schedules/:id` | Active/désactive/met à jour une planification. |
 | DELETE | `/schedules/:id` | Supprime une planification. |
 | GET | `/schedules/:id/tokens` | Liste les tokens de trigger d'une planification api-trigger. |
 
-Noms d'événements émis par le serveur : `flow.completed`, `flow.failed`, `file.arrived` (dépôt d'un fichier dans `<WORK_DIR>/inbox`).
+Noms d'événements émis par le serveur : `flow.completed`, `flow.failed`, `file.arrived` (dépôt d'un fichier dans `<WORK_DIR>/inbox`). Le flux démarré reçoit l'événement en entrée : `{ event, flowId, flowName, executionId, status, output }` ou `{ event, path, filename }`. Un flux ne se relance jamais lui-même, ni directement ni par l'intermédiaire d'autres flux.
 
 ---
 
@@ -214,7 +215,7 @@ Sans `?wait`, la réponse reste `{ executionId, message, user, triggeredBy }` im
 
 Le token du trigger suffit à autoriser l'exécution. Sans autre information, elle est attribuée au trigger API (adresse IP de l'appelant), comme avant. Un appelant peut **en plus** s'identifier pour que l'exécution soit attribuée à un utilisateur :
 
-- en-tête `Authorization: ApiKey <clé>` (clés créées dans Admin → Users) ou `Authorization: Bearer <jwt>` ;
+- en-tête `Authorization: ApiKey <clé>` (clés créées dans Access) ou `Authorization: Bearer <jwt>` ;
 - ou un ticket SSO `?ticket=ST-…` (nom du paramètre : `ORCHESTRATOR_PROXYAUTH_NAME`), émis par le SSO pour **l'URL exacte du trigger sans le paramètre ticket** (ex. `service=https://orchestrator/api/v1/trigger/<TOKEN>?wait=60`). Il est validé côté serveur, sans redirection.
 
 - ou, derrière un proxy Kerberos (mode GSSAPI), la seule négociation Kerberos : l'exécution est attribuée au login transmis par le proxy (`X-Remote-User`), sans clé (`curl --negotiate -u : …`, `Invoke-RestMethod -UseDefaultCredentials …`). Une clé ou un JWT passe alors dans `X-Orchestrator-Authorization`, pas dans `Authorization`.

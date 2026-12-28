@@ -3,7 +3,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
 import { useTheme } from '../../context/ThemeContext';
-import { configureTypeScript, defineTerminalCobaltTheme, formatSnippet } from './monacoSetup';
+import { configureTypeScript, defineTerminalCobaltTheme, formatSnippet, registerSecretCompletions } from './monacoSetup';
 
 export interface SnippetHandle { format: () => Promise<void> }
 
@@ -55,6 +55,7 @@ export const SnippetEditor: React.FC<Props> = ({ name, value, onChange, label, h
 
   const beforeMount: BeforeMount = monaco => {
     configureTypeScript(monaco);
+    registerSecretCompletions(monaco);
     monacoRef.current = monaco;
     setMonacoTheme(defineTerminalCobaltTheme(monaco, mode));
   };

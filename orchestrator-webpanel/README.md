@@ -177,6 +177,10 @@ The brick is a `jsbackend` node generated from `data.playwright`: the code stays
 
 **Language and first steps** — the interface is in English and French (**Settings**, all roles: automatic, English, Français), saved in the browser. The home page lists the first steps and points at the control to use on each page; **Help** (or `?`) explains the current page. To add a text, write `tr('English text')` and add the same key to `client/src/fr.ts`; a missing key shows its English.
 
+## Shared interface
+
+Orchestrator and the MDM look and behave the same. These files of `client/src` are **identical in both repositories**: `shell.css`, `components/{Shell,Dialog,feedback,Skeleton,Guide,Preferences}.tsx`, `utils/{cronText,failureReason}.ts`. Copy any change to the other one; `server/tests/sharedShell.test.ts` checks it when both repositories are on the machine.
+
 ## Data Files
 
 In NeDB mode, data is stored as append-only JSON files in `<WORK_DIR>/data/`:

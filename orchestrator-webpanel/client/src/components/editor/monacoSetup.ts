@@ -1,5 +1,6 @@
 // Monaco and Prettier set-up shared by the code editors (node code, Playwright scripts).
 import { tr } from '../../i18n';
+import { secretsApi } from '../../api';
 import prettier from 'prettier/standalone';
 import parserBabel from 'prettier/plugins/babel';
 import pluginEstree from 'prettier/plugins/estree';
@@ -11,6 +12,39 @@ import { parseExpression } from '@babel/parser';
 const JSBACKEND_LIB = `declare const input: any;
 declare let output: any;
 `;
+
+let secretNames: { at: number; names: Promise<string[]> } | null = null;
+/** Names of the secrets, read again after a minute. Empty when the user may not list them. */
+function listSecretNames(): Promise<string[]> {
+  if (!secretNames || Date.now() - secretNames.at > 60_000) {
+    secretNames = { at: Date.now(), names: secretsApi.list<any>().then(d => [...new Set<string>((Array.isArray(d) ? d : d.secrets ?? []).map((s: any) => s.name))].filter(n => /^\w+$/.test(n)).sort()).catch(() => []) };
+  }
+  return secretNames.names;
+}
+
+let secretsRegistered = false;
+/** Suggest ${{ secrets.NAME }} in every language a node can be written in. */
+export function registerSecretCompletions(monaco: any): void {
+  if (secretsRegistered) return;
+  secretsRegistered = true;
+  monaco.languages.registerCompletionItemProvider(['javascript', 'typescript', 'java', 'bat', 'powershell', 'python', 'shell', 'plaintext'], {
+    triggerCharacters: ['{', '.'],
+    provideCompletionItems: async (model: any, position: any) => {
+      const line: string = model.getLineContent(position.lineNumber);
+      const typed = /(\$\{?\{?\s*)?(secrets\.)?\w*$/.exec(line.slice(0, position.column - 1))![0];
+      if (!/^\$|^s/i.test(typed)) return { suggestions: [] };
+      const closing = /^\s*\}{0,2}/.exec(line.slice(position.column - 1))![0];
+      const range = {
+        startLineNumber: position.lineNumber, endLineNumber: position.lineNumber,
+        startColumn: position.column - typed.length, endColumn: position.column + (typed.startsWith('$') && closing.includes('}') ? closing.length : 0),
+      };
+      return { suggestions: (await listSecretNames()).map(name => ({
+        label: { label: `secrets.${name}`, description: tr('secret') }, kind: monaco.languages.CompletionItemKind.Constant,
+        insertText: `\${{ secrets.${name} }}`, filterText: `\${{ secrets.${name} }}`, sortText: `1${name}`, range,
+      })) };
+    },
+  });
+}
 
 let tsConfigured = false;
 export function configureTypeScript(monaco: any): void {

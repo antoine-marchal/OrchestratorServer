@@ -33,7 +33,11 @@ export interface OrchestratorFlow {
   artifacts?: FlowArtifact[];
   /** Files, folders or globs of the execution folder saved with each execution. */
   outputs?: string[];
+  /** Cron of the flow itself; `crons` also holds those of its variants. Set by the server. */
   schedule: { cron: string; enabled: boolean; timezone: string } | null;
+  crons?: Array<{ variantId?: string; cron: string; enabled: boolean; timezone: string }>;
+  /** Active triggers besides the crons. Set by the server. */
+  triggers?: { api: number; event: number };
   createdAt: string;
   updatedAt: string;
   lastExecution: {

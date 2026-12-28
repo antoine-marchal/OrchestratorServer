@@ -175,31 +175,29 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
       {/* Create form */}
       {creating && (
         <div className="p-4 rounded-lg" style={{ background: 'var(--bg-2)', border: '1px solid var(--border)' }}>
-          <h3 className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <h3 className="tc-caption" style={{ marginBottom: 12 }}>
             {trx('New {0}', typeLabel(creating))}
           </h3>
           <div className="flex flex-col gap-3">
             {creating === 'cron' && (
-              <div>
-                <label className="text-xs mb-1 block" style={{ color: 'var(--text-3)' }}>{tr('Cron expression')}</label>
-                <input
+              <div className="tc-field">
+                <label htmlFor="schedule-cron">{tr('Cron expression')}</label>
+                <input id="schedule-cron"
                   value={cronExpr}
                   onChange={e => setCronExpr(e.target.value)}
                   placeholder="0 * * * *"
-                  className="w-full px-3 py-1.5 rounded-sm text-xs font-mono"
-                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                  className="tc-input mono"
                 />
               </div>
             )}
             {creating === 'event' && (
-              <div>
-                <label className="text-xs mb-1 block" style={{ color: 'var(--text-3)' }}>{tr('Event name')}</label>
-                <input
+              <div className="tc-field">
+                <label htmlFor="schedule-event">{tr('Event name')}</label>
+                <input id="schedule-event"
                   value={eventName}
                   onChange={e => setEventName(e.target.value)}
                   placeholder={tr('e.g. file.arrived')}
-                  className="w-full px-3 py-1.5 rounded-sm text-xs font-mono"
-                  style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                  className="tc-input mono"
                 />
               </div>
             )}
@@ -208,14 +206,13 @@ const SchedulePanel: React.FC<SchedulePanelProps> = ({ flowId }) => {
                 {tr('A unique trigger URL will be generated. Append /PARAM to pass PARAM into the first node.')}
               </p>
             )}
-            <div>
-              <label className="text-xs mb-1 block" style={{ color: 'var(--text-3)' }}>{tr('Description (optional)')}</label>
-              <input
+            <div className="tc-field">
+              <label htmlFor="schedule-description">{tr('Description (optional)')}</label>
+              <input id="schedule-description"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 placeholder={tr('What triggers this?')}
-                className="w-full px-3 py-1.5 rounded-sm text-xs"
-                style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
+                className="tc-input"
               />
             </div>
             <div className="flex gap-2 justify-end">

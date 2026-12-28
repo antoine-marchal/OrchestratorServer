@@ -49,19 +49,20 @@ export function useGuideSteps(): GuideStep[] {
       id: 'schedule', title: tr('Make it run by itself'), to: flow ? `/flows/${flow.id}` : '/flows', here: at('/flows'), done: seen.includes('schedule') || flows.some(f => f.schedule), manual: true,
       blocked: canManageSchedules ? undefined : tr('An administrator sets the schedules.'),
       why: tr('Every night, every hour, or when another application calls: nobody has to press the button.'),
-      idle: tr('Open a flow: the clock at the top right opens its schedule.'),
-      spots: [{ at: 'flow-schedule', text: tr('Open the schedule: a time table (cron) or an address that other applications can call.') }],
+      idle: tr('Open a flow: "Triggers", under its name, opens its schedule.'),
+      spots: [{ at: 'flow-schedule', text: tr('Open the triggers: a time table, an event, or an address that other applications can call.') }],
     },
   ];
 }
 
 const HELP: Array<[string, PageHelp]> = [
   ['/home', { title: tr('Home'), what: tr('What needs your attention, what is running, and the activity of the platform.'), can: [tr('Open a failed run to read its logs, or run it again.'), tr('Change the period of the statistics.'), tr('Go back to your latest flows.')] }],
-  ['/flows/', { title: tr('Flow'), what: tr('One flow: its runs, and the editor where its nodes are connected.'), can: [tr('Add nodes and connect them in the Edit tab.'), tr('Run it, and select a run to read its logs.'), tr('Choose the worker, the git branch and the schedule at the top right.'), tr('Right-click the canvas or a node for the available actions.')] }],
-  ['/flows', { title: tr('Flows'), what: tr('Every flow, grouped by namespace, with its last run and its schedule.'), can: [tr('Create a flow or import a .or file.'), tr('Run or schedule a flow from its line.'), tr('Right-click a line for more actions.')] }],
+  ['/flows/', { title: tr('Flow'), what: tr('One flow: its runs, and the editor where its nodes are connected.'), can: [tr('Add nodes and connect them in the Edit tab.'), tr('Run it, and select a run to read its logs.'), tr('Choose the worker, the git branch and the triggers under its name.'), tr('Right-click the canvas or a node for the available actions.')] }],
+  ['/flows', { title: tr('Flows'), what: tr('Every flow, grouped by namespace, with its last run and its triggers.'), can: [tr('Create a flow or import a .or file.'), tr('Run or schedule a flow from its line.'), tr('Right-click a line, or use its "…" button, for every action.')] }],
   ['/executions', { title: tr('Executions'), what: tr('Every run of every flow, newest first.'), can: [tr('Filter by status, or on the heading of a column.'), tr('Open a run to read its logs and download its files.'), tr('Run it again on the same worker and branch.')] }],
   ['/workers', { title: tr('Workers'), what: tr('The machines that run flows. Without any, flows run on the server.'), can: [tr('See which ones are online.'), tr('Group them and choose who may use them.'), tr('Assign one to a flow from the page of the flow.')] }],
-  ['/admin', { title: tr('Admin'), what: tr('Accounts, secrets and the connections shared by all flows.'), can: [tr('Keep passwords and keys in secrets: flows read them by name.'), tr('Create an account or an API key.'), tr('Connect an MDM and the AI assistant.')] }],
-  ['/settings', { title: tr('Settings'), what: tr('Your own preferences in this browser.'), can: [tr('Change the language and the theme.'), tr('Bring back the first steps.')] }],
+  ['/secrets', { title: tr('Secrets'), what: tr('Passwords and keys, encrypted. Flows read them by name.'), can: [tr('Copy the reference of a secret and paste it in the code of a node.'), tr('In the code editor, type "secrets" to choose one.'), tr('Limit a secret to one worker.')] }],
+  ['/access', { title: tr('Access'), what: tr('Who may sign in, and with which role.'), can: [tr('Create an account and choose its role.'), tr('Create an API key for an application.')] }],
+  ['/settings', { title: tr('Settings'), what: tr('Your preferences in this browser, and the connections of the platform for administrators.'), can: [tr('Change the language and the theme.'), tr('Connect an MDM and the AI assistant.'), tr('Press Ctrl+K on any page to go anywhere or run a flow.'), tr('Bring back the first steps.')] }],
 ];
 export const pageHelp = (path: string): PageHelp | null => HELP.find(([p]) => (p.endsWith('/') ? path.startsWith(p) : path === p))?.[1] ?? null;

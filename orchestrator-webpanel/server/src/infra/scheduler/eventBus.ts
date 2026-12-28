@@ -2,6 +2,11 @@ import { EventEmitter } from 'events';
 import fs from 'fs';
 import path from 'path';
 
+// Nodes run from scripts written in the inbox too (see domain/execution/nodeExecutor.ts).
+// Taken for arrivals, they would start flows whose own nodes write more of them.
+export const isOwnInboxFile = (name: string): boolean =>
+  name.endsWith('.stop') || /^node_(groovy|batch|jsbackend|ps|python|sh)_[^.]+\./.test(name);
+
 class OrchestratorEventBus extends EventEmitter {
   private inboxWatcher: fs.FSWatcher | null = null;
   // Debounce per filename — fs.watch can fire 'rename' twice for one create,
@@ -16,7 +21,7 @@ class OrchestratorEventBus extends EventEmitter {
 
     this.inboxWatcher = fs.watch(dir, (eventType, filename) => {
       // `filename` can be null on some platforms — skip, we can't act on it.
-      if (eventType !== 'rename' || !filename || filename.endsWith('.stop')) return;
+      if (eventType !== 'rename' || !filename || isOwnInboxFile(filename.toString())) return;
       const name = filename.toString();
       const existing = this.debounce.get(name);
       if (existing) clearTimeout(existing);

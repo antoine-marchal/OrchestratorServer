@@ -1,4 +1,5 @@
 import { tr } from '../../i18n';
+import { toast } from '../../components/feedback';
 import type { Node } from '../../types/xyflow';
 
 import { FlowState, Session } from '../types';
@@ -92,7 +93,7 @@ export async function saveFlow(sessionStore: SessionStoreGetter): Promise<void> 
     URL.revokeObjectURL(url);
   } catch (error) {
     console.error('Error saving flow:', error);
-    alert(tr('Error saving flow: {0}', error instanceof Error ? error.message : String(error)));
+    toast.err(tr('Error saving flow: {0}', error instanceof Error ? error.message : String(error)));
   }
 }
 
@@ -116,7 +117,7 @@ export async function loadFlow(sessionStore: SessionStoreGetter): Promise<void> 
 
       // Validate file extension
       if (!file.name.toLowerCase().endsWith('.or')) {
-        alert(tr('Please select a valid .or file'));
+        toast.err(tr('Please select a valid .or file'));
         resolve();
         return;
       }
@@ -154,7 +155,7 @@ export async function loadFlow(sessionStore: SessionStoreGetter): Promise<void> 
         resolve();
       } catch (error) {
         console.error('Error loading flow:', error);
-        alert(tr('Error loading flow: {0}', error instanceof Error ? error.message : String(error)));
+        toast.err(tr('Error loading flow: {0}', error instanceof Error ? error.message : String(error)));
         resolve();
       }
     };

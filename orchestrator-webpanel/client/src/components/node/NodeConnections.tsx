@@ -16,14 +16,14 @@ const SortableConnectionItem: React.FC<ConnectionItemProps> = ({ id, label, onRe
 
   return (
     <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="flex items-center gap-2 py-1">
-      <GripVertical className="w-3 h-3 text-gray-400 cursor-grab" />
-      <span className="text-xs text-gray-400">{label}</span>
+      <GripVertical className="w-3 h-3 text-[var(--text-3)] cursor-grab" />
+      <span className="text-xs text-[var(--text-2)]">{label}</span>
       <button
         onClick={(e) => {
           e.stopPropagation();
           onRemove();
         }}
-        className="p-1 hover:bg-gray-700 rounded-sm"
+        className="p-1 hover:bg-[var(--surface-hi)] rounded-sm"
       >
         <X className="w-3 h-3 text-red-400" />
       </button>
@@ -70,7 +70,7 @@ export const NodeConnections: React.FC<NodeConnectionsProps> = ({
         className={`w-3 h-3 ${type === 'input' ? 'bg-blue-500!' : 'bg-green-500!'}`}
       />
       <div className={type === 'input' ? 'ml-6' : 'mr-6 text-right'}>
-        <span className="text-xs text-gray-400">{type === 'input' ? tr('Inputs:') : tr('Outputs:')}</span>
+        <span className={type === 'input' ? 'tc-caption' : 'tc-caption justify-end'}>{type === 'input' ? tr('Inputs:') : tr('Outputs:')}</span>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}

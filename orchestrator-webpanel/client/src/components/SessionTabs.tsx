@@ -1,6 +1,7 @@
 import { tr } from '../i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSessionStore } from '../store/sessionStore';
+import { ask } from './feedback';
 import { leaveOpenPanel } from '../store/uiStore';
 import { useFlowLibraryStore } from '../store/flowLibraryStore';
 import { sanitizeNodesForSave, sanitizeEdgesForSave } from '../utils/flowSanitize';
@@ -76,8 +77,8 @@ const SortableTab: React.FC<SortableTabProps> = ({
     e.persist?.();
     menu.open(e, [
       { label: tr('Rename'), icon: Edit2, onSelect: () => onEdit(e) },
-      { label: isMain ? tr('Unset main session') : tr('Set as main session'), icon: Star, onSelect: () => onSetMain(e) },
-      ...(canClose ? ['separator' as const, { label: tr('Close session'), icon: X, danger: true, disabled: isLoading, onSelect: () => onClose(e) }] : []),
+      { label: isMain ? tr('No longer the main flow') : tr('Use as the main flow…'), icon: Star, onSelect: () => onSetMain(e) },
+      ...(canClose ? ['separator' as const, { label: tr('Close tab'), icon: X, danger: true, disabled: isLoading, onSelect: () => onClose(e) }] : []),
     ], session.name);
   };
 
@@ -107,10 +108,10 @@ const SortableTab: React.FC<SortableTabProps> = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-center min-w-0 max-w-xs px-3 py-2 mr-1 rounded-t-lg cursor-pointer transition-colors dark:text-gray-200 ${
+      className={`flex items-center min-w-0 max-w-xs px-3 py-2 mr-1 rounded-t-lg cursor-pointer transition-colors text-[var(--text)] ${
         isActive
-          ? 'bg-white dark:bg-gray-700 border-t border-l border-r border-gray-300 dark:border-gray-600'
-          : 'bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500'
+          ? 'bg-[var(--surface)] border-t border-l border-r border-[var(--border-strong)]'
+          : 'bg-[var(--surface-2)] hover:bg-[var(--surface-hi)]'
       }`}
       onClick={onSwitch}
       onContextMenu={openMenu}
@@ -123,7 +124,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
         className="mr-2 cursor-grab active:cursor-grabbing"
         onClick={(e) => e.stopPropagation()}
       >
-        <GripVertical size={12} className="text-gray-400" />
+        <GripVertical size={12} className="text-[var(--text-3)]" />
       </div>
 
       {isEditing ? (
@@ -133,7 +134,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
           onChange={(e) => onNameChange(e.target.value)}
           onBlur={onSaveEdit}
           onKeyDown={handleKeyPress}
-          className="flex-1 bg-transparent border-none outline-hidden text-sm min-w-0"
+          className="tc-input flex-1" style={{ height: 24 }}
           autoFocus
           onClick={(e) => e.stopPropagation()}
         />
@@ -146,18 +147,18 @@ const SortableTab: React.FC<SortableTabProps> = ({
       <div className="flex items-center ml-2">
         <button
           onClick={onEdit}
-          className="p-1 hover:bg-gray-400 dark:hover:bg-gray-400 rounded-sm opacity-60 hover:opacity-100 transition-opacity"
-          title={tr('Rename session')}
+          className="p-1 hover:bg-[var(--surface-hi)] rounded-sm opacity-60 hover:opacity-100 transition-opacity"
+          title={tr('Rename')} aria-label={tr('Rename')}
         >
           <Edit2 size={12} />
         </button>
 
         <button
           onClick={onSetMain}
-          className={`p-1 hover:bg-gray-400 dark:hover:bg-gray-400 rounded transition-opacity ml-1 ${
+          className={`p-1 hover:bg-[var(--surface-hi)] rounded transition-opacity ml-1 ${
             isMain ? 'opacity-100' : 'opacity-60 hover:opacity-100'
           }`}
-          title={isMain ? tr('Unset main session') : tr('Set as main session (loaded on Run Flow)')}
+          title={isMain ? tr('Main flow: what Execute and the triggers run') : tr('Use as the main flow…')} aria-label={isMain ? tr('No longer the main flow') : tr('Use as the main flow…')}
           style={isMain ? { color: 'var(--accent-text)' } : undefined}
         >
           <Star size={12} fill={isMain ? 'currentColor' : 'none'} />
@@ -167,7 +168,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
           <button
             onClick={onClose}
             className="p-1 hover:bg-red-400 dark:hover:bg-red-400 rounded-sm opacity-60 hover:opacity-100 transition-opacity ml-1"
-            title={tr('Close session')}
+            title={tr('Close tab')} aria-label={tr('Close tab')}
             disabled={isLoading}
           >
             <X size={12} />
@@ -290,12 +291,12 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
 
 
   const handleCreateSession = async () => {
-    if (leaveOpenPanel()) await createSession(undefined, flowId);
+    if (await leaveOpenPanel()) await createSession(undefined, flowId);
   };
 
   const handleCloseSession = async (sessionId: string, event: React.MouseEvent) => {
     event.stopPropagation();
-    if (sessionId === activeSessionId && !leaveOpenPanel()) return;
+    if (sessionId === activeSessionId && !await leaveOpenPanel()) return;
     await closeSession(sessionId);
   };
 
@@ -305,8 +306,15 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
     setEditingName(currentName);
   };
 
-  const handleSetMain = (sessionId: string, event: React.MouseEvent) => {
+  const handleSetMain = async (sessionId: string, event: React.MouseEvent) => {
     event.stopPropagation();
+    const target = sessions.find(x => x.id === sessionId);
+    // It replaces what Execute and the triggers run, for everyone.
+    if (flowId && target && !target.isMain && !await ask({
+      title: tr('Make "{0}" the main flow?', target.name),
+      body: tr('Its content replaces the flow that Execute and the triggers run. The replaced one stays in the version history.'),
+      action: tr('Replace the main flow'), danger: true,
+    })) return;
     setMainSession(sessionId);
     // After toggle, if this session is now the main one, push its flow content
     // to the server flow definition so cron / API triggers / Execute run it.
@@ -362,10 +370,10 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
       : tr('Backend unreachable');
 
   return (
-    <div className={`flex items-center min-w-0 ${compact ? 'w-full flex-1 bg-white dark:bg-gray-900 border-0' : 'bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700'} px-2 py-1 overflow-x-auto`}>
+    <div className={`flex items-center min-w-0 ${compact ? 'w-full flex-1 bg-[var(--bg)] border-0' : 'bg-[var(--bg-2)] border-b border-[var(--border)]'} px-2 py-1 overflow-x-auto`}>
       {/* Backend Address Input + connection indicator */}
-      <div className={`${compact ? 'hidden' : 'flex'} items-center mr-2 px-3 py-1 bg-white dark:bg-gray-700 rounded-sm border border-gray-300 dark:border-gray-600`}>
-        <Server size={14} className="mr-2 text-gray-500 dark:text-gray-400" />
+      <div className={`${compact ? 'hidden' : 'flex'} items-center mr-2 shrink-0 text-[var(--text-2)]`}>
+        <Server size={14} className="mr-2 text-[var(--text-3)] shrink-0" />
         <input
           type="text"
           value={backendAddress}
@@ -373,7 +381,7 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
           onBlur={handleBackendAddressBlur}
           onKeyPress={handleBackendAddressKeyPress}
           placeholder="localhost:3000"
-          className="bg-transparent border-none outline-hidden text-sm w-40 text-gray-700 dark:text-gray-200"
+          className="tc-input" style={{ width: 180 }}
           title={tr('Backend server address')}
         />
         <span
@@ -386,9 +394,9 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
           password field outside a form (also enables Enter-to-submit). */}
       <form
         onSubmit={(e) => e.preventDefault()}
-        className={`${compact ? 'hidden' : 'flex'} items-center mr-4 px-3 py-1 bg-white dark:bg-gray-700 rounded-sm border border-gray-300 dark:border-gray-600`}
+        className={`${compact ? 'hidden' : 'flex'} items-center mr-4 shrink-0 text-[var(--text-2)]`}
       >
-        <KeyRound size={14} className="mr-2 text-gray-500 dark:text-gray-400 shrink-0" />
+        <KeyRound size={14} className="mr-2 text-[var(--text-3)] shrink-0" />
         <input
           type={showApiKey ? 'text' : 'password'}
           value={apiKey}
@@ -398,12 +406,12 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
           placeholder={tr('API key')}
           autoComplete="off"
           name="orchestrator-api-key"
-          className="bg-transparent border-none outline-hidden text-sm w-32 text-gray-700 dark:text-gray-200"
+          className="tc-input" style={{ width: 144 }}
           title={tr('Server API key (shown in backend console)')}
         />
         <button
           onClick={() => setShowApiKey(v => !v)}
-          className="ml-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xs"
+          className="tc-icon-btn ml-1"
           title={showApiKey ? tr('Hide key') : tr('Show key')}
         >
           {showApiKey ? '●' : '○'}
@@ -427,7 +435,7 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
               isMain={!!(session as any).isMain}
               isEditing={editingSessionId === session.id}
               editingName={editingName}
-              onSwitch={() => { if (session.id !== activeSessionId && leaveOpenPanel()) switchSession(session.id); }}
+              onSwitch={async () => { if (session.id !== activeSessionId && await leaveOpenPanel()) switchSession(session.id); }}
               onClose={(e) => handleCloseSession(session.id, e)}
               onEdit={(e) => handleEditSession(session.id, session.name, e)}
               onSetMain={(e) => handleSetMain(session.id, e)}
@@ -443,12 +451,12 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
 
       <button
         onClick={handleCreateSession}
-        className="flex items-center px-3 py-2 ml-1 rounded-t-lg bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors"
-        title={tr('Create new session')}
+        className="flex items-center px-3 py-2 ml-1 rounded-t-lg bg-[var(--surface-2)] hover:bg-[var(--surface-hi)] text-[var(--text)] transition-colors"
+        title={tr('Open an empty tab to draw a sub-flow')}
         disabled={isLoading}
       >
-        <Plus size={14} className="dark:text-gray-200" />
-        <span className="ml-1 text-sm dark:text-gray-200">{tr('New')}</span>
+        <Plus size={14} />
+        <span className="ml-1 text-sm">{tr('New sub-flow')}</span>
       </button>
 
       {/* Hero title */}

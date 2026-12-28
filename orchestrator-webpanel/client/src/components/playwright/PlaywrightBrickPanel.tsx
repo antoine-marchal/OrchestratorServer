@@ -2,6 +2,7 @@ import { tr, trx } from '../../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppWindow, Fingerprint, Globe, ListOrdered, Loader, LogOut, MonitorSmartphone, Rocket, Stethoscope } from 'lucide-react';
 import { secretsApi } from '../../api';
+import { ask } from '../feedback';
 import { Check, Choice, Section, ValueInput , brickMsg } from '../brick/brickUi';
 import { BrickPanel, type BrickSection, type BrickThen } from '../brick/BrickPanel';
 import type { NodeView } from '../../utils/nodeViews';
@@ -57,9 +58,9 @@ export const PlaywrightBrickPanel: React.FC<Props> = ({ initial, onSubmit, onSwi
   const hasUrl = !!cfg.url.value.trim();
   const fallback = `Playwright${describeUrl(cfg) ? ` · ${cfg.url.kind === 'const' ? describeUrl(cfg) : 'page'}` : ''}`;
 
-  const chooseTemplate = (id: string) => {
+  const chooseTemplate = async (id: string) => {
     const t = PW_TEMPLATES.find(x => x.id === id)!;
-    if (cfg.steps !== pristineSteps.current && cfg.steps.length && !confirm(tr('Replace the steps with the template “{0}”?', t.label))) return;
+    if (cfg.steps !== pristineSteps.current && cfg.steps.length && !await ask({ title: tr('Replace the steps with the template “{0}”?', t.label), action: tr('Replace'), danger: true })) return;
     setTemplate(id);
     const built = t.build();
     pristineSteps.current = built.steps!;

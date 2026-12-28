@@ -7,12 +7,13 @@ import {
   Activity,
   AlertCircle,
   Bot,
-  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Clock, FolderOutput,
+  Copy,
+  FolderOutput,
+  FolderPen,
   Download,
   Edit3,
   GanttChartSquare,
@@ -22,7 +23,10 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  RotateCcw,
   Search,
+  TextCursorInput,
+  Zap,
   StopCircle,
   Trash2,
 } from 'lucide-react';
@@ -36,11 +40,19 @@ import { useSessionStore } from '../../store/sessionStore';
 import { apiClient, executionsApi, usersApi } from '../../api';
 import StatusBadge from './StatusBadge';
 import ScheduleModal from './ScheduleModal';
+import { OlderRuns } from './OlderRuns';
+import { useRunHistory } from '../../hooks/useRunHistory';
 import { ExecutionFilesButton } from './ExecutionFilesButton';
 import { OutputPathsDialog } from './OutputPathsDialog';
 import { TransferModal } from './TransferModal';
 import ArtifactsPanel from './ArtifactsPanel';
-import ExportOrButton from './ExportOrButton';
+import { RunFailure } from './RunFailure';
+import { WorkerSelect, workerName } from './WorkerSelect';
+import { deleteFlowAsking, exportItems } from './flowActions';
+import { ask, copyText, toast } from '../feedback';
+import { useContextMenu } from '../ContextMenu';
+import { runTarget, useRunActions } from '../../hooks/useRunActions';
+import { describeCron } from '../../utils/cronText';
 import FlowEditor from '../FlowEditor';
 import SessionTabs from '../SessionTabs';
 import { leaveOpenPanel } from '../../store/uiStore';
@@ -108,22 +120,14 @@ const SIDEBAR_COLS = [EXEC_COLS.id, EXEC_COLS.status, EXEC_COLS.trigger, EXEC_CO
 const SIDEBAR_PILLS = [EXEC_COLS.status, EXEC_COLS.trigger, EXEC_COLS.by, EXEC_COLS.branch, EXEC_COLS.worker, EXEC_COLS.started, EXEC_COLS.duration];
 
 const LOG_TYPE_DEFS = [
-  { key: 'input',  label: tr('INPUT'),  color: '#60a5fa' },
-  { key: 'log',    label: tr('LOG'),    color: '#6b7280' },
-  { key: 'output', label: tr('OUTPUT'), color: '#4ade80' },
-  { key: 'error',  label: tr('ERROR'),  color: 'var(--err)' },
-  { key: 'flow',   label: tr('FLOW'),   color: '#f59e0b' },
+  { key: 'input',  label: tr('Input'),  color: 'var(--accent-text)' },
+  { key: 'log',    label: tr('Log'),    color: 'var(--text-2)' },
+  { key: 'output', label: tr('Output'), color: 'var(--ok)' },
+  { key: 'error',  label: tr('Error'),  color: 'var(--err)' },
+  { key: 'flow',   label: tr('Flow'),   color: 'var(--warn)' },
 ] as const;
 
-function logTypeColor(type: string): string {
-  switch (type) {
-    case 'input':  return '#60a5fa';
-    case 'output': return '#4ade80';
-    case 'error':  return 'var(--err)';
-    case 'flow':   return '#f59e0b';
-    default:       return '#6b7280';
-  }
-}
+const logTypes = new Map<string, typeof LOG_TYPE_DEFS[number]>(LOG_TYPE_DEFS.map(t => [t.key, t]));
 
 function getNodeDepth(nodeId: string | null | undefined, parentMap: Map<string, string>): number {
   if (!nodeId) return 0;
@@ -200,33 +204,26 @@ const ResizeHandle: React.FC<{ height: number; setHeight: (h: number) => void; t
   );
 };
 
-const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; onSelectExec: (id: string) => void }> = ({
+const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; onSelectExec: (id: string) => void; onOpenNode?: (nodeId: string) => void }> = ({
   flow,
   highlightId,
   onSelectExec,
+  onOpenNode,
 }) => {
   const flowId = flow.id;
-  const { executions, killExecution, clearExecutions, deleteExecution, renameExecution, syncBackendExecutions, fetchExecutionDetail, flows } = useFlowLibraryStore();
-  const { canEdit, isAdmin, role, login } = useAuth();
+  const { executions, clearExecutions, renameExecution, syncBackendExecutions, fetchExecutionDetail, flows } = useFlowLibraryStore();
+  const { isAdmin } = useAuth();
+  const runs = useRunActions(id => { void history.refresh(); if (selectedId === id) setSelectedId(null); });
+  const canDeleteExec = runs.canDelete;
+  const menu = useContextMenu();
   const flowExecs = executions.filter(e => e.flowId === flowId);
   const { filters: execFilters, setFilter: setExecFilter, clearAll: clearExecFilters } = useFilters();
   const shownExecs = applyFilters(flowExecs, SIDEBAR_COLS, execFilters);
+  const history = useRunHistory({ flowId, statuses: execFilters.status?.kind === 'facet' ? execFilters.status.values : [] });
+  // Every filter but the status only sees the runs already loaded.
+  const partialFilter = Object.keys(execFilters).some(k => k !== 'status');
   const pillProps = { rows: flowExecs, cols: SIDEBAR_COLS, filters: execFilters, setFilter: setExecFilter };
 
-  // Admins delete any execution; operators only ones they triggered. Mirrors
-  // the server rule in routes/executions.ts.
-  const canDeleteExec = (exec: { triggeredUser?: string | null; status: string }) =>
-    exec.status !== 'RUNNING' && (isAdmin || (role === 'operator' && !!login && exec.triggeredUser === login));
-
-  const handleDeleteExec = async (execId: string) => {
-    if (!confirm(tr('Delete this execution? This cannot be undone.'))) return;
-    try {
-      await deleteExecution(execId);
-      if (selectedId === execId) setSelectedId(null);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Delete failed'));
-    }
-  };
   // Panel visibility + sizes persist across reloads (per-user, localStorage).
   const [showGraph, setShowGraph] = usePersistedState('showGraph', true);
   const [showTimeline, setShowTimeline] = usePersistedState('showTimeline', false);
@@ -280,6 +277,8 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
   // flight — drives a small loading state in the log pane so a slow fetch shows
   // a spinner instead of a premature "No logs yet…".
   const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsAttempt, setLogsAttempt] = useState(0);
   const logRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -296,16 +295,21 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
   }, [selectedId]);
 
   // Executions are listed metadata-only; pull the heavy detail (logs + graph)
-  // when one is opened. RUNNING ones keep refreshing via the per-exec poller.
+  // when one is opened. RUNNING ones keep refreshing via the per-exec poller, but the
+  // list may be the first to say that a run ended, and it carries no logs: read the
+  // detail again at the end, or a very fast run stays with what it had when opened.
+  const selectedStatus = flowExecs.find(e => e.id === selectedId)?.status;
+  const selectedEnded = !!selectedStatus && selectedStatus !== 'RUNNING' && selectedStatus !== 'QUEUED';
   useEffect(() => {
     if (!selectedId) return;
     let cancelled = false;
     setLogsLoading(true);
+    setLogsError(null);
     fetchExecutionDetail(selectedId)
-      .catch(() => {})
+      .catch(err => { if (!cancelled) setLogsError(err instanceof Error ? err.message : tr('Unknown error')); })
       .finally(() => { if (!cancelled) setLogsLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedId, fetchExecutionDetail]);
+  }, [selectedId, selectedEnded, fetchExecutionDetail, logsAttempt]);
 
   // Live-tail executions while the user is on this tab. This catches executions
   // started by cron / API triggers (anything not initiated from this browser),
@@ -452,7 +456,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      await syncBackendExecutions(flowId);
+      await Promise.all([syncBackendExecutions(flowId), history.refresh()]);
     } finally {
       setIsRefreshing(false);
     }
@@ -463,14 +467,16 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
     if (!selectedExec || isExporting) return;
     setIsExporting(true);
     // Pull the freshest logs before building the file — the in-store copy may be
-    // a stale/windowed snapshot, and a still-running exec keeps appending. Fall
-    // back to whatever's already in the store if the refetch fails.
+    // a stale/windowed snapshot, and a still-running exec keeps appending.
     let logs = selectedExec.logs || [];
     try {
       const d: any = await executionsApi.get(selectedExec.id);
       if (Array.isArray(d?.logs)) logs = d.logs;
-    } catch { /* offline / transient — export the cached logs */ }
-    finally { setIsExporting(false); }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      if (!logs.length) { toast.err(tr('The logs could not be loaded: {0}', reason)); return; }
+      if (!await ask({ title: tr('Export an incomplete log?'), body: tr('The full log could not be loaded ({0}). Only the {1} lines already on this page can be exported.', reason, logs.length), action: tr('Export these lines') })) return;
+    } finally { setIsExporting(false); }
     // eslint-disable-next-line no-control-regex
     const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
     const lines = logs.map(log => {
@@ -491,6 +497,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
     URL.revokeObjectURL(url);
   };
 
+  if (flowExecs.length === 0 && (history.counts ? history.counts.total > 0 : !history.error)) return <SkCode lines={9} />;
   if (flowExecs.length === 0) {
     return (
       <div className="h-full flex flex-col items-center justify-center gap-3" style={{ color: 'var(--text-3)' }}>
@@ -502,6 +509,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
 
   return (
     <div className="h-full flex overflow-hidden">
+      {menu.element}
       <div className="shrink-0 overflow-auto" style={{ width: execListWidth, borderColor: 'var(--border)' }}>
         <div className="sticky top-0 z-10 px-3 py-2 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2">
@@ -519,8 +527,8 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
               filtered={Object.keys(execFilters).length > 0}
               isAdmin={isAdmin}
               canDelete={canDeleteExec}
-              onClearAll={async () => { await clearExecutions(flowId); setSelectedId(null); }}
-              onDeleted={(ids) => { if (selectedId && ids.includes(selectedId)) setSelectedId(null); }}
+              onClearAll={async () => { await clearExecutions(flowId); setSelectedId(null); await history.refresh(); }}
+              onDeleted={(ids) => { void history.refresh(); if (selectedId && ids.includes(selectedId)) setSelectedId(null); }}
               style={{ flex: 1, justifyContent: 'center', height: 30, fontSize: 11 }}
             />
           </div>
@@ -539,9 +547,9 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
             {SIDEBAR_PILLS.map(c => <FilterPill key={c.key} col={c} {...pillProps} />)}
           </div>
           <ActiveFilters cols={SIDEBAR_COLS.filter(c => c.key !== 'id')} filters={execFilters} setFilter={setExecFilter}
-            clearAll={clearExecFilters} total={flowExecs.length} shown={shownExecs.length} />
+            clearAll={clearExecFilters} total={partialFilter ? flowExecs.length : history.counts?.total ?? flowExecs.length} shown={partialFilter ? shownExecs.length : Math.max(history.total ?? 0, shownExecs.length)} />
         </div>
-        {shownExecs.length === 0 && (
+        {shownExecs.length === 0 && !history.loading && (
           <div style={{ padding: '16px 14px', fontSize: 12, color: 'var(--text-2)' }}>
             {trx('No executions match these filters · {0}', <button className="tc-filter-link" onClick={clearExecFilters}>{tr('clear filters')}</button>)}
           </div>
@@ -550,6 +558,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
           <div
             key={exec.id}
             onClick={() => handleSelect(exec.id)}
+            onContextMenu={e => menu.open(e, runs.items(exec), exec.displayName || exec.id)}
             style={{
               padding: '10px 14px',
               borderBottom: '1px solid var(--border)',
@@ -561,10 +570,10 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
             <div className="flex items-center justify-between mb-1">
               <StatusBadge status={exec.status} size="sm" />
               <div className="flex items-center gap-1">
-                <ExecutionFilesButton exec={exec} canDelete={exec.status !== 'RUNNING' && canDeleteExec(exec)} />
-                {exec.status === 'RUNNING' && canEdit && (
+                <ExecutionFilesButton exec={exec} canDelete={canDeleteExec(exec)} />
+                {runs.canKill(exec) && (
                   <button
-                    onClick={e => { e.stopPropagation(); killExecution(exec.id); }}
+                    onClick={e => { e.stopPropagation(); runs.kill(exec.id); }}
                     className="tc-btn danger" style={{ height: 22, padding: '0 8px', fontSize: 11 }}
                   >
                     <StopCircle className="w-3 h-3" />{tr('Kill')}
@@ -572,7 +581,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                 )}
                 {canDeleteExec(exec) && (
                   <button
-                    onClick={e => { e.stopPropagation(); handleDeleteExec(exec.id); }}
+                    onClick={e => { e.stopPropagation(); void runs.remove(exec); }}
                     className="tc-icon-btn danger" title={tr('Delete execution')}
                     style={{ height: 22, padding: '0 6px' }}
                   >
@@ -603,6 +612,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
             </div>
           </div>
         ))}
+        <OlderRuns history={history} partial={partialFilter} />
       </div>
 
       <ResizeHandleV width={execListWidth} setWidth={setExecListWidth} />
@@ -631,28 +641,36 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                 }}
                 title={tr('Execution id: {0}', selectedExec.id)}
               />
-              <ExecutionFilesButton key={selectedExec.id} exec={selectedExec} canDelete={selectedExec.status !== 'RUNNING' && canDeleteExec(selectedExec)} />
+              <ExecutionFilesButton key={selectedExec.id} exec={selectedExec} canDelete={canDeleteExec(selectedExec)} />
+              {runs.canRerun(selectedExec) && (
+                <button className="tc-btn tc-run-tool" onClick={() => runs.rerun(selectedExec)} disabled={runs.rerunningId === selectedExec.id}
+                  title={tr('Same worker and branch: {0}. Runs the current version of that branch.', runTarget(selectedExec))}>
+                  <RotateCcw size={13} className={runs.rerunningId === selectedExec.id ? 'animate-spin' : ''} />{tr('Re-run')}
+                </button>
+              )}
               <button
                 onClick={() => setShowGraph(g => !g)}
-                className={`tc-icon-btn${showGraph ? ' active' : ''}`}
+                className="tc-btn ghost tc-run-tool"
+                aria-pressed={showGraph}
                 title={showGraph ? tr('Hide flow graph') : tr('Show flow graph')}
               >
-                <GitBranch size={14} />
+                <GitBranch size={13} />{tr('Graph')}
               </button>
               <button
                 onClick={() => setShowTimeline(t => !t)}
-                className={`tc-icon-btn${showTimeline ? ' active' : ''}`}
+                className="tc-btn ghost tc-run-tool"
+                aria-pressed={showTimeline}
                 title={showTimeline ? tr('Hide timeline') : tr('Show execution timeline (Gantt)')}
               >
-                <GanttChartSquare size={14} />
+                <GanttChartSquare size={13} />{tr('Timeline')}
               </button>
               <button
                 onClick={exportSelectedLogs}
                 disabled={isExporting}
-                className="tc-icon-btn"
+                className="tc-btn ghost tc-run-tool"
                 title={tr('Export logs (fetches the complete log first)')}
               >
-                {isExporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                {isExporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}{tr('Logs')}
               </button>
               {selectedExec.status === 'RUNNING' && (
                 <span className="ml-auto flex items-center gap-1 text-xs" style={{ color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}>
@@ -660,6 +678,19 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                 </span>
               )}
             </div>
+
+            {selectedExec.status === 'FAILED' && !logsLoading && (() => {
+              const last = [...(selectedExec.logs || [])].reverse().find(l => l.type === 'error' && l.nodeId);
+              const id = last?.nodeId;
+              return (
+                <RunFailure
+                  exec={selectedExec}
+                  nodeName={id ? nodeNameMap.get(id) : undefined}
+                  onOpenNode={id && onOpenNode && flow.nodes.some(n => n.id === id) ? () => onOpenNode(id) : undefined}
+                  onOnlyLogs={last ? () => { setSelectedRun(null); setSelectedNodeId(scopeKeyOf(last)); } : undefined}
+                />
+              );
+            })()}
 
             {(() => {
               const hasNodes = execNodes.length > 0;
@@ -813,9 +844,17 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                         (logsLoading && (selectedExec.logs?.length ?? 0) === 0) ? (
                           <SkCode lines={9} />
                         ) : (
-                          <p style={{ color: 'var(--text-3)', fontStyle: 'italic' }}>
-                            {(selectedExec.logs?.length ?? 0) === 0 ? tr('No logs yet...') : tr('No logs match the current filters')}
-                          </p>
+                          logsError && !selectedExec.logs?.length ? (
+                            <p role="alert" style={{ color: 'var(--err)' }}>
+                              {tr('The logs could not be loaded: {0}', logsError)}{' '}
+                              <button className="tc-filter-link" onClick={() => setLogsAttempt(n => n + 1)}>{tr('Retry')}</button>
+                            </p>
+                          ) : (
+                            <p style={{ color: 'var(--text-3)', fontStyle: 'italic' }}>
+                              {selectedExec.logs?.length ? tr('No logs match the current filters')
+                                : selectedExec.status === 'RUNNING' || selectedExec.status === 'QUEUED' ? tr('No logs yet...') : tr('This run wrote no logs.')}
+                            </p>
+                          )
                         )
                       ) : (
                         <div className="space-y-0.5">
@@ -838,7 +877,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                             const repeatMeta = !!prev &&
                               formatLogTimestamp(prev.timestamp) === formatLogTimestamp(log.timestamp) &&
                               prev.nodeId === log.nodeId;
-                            const typeColor = logTypeColor(log.type);
+                            const { color: typeColor, label } = logTypes.get(log.type) ?? logTypes.get('log')!;
                             const nodeName = log.nodeId ? (nodeNameMap.get(log.nodeId) ?? log.nodeId) : null;
                             const depth = getNodeDepth(log.nodeId, parentMap);
                             const isFlowMarker = log.type === 'flow' && typeof log.message === 'string' && log.message.startsWith('[flow] ');
@@ -849,7 +888,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                                 key={i}
                                 className="grid gap-x-4 leading-5"
                                 style={{
-                                  gridTemplateColumns: '148px 108px 52px minmax(0,1fr)',
+                                  gridTemplateColumns: '148px 108px 76px minmax(0,1fr)',
                                   alignItems: 'baseline',
                                   paddingLeft: depth * 14,
                                 }}
@@ -867,12 +906,7 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
                                 >
                                   {nodeName ?? ''}
                                 </span>
-                                <span
-                                  className="select-none uppercase font-medium"
-                                  style={{ color: typeColor, fontSize: 11, letterSpacing: '0.06em' }}
-                                >
-                                  {log.type === 'input' ? tr('INPUT') : log.type === 'output' ? tr('OUTPUT') : log.type === 'error' ? tr('ERROR') : log.type === 'flow' ? tr('FLOW') : tr('LOG')}
-                                </span>
+                                <span className="tc-caption select-none" style={{ color: typeColor }}>{label}</span>
                                 {isFlowMarker && log.nodeId ? (
                                   <div
                                     className="flex items-center gap-1 min-w-0 cursor-pointer select-none"
@@ -921,12 +955,13 @@ const ExecutionsTab: React.FC<{ flow: OrchestratorFlow; highlightId?: string; on
 // (autosave here, manual version in FlowEditor, set-main in SessionTabs) strips
 // the exact same transient UI/run state.
 
-const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
+const EditorTab: React.FC<{ flow: OrchestratorFlow; openNodeId?: string | null; onNodeOpened?: () => void }> = ({ flow, openNodeId, onNodeOpened }) => {
   const { nodes, edges } = useFlowStore();
   const { sessions, activeSessionId, createSession, switchSession, updateActiveFlowState, getCanonicalSession } = useSessionStore();
   const { updateFlow, updateFlowLocal } = useFlowLibraryStore();
 
-  const [saveState, setSaveState] = useState<'idle' | 'saved'>('idle');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const saveError = useFlowLibraryStore(s => s.saveErrors[flow.id]);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initializedRef = useRef<string | null>(null);
@@ -1019,32 +1054,65 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
     return () => clearInterval(t);
   }, [flow.id]);
 
+  // The edit waiting for the autosave delay. Leaving the canvas sends it at once:
+  // the delay is there to group keystrokes, not to lose the last one.
+  const pendingSave = useRef<(() => void) | null>(null);
+  useEffect(() => () => pendingSave.current?.(), [flow.id]);
+  // Changes discarded: drop the edit still waiting too, and let the server's version in (effect above).
+  const discards = useFlowLibraryStore(s => s.discards[flow.id]);
+  useEffect(() => {
+    if (!discards) return;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    pendingSave.current = null;
+    const canonical = getCanonicalSession(flow.id);
+    if (canonical) lastSyncedRef.current = normContent(canonical.flowState.nodes || [], canonical.flowState.edges || []);
+  }, [discards]);
+
   useEffect(() => {
     if (!hydratedRef.current) return;
     // Only the canonical session's edits propagate to the library flow
     // definition. A child flow-node editor session never overwrites the flow.
     const canonical = getCanonicalSession(flow.id);
-    if (!canonical || canonical.id !== activeSessionId) return;
+    if (!canonical || canonical.id !== activeSessionId) { pendingSave.current?.(); return; }
 
     // Skip work entirely when nothing the server cares about changed — e.g. the
     // edit was a selection/drag-highlight. This is the main guard against the
     // "saves on every click" churn: no fingerprint change => no timer, no PUT.
     const fingerprint = normContent(nodes, edges);
-    if (fingerprint === lastSyncedRef.current) return;
+    if (fingerprint === lastSyncedRef.current) { pendingSave.current = null; return; }
 
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
-    autosaveTimer.current = setTimeout(() => {
+    const save = () => {
+      pendingSave.current = null;
       // Persist sanitized content only (no transient UI/run state).
       const cleanNodes = sanitizeNodesForSave(nodes);
       const cleanEdges = sanitizeEdgesForSave(edges);
       lastSyncedRef.current = normContent(cleanNodes, cleanEdges);
-      updateFlow(flow.id, { nodes: cleanNodes, edges: cleanEdges });
-      setSaveState('saved');
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-      saveTimer.current = setTimeout(() => setSaveState('idle'), 2000);
-    }, 800);
+      setSaveState('saving');
+      void updateFlow(flow.id, { nodes: cleanNodes, edges: cleanEdges }).then(ok => {
+        setSaveState(ok ? 'saved' : 'idle'); // refused: saveError tells it, until a save goes through
+        if (saveTimer.current) clearTimeout(saveTimer.current);
+        if (ok) saveTimer.current = setTimeout(() => setSaveState('idle'), 2000);
+      });
+    };
+    pendingSave.current = save;
+    autosaveTimer.current = setTimeout(save, 800);
     return () => { if (autosaveTimer.current) clearTimeout(autosaveTimer.current); };
   }, [nodes, edges, activeSessionId]);
+
+  // A node asked for from a run: opened once the flow's own tab is there to show it.
+  useEffect(() => {
+    if (!openNodeId) return;
+    const t = setInterval(() => {
+      const canonical = hydratedRef.current ? useSessionStore.getState().getCanonicalSession(flow.id) : null;
+      if (!canonical) return;
+      clearInterval(t);
+      if (useSessionStore.getState().activeSessionId !== canonical.id) switchSession(canonical.id);
+      useSessionStore.getState().openNodeEditor(openNodeId);
+      onNodeOpened?.();
+    }, 50);
+    return () => clearInterval(t);
+  }, [openNodeId, flow.id]);
 
   const handleArtifactDownload = async (a: { name: string; sha?: string }) => {
     if (!a.sha) return;
@@ -1078,7 +1146,13 @@ const EditorTab: React.FC<{ flow: OrchestratorFlow }> = ({ flow }) => {
       <div className="shrink-0 flex items-center justify-between px-3 py-1.5 border-b" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
         <SessionTabs flowId={flow.id} compact />
         <div className="flex items-center gap-2 ml-3 shrink-0">
-          {saveState === 'saved' && (
+          {saveState === 'saving' ? (
+            <span style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>{tr('Saving…')}</span>
+          ) : saveError !== undefined ? (
+            <span className="flex items-center gap-1" title={saveError} style={{ color: 'var(--err)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
+              <AlertCircle size={12} />{tr('Not saved')}
+            </span>
+          ) : saveState === 'saved' && (
             <span className="flex items-center gap-1 text-xs" style={{ color: 'var(--ok)', fontFamily: 'var(--font-mono)', fontSize: 11 }}>
               <CheckCircle2 size={12} />{tr('Saved')}
             </span>
@@ -1130,7 +1204,7 @@ const FlowDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { flows, loaded, deleteFlow, executeFlow, updateFlow } = useFlowLibraryStore();
+  const { flows, loaded, executeFlow, updateFlow } = useFlowLibraryStore();
   const { workers: serverWorkers } = useServerWorkers();
   const { canEdit, isViewer, isAdmin, canManageSchedules, role, login } = useAuth();
 
@@ -1143,7 +1217,8 @@ const FlowDetail: React.FC = () => {
   // Flow whose output paths are being chosen: going to another flow closes the dialog.
   const [outputsFor, setOutputsFor] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [openNodeId, setOpenNodeId] = useState<string | null>(null);
+  const menu = useContextMenu();
   const [renamingName, setRenamingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
   const [renamingNs, setRenamingNs] = useState(false);
@@ -1178,8 +1253,17 @@ const FlowDetail: React.FC = () => {
     }
   }, [tabParam, rawTabParam]);
 
-  const switchTab = (tab: TabId) => {
-    if (!leaveOpenPanel()) return;
+  // "Triggers of …" asked for from the palette
+  useEffect(() => {
+    if (!searchParams.has('triggers')) return;
+    if (canManageSchedules) setShowSchedule(true);
+    const p = new URLSearchParams(searchParams);
+    p.delete('triggers');
+    setSearchParams(p, { replace: true });
+  }, [searchParams]);
+
+  const switchTab = async (tab: TabId) => {
+    if (!await leaveOpenPanel()) return;
     setActiveTab(tab);
     const p = new URLSearchParams(searchParams);
     p.set('tab', tab);
@@ -1188,6 +1272,7 @@ const FlowDetail: React.FC = () => {
 
   const handleExecute = async () => {
     if (!id) return;
+    if (activeTab === 'edit' && !await leaveOpenPanel()) return; // it goes to the run: settings not applied would be lost
     setRunning(true);
     try {
       // Flush any pending editor edits to the server BEFORE dispatching.
@@ -1205,7 +1290,10 @@ const FlowDetail: React.FC = () => {
       const canonical = activeTab === 'edit' ? useSessionStore.getState().getCanonicalSession(id) : null;
       if (canonical) {
         const fs = canonical.flowState;
-        await updateFlow(id, { nodes: sanitizeNodesForSave(fs.nodes || []), edges: sanitizeEdgesForSave(fs.edges || []) });
+        // Running now would silently run the previous version.
+        if (!await updateFlow(id, { nodes: sanitizeNodesForSave(fs.nodes || []), edges: sanitizeEdgesForSave(fs.edges || []) })) {
+          throw new Error(tr('The flow was not run, because its latest changes could not be saved: {0}', useFlowLibraryStore.getState().saveErrors[id] ?? ''));
+        }
       }
       const execId = await executeFlow(id);
       const p = new URLSearchParams(searchParams);
@@ -1214,27 +1302,10 @@ const FlowDetail: React.FC = () => {
       setSearchParams(p, { replace: true });
       setActiveTab('executions');
     } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Execution failed'));
+      toast.err(err, tr('Execution failed'));
     } finally {
       setRunning(false);
     }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteConfirm) {
-      setDeleteConfirm(true);
-      setTimeout(() => setDeleteConfirm(false), 3000);
-      return;
-    }
-    if (!id) return;
-    deleteFlow(id);
-    navigate('/flows');
-  };
-
-  const handleScheduleSave = async (schedule: { cron: string; enabled: boolean; timezone: string } | null) => {
-    if (!id) return;
-    updateFlow(id, { schedule: schedule ?? undefined });
-    setShowSchedule(false);
   };
 
   const handleExecSelect = (execId: string) => {
@@ -1259,10 +1330,27 @@ const FlowDetail: React.FC = () => {
     ...(!isViewer ? [{ id: 'edit' as TabId, label: tr('Edit'), icon: Edit3 }] : []),
   ];
 
+  const otherTriggers = (flow.crons?.filter(c => c.variantId && c.enabled).length ?? 0) + (flow.triggers?.api ?? 0) + (flow.triggers?.event ?? 0);
+  const triggersText = flow.schedule
+    ? `${describeCron(flow.schedule.cron)}${flow.schedule.enabled ? '' : tr(' · paused')}${otherTriggers ? ` +${otherTriggers}` : ''}`
+    : otherTriggers ? tr('{0} active', otherTriggers) : tr('none');
+  const triggersTitle = flow.schedule ? `${flow.schedule.cron} · ${flow.schedule.timezone}` : tr('When this flow starts by itself');
+  const moreItems = () => [
+    ...(canEditThisFlow ? [
+      { label: tr('Rename'), icon: TextCursorInput, onSelect: () => { setNameValue(flow.name); setRenamingName(true); } },
+      { label: tr('Change namespace'), icon: FolderPen, onSelect: () => { setNsValue(flow.namespace || 'default'); setRenamingNs(true); } },
+      'separator' as const,
+    ] : []),
+    ...exportItems(flow),
+    { label: tr('Copy flow id'), icon: Copy, onSelect: () => void copyText(flow.id) },
+    ...(canEditThisFlow ? ['separator' as const, { label: tr('Delete flow…'), icon: Trash2, danger: true, onSelect: () => { void deleteFlowAsking(flow).then(ok => { if (ok) navigate('/flows'); }); } }] : []),
+  ];
+
   return (
     <div className="h-full flex flex-col" style={{ background: 'var(--bg)' }}>
-      <div className="shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
-        <div className="px-5 py-3 flex items-center gap-3">
+      {menu.element}
+      <div className="shrink-0" style={{ background: 'var(--bg-2)' }}>
+        <div className="tc-detail-bar">
           <button
             onClick={() => navigate('/flows')}
             className="tc-btn ghost"
@@ -1329,113 +1417,12 @@ const FlowDetail: React.FC = () => {
               )}
               {activeTab === 'executions' && flow.lastExecution && <StatusBadge status={flow.lastExecution.status} />}
             </div>
-            {assignedWorker && (
-              <div className="flex items-center gap-2 mt-0.5">
-                <div style={{
-                  width: 6, height: 6, borderRadius: '50%',
-                  background: assignedWorker.status === 'online' ? 'var(--ok)' : 'var(--text-mute)',
-                }} />
-                <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-3)' }}>
-                  {assignedWorker.name}{assignedWorker.status !== 'online' ? tr(' · offline') : ''}
-                </span>
-              </div>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
-            {canManageSchedules && (
-              <button
-                onClick={() => setShowSchedule(true)}
-                data-guide="flow-schedule"
-                aria-label={tr('Schedule')}
-                className="tc-btn ghost"
-                title={flow.schedule ? flow.schedule.cron : tr('Schedule')}
-                style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }}
-              >
-                <Clock size={14} />
-              </button>
-            )}
-            {canEditThisFlow && (
-              <button
-                onClick={() => setOutputsFor(flow.id)}
-                className="tc-btn ghost"
-                aria-label={tr('Output files to keep')}
-                title={flow.outputs?.length ? tr('Output files kept with each run: {0}', flow.outputs.join(', ')) : tr('Choose files to keep with each run')}
-                style={{ height: 28, minWidth: 28, padding: '0 6px', gap: 5, justifyContent: 'center', ...(flow.outputs?.length ? { color: 'var(--accent-text)' } : {}) }}
-              >
-                <FolderOutput size={14} />
-                {!!flow.outputs?.length && <span style={{ font: '11px var(--font-mono)' }}>{flow.outputs.length}</span>}
-              </button>
-            )}
-            <ExportOrButton flow={flow} className="tc-btn ghost" style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }} />
-            {canEdit && (
-              <button
-                onClick={handleDelete}
-                aria-label={deleteConfirm ? tr('Click again to delete this flow') : tr('Delete flow')}
-                title={deleteConfirm ? tr('Click again to delete this flow') : tr('Delete flow')}
-                className={`tc-btn${deleteConfirm ? ' danger' : ' ghost'}`}
-                style={{ height: 28, width: 28, padding: 0, justifyContent: 'center' }}
-              >
-                {deleteConfirm ? <AlertTriangle size={14} /> : <Trash2 size={14} />}
-              </button>
-            )}
-            {canEditThisFlow && (() => {
-              // Only workers the user may run on (plus the currently-assigned one
-              // so the select still reflects reality). See canUseWorker.
-              const usableWorkers = serverWorkers.filter(w => canUseWorker(w, role, login) || w._id === flow.workerId);
-              const grouped = usableWorkers.reduce((acc, w) => {
-                const g = w.group || '';
-                (acc[g] = acc[g] || []).push(w);
-                return acc;
-              }, {} as Record<string, typeof usableWorkers>);
-              const ungrouped = grouped[''] || [];
-              const namedGroups = Object.keys(grouped).filter(k => k !== '').sort();
-              return (
-                <select
-                  value={flow.workerId || ''}
-                  onChange={(e) => updateFlow(flow.id, { workerId: e.target.value })}
-                  title={tr('Run this flow on')}
-                  style={{
-                    height: 28, padding: '0 8px', borderRadius: 6,
-                    background: 'var(--bg-2)', color: 'var(--text)',
-                    border: '1px solid var(--border)', fontSize: 12,
-                    fontFamily: 'var(--font-mono)', cursor: 'pointer', maxWidth: 180,
-                  }}
-                >
-                  <option value="">{tr('Local (server)')}</option>
-                  {ungrouped.map(w => (
-                    <option key={w._id} value={w._id}>
-                      {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
-                    </option>
-                  ))}
-                  {namedGroups.map(g => (
-                    <optgroup key={g} label={g}>
-                      {(grouped[g] || []).map(w => (
-                        <option key={w._id} value={w._id}>
-                          {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              );
-            })()}
-            {canEditThisFlow && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }} title={tr('Active git branch')}>
-                <GitBranch size={13} style={{ color: 'var(--text-3)' }} />
-                <BranchSelect
-                  flowId={flow.id}
-                  activeBranch={flow.activeBranch}
-                  onChanged={() => useFlowLibraryStore.getState().loadAll()}
-                  style={{
-                    height: 28, padding: '0 8px', borderRadius: 6,
-                    background: 'var(--bg-2)', color: 'var(--text)',
-                    border: '1px solid var(--border)', fontSize: 12,
-                    fontFamily: 'var(--font-mono)', cursor: 'pointer', maxWidth: 160,
-                  }}
-                />
-              </div>
-            )}
+            <button type="button" className="tc-btn ghost" style={{ height: 28 }} aria-haspopup="menu" onClick={e => menu.openBelow(e, moreItems(), flow.name)}>
+              {tr('More')}<ChevronDown size={13} />
+            </button>
             {canEdit && canRunFlow && (
               <button
                 onClick={handleExecute}
@@ -1468,21 +1455,48 @@ const FlowDetail: React.FC = () => {
               </button>
             );
           })}
+          <div className="tc-flow-facts">
+            <label className="fact">
+              <span className="k">{tr('Runs on')}</span>
+              {assignedWorker && <span className={`tc-worker-dot ${assignedWorker.status === 'online' ? '' : 'off'}`} />}
+              {canEditThisFlow
+                ? <WorkerSelect className="" value={flow.workerId} workers={serverWorkers} label={tr('Run this flow on')} onChange={workerId => updateFlow(flow.id, { workerId })} />
+                : <span className="v">{workerName(serverWorkers, flow.workerId)}</span>}
+            </label>
+            <label className="fact">
+              <span className="k">{tr('Branch')}</span>
+              {canEditThisFlow
+                ? <BranchSelect flowId={flow.id} activeBranch={flow.activeBranch} onChanged={() => useFlowLibraryStore.getState().loadAll()} />
+                : <span className="v">{flow.activeBranch || 'main'}</span>}
+            </label>
+            {canManageSchedules ? (
+              <button type="button" className="fact" data-guide="flow-schedule" title={triggersTitle} onClick={() => setShowSchedule(true)}>
+                <Zap size={12} /><span className="k">{tr('Triggers')}</span><span className="v">{triggersText}</span>
+              </button>
+            ) : <span className="fact" title={triggersTitle}><Zap size={12} /><span className="k">{tr('Triggers')}</span><span className="v">{triggersText}</span></span>}
+            {canEditThisFlow && (
+              <button type="button" className="fact" onClick={() => setOutputsFor(flow.id)}
+                title={flow.outputs?.length ? tr('Output files kept with each run: {0}', flow.outputs.join(', ')) : tr('Choose files to keep with each run')}>
+                <FolderOutput size={12} /><span className="k">{tr('Files kept')}</span><span className="v">{flow.outputs?.length || tr('none')}</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden">
         {activeTab === 'executions' && (
-          <ExecutionsTab flow={flow} highlightId={highlightExec} onSelectExec={handleExecSelect} />
+          <ExecutionsTab flow={flow} highlightId={highlightExec} onSelectExec={handleExecSelect}
+            onOpenNode={canEditThisFlow ? id => { setOpenNodeId(id); switchTab('edit'); } : undefined} />
         )}
-        {activeTab === 'edit' && <EditorTab flow={flow} />}
+        {activeTab === 'edit' && <EditorTab flow={flow} openNodeId={openNodeId} onNodeOpened={() => setOpenNodeId(null)} />}
       </div>
 
       {outputsFor === flow.id && (
         <OutputPathsDialog flow={flow} machine={assignedWorker ? tr('worker {0}', assignedWorker.name) : flow.workerId ? tr('the worker') : tr('the server')} onClose={() => setOutputsFor(null)} />
       )}
       {showSchedule && (
-        <ScheduleModal flow={flow} onClose={() => setShowSchedule(false)} onSave={handleScheduleSave} />
+        <ScheduleModal flow={flow} onClose={() => setShowSchedule(false)} onSaved={() => useFlowLibraryStore.getState().loadAll()} />
       )}
     </div>
   );

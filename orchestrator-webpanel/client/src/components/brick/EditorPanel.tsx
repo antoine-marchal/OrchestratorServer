@@ -7,6 +7,7 @@ import { ArrowLeft, Play, Square } from 'lucide-react';
 import { useFlowStore } from '../../store/sessionFlowStore';
 import { useUIStore } from '../../store/uiStore';
 import { NodeRunOutput } from '../editor/NodeRunOutput';
+import { ask } from '../feedback';
 
 interface Props {
   name: string;
@@ -18,7 +19,7 @@ interface Props {
   /** Leave the panel; unsaved work was confirmed as lost. */
   onClose: () => void;
   /** Before a run: save what is on screen. False when it cannot be. */
-  beforeRun: () => boolean;
+  beforeRun: () => boolean | Promise<boolean>;
   /** Left and right parts of the header, around the run button. */
   heading: React.ReactNode;
   tools?: React.ReactNode;
@@ -32,8 +33,11 @@ export const EditorPanel: React.FC<Props> = ({ name, nodeId, dirty, onSave, onCl
   const node = nodeId ? nodes.find(n => n.id === nodeId) : undefined;
   const running = !!nodeId && !!nodeLoading?.[nodeId];
 
-  const close = () => {
-    if (dirty && !confirm(nodeId ? tr('Discard the changes made in this panel?') : tr('Discard this new node?'))) return false;
+  const close = async () => {
+    if (dirty && !await ask({
+      title: nodeId ? tr('Discard the changes made in this panel?') : tr('Discard this new node?'),
+      action: tr('Discard'), danger: true,
+    })) return false;
     onClose();
     return true;
   };
@@ -56,10 +60,10 @@ export const EditorPanel: React.FC<Props> = ({ name, nodeId, dirty, onSave, onCl
     return () => covered.forEach(c => c.removeAttribute('inert'));
   }, []);
 
-  const run = () => {
+  const run = async () => {
     if (!nodeId) return;
     if (running) { stopNodeExecution(nodeId); return; }
-    if (beforeRun()) setTimeout(() => executeNode(nodeId), 0);
+    if (await beforeRun()) setTimeout(() => executeNode(nodeId), 0);
   };
 
   return (

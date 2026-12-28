@@ -1,6 +1,6 @@
 import { tr } from './i18n';
 import React, { useEffect } from 'react';
-import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { HashRouter, Routes, Route, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import AppLayout from './components/flows/AppLayout';
 import FlowsList from './components/flows/FlowsList';
 import FlowDetail from './components/flows/FlowDetail';
@@ -10,6 +10,7 @@ import AdminLayout from './components/admin/AdminLayout';
 import Dashboard from './components/dashboard/Dashboard';
 import SettingsPage from './components/SettingsPage';
 import LoginPage from './components/LoginPage';
+import { useAuth } from './hooks/useAuth';
 import { getJwt, setJwt } from './utils/apiClient';
 import { useSessionStore } from './store/sessionStore';
 import { useFlowLibraryStore } from './store/flowLibraryStore';
@@ -87,6 +88,15 @@ const PrivateRoute: React.FC<{ element: React.ReactElement }> = ({ element }) =>
   return getJwt() ? element : <SsoGate />;
 };
 
+/** Accounts are for administrators; the others find what concerns them in the settings. */
+const Accounts: React.FC = () => (useAuth().canManageUsers ? <AdminLayout key="access" section="users" /> : <Navigate to="/settings" replace />);
+
+/** Links made before the connections moved to the settings and the accounts to their own page. */
+const OldAdmin: React.FC = () => {
+  const tab = useSearchParams()[0].get('tab');
+  return <Navigate to={tab === 'mdm' || tab === 'ai' ? `/settings?tab=${tab}` : '/access'} replace />;
+};
+
 function App() {
   const { loadSessions } = useSessionStore();
   const { loadAll, resumePolling, startScheduler } = useFlowLibraryStore();
@@ -100,7 +110,7 @@ function App() {
   }, []);
 
   return (
-    <HashRouter>
+    <HashRouter useTransitions={false}>{/* a click shows the next page at once, not when it is ready */}
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/" element={<PrivateRoute element={<Navigate to="/home" replace />} />} />
@@ -111,7 +121,9 @@ function App() {
           <Route path="/executions" element={<ExecutionsList />} />
           <Route path="/workers" element={<WorkersPanel />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/admin" element={<AdminLayout />} />
+          <Route path="/secrets" element={<AdminLayout key="secrets" section="secrets" />} />
+          <Route path="/access" element={<Accounts />} />
+          <Route path="/admin" element={<OldAdmin />} />
         </Route>
         <Route path="/editor" element={<Navigate to="/flows" replace />} />
         <Route path="*" element={<Navigate to="/home" replace />} />

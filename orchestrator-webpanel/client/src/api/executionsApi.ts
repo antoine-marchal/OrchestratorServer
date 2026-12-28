@@ -4,6 +4,8 @@ import { apiClient } from './http';
 export const executionsApi = {
   get: <T = any>(id: string): Promise<T> => apiClient.get(`/api/v1/executions/${id}`),
   list: <T = any>(query = ''): Promise<T> => apiClient.get(`/api/v1/executions${query}`),
+  /** Exact counts on the server, whatever the list has loaded. */
+  stats: (flowId?: string): Promise<ExecutionCounts> => apiClient.get(`/api/v1/executions/stats${flowId ? `?flowId=${encodeURIComponent(flowId)}` : ''}`),
   kill: <T = any>(id: string): Promise<T> => apiClient.post(`/api/v1/executions/${id}/kill`),
   rename: <T = any>(id: string, displayName: string): Promise<T> => apiClient.patch(`/api/v1/executions/${id}`, { displayName }),
   remove: <T = any>(id: string): Promise<T> => apiClient.delete(`/api/v1/executions/${encodeURIComponent(id)}`),
@@ -18,6 +20,8 @@ export const executionsApi = {
 
 /** A file saved with an execution; `name` is its path in the execution folder. */
 export interface OutputFile { name: string; sha: string; size: number }
+
+export interface ExecutionCounts { total: number; byStatus: Record<string, number> }
 
 export interface BulkDeleteResult {
   deleted: number;

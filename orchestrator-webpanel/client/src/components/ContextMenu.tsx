@@ -34,9 +34,14 @@ export function useContextMenu() {
     if (!visible.some((it) => typeof it === 'object' && 'onSelect' in it)) return;
     setMenu({ x: e.clientX, y: e.clientY, items: visible, label });
   }, []);
+  /** The same menu from a button, under it. */
+  const openBelow = useCallback((e: React.MouseEvent<HTMLElement>, items: ContextMenuItem[], label?: string) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    open({ preventDefault: () => e.preventDefault(), stopPropagation: () => e.stopPropagation(), clientX: r.left, clientY: r.bottom + 4 } as MouseEvent, items, label);
+  }, [open]);
   const close = useCallback(() => setMenu(null), []);
   const element = menu ? <ContextMenu {...menu} onClose={close} /> : null;
-  return { open, close, element, isOpen: !!menu };
+  return { open, openBelow, close, element, isOpen: !!menu };
 }
 
 export const ContextMenu: React.FC<ContextMenuState & { onClose: () => void }> = ({ x, y, items, label, onClose }) => {

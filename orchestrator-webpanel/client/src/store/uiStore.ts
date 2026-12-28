@@ -17,9 +17,12 @@ interface UIStore {
   /** Playwright brick whose scripts are being edited one by one. */
   playwrightScriptNodeId: string | null;
   setPlaywrightScriptNodeId: (id: string | null) => void;
+  /** Ctrl+K palette. */
+  paletteOpen: boolean;
+  setPaletteOpen: (open: boolean) => void;
   /** Set by the panel open over the canvas: closes it, unless the user keeps unsaved work. */
-  closePanel: (() => boolean) | null;
-  setClosePanel: (fn: (() => boolean) | null) => void;
+  closePanel: (() => Promise<boolean>) | null;
+  setClosePanel: (fn: (() => Promise<boolean>) | null) => void;
 }
 
 export const useUIStore = create<UIStore>((set) => ({
@@ -31,9 +34,11 @@ export const useUIStore = create<UIStore>((set) => ({
   setPlaywrightNodeId: (id) => set({ playwrightNodeId: id }),
   playwrightScriptNodeId: null,
   setPlaywrightScriptNodeId: (id) => set({ playwrightScriptNodeId: id }),
+  paletteOpen: false,
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   closePanel: null,
   setClosePanel: (closePanel) => set({ closePanel }),
 }));
 
 /** Before showing something else in place of the canvas. False: the user stays on the open panel. */
-export const leaveOpenPanel = (): boolean => useUIStore.getState().closePanel?.() ?? true;
+export const leaveOpenPanel = async (): Promise<boolean> => useUIStore.getState().closePanel?.() ?? true;

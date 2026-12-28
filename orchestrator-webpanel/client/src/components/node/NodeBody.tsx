@@ -96,10 +96,10 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
     // shown verbatim — it must not track the node's title (issue 3).
     const kind = data.linkedSessionId ? 'session' : data.flowRef ? 'flowRef' : 'embedded';
     const headerLabel = kind === 'session'
-      ? (linkedSession ? tr('Linked Session') : tr('Linked Session (closed)'))
+      ? (linkedSession ? tr('Linked sub-flow') : tr('Linked sub-flow (closed)'))
       : kind === 'flowRef' ? tr('Library Flow') : 'Flow';
     const displayName = kind === 'session'
-      ? (linkedSession?.name || tr('closed session'))
+      ? (linkedSession?.name || tr('closed sub-flow'))
       : kind === 'flowRef' ? (data.flowRef as string) : (data.label || tr('Unlinked Flow'));
 
     return (

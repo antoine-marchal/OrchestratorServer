@@ -401,7 +401,7 @@ export function validateConfig(c: MdmBrickConfig): MdmProblem[] {
   const add = (section: MdmSection, text: string) => out.push({ section, text });
   const d = MDM_ACTIONS.find(a => a.id === c.action);
   if (!c.connectionId) add('connection', 'Choose an MDM.');
-  if (c.mode === 'jsbackend' && c.connectionId && !c.secretName) add('connection', 'Backend JS needs an API key secret on the MDM connection (Admin → MDM).');
+  if (c.mode === 'jsbackend' && c.connectionId && !c.secretName) add('connection', 'Backend JS needs an API key secret on the MDM connection (Settings → MDM).');
   if (c.timeout && !(Number(c.timeout) > 0)) add('connection', 'The time limit is a number of seconds.');
   if (!d) { add('action', `Unknown action "${c.action}".`); return out; }
   if (d.needsEntity && !c.entity) add('action', 'Choose an entity.');

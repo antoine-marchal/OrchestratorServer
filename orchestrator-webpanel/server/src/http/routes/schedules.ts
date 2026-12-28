@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
+import path from 'path';
 import { randomUUID as uuidv4 } from 'crypto';
 import { scheduleRepository, triggerTokenRepository } from '../../data/repositories';
 import { nowUid } from '../../domain/execution/nodeExecutor';
 import { register as registerCron, unregister as unregisterCron } from '../../infra/scheduler/cronScheduler';
+import { serverTimezone } from '../../domain/scheduleSummary';
 import { requireRole } from '../middleware/rbac';
 
 const router = Router();
@@ -23,7 +25,7 @@ router.get('/', async (req: Request, res: Response) => {
     const query: any = {};
     if (req.query.flowId) query.flowId = req.query.flowId;
     const schedules = await col.find(query);
-    res.json({ schedules, total: schedules.length });
+    res.json({ schedules, total: schedules.length, serverTimezone: serverTimezone(), inbox: path.join(process.env.ORCHESTRATOR_WORK_DIR || process.cwd(), 'inbox') });
   } catch (err: any) {
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });
   }
@@ -54,13 +56,16 @@ router.post('/cron', async (req: Request, res: Response) => {
 
 // Create event-based schedule
 router.post('/event', async (req: Request, res: Response) => {
-  const { flowId, eventName, label, enabled = true } = req.body;
+  const { flowId, eventName, label, enabled = true, sourceFlowId, filePattern, variantId, workerId, branch } = req.body;
   if (!flowId || !eventName) return res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'flowId and eventName required' } }) as any;
   try {
     const col = scheduleRepository;
     const now = new Date().toISOString();
     const schedule: any = {
       _id: uuidv4(), flowId, type: 'event', eventName, label: label || eventName,
+      ...(sourceFlowId ? { sourceFlowId: String(sourceFlowId) } : {}),
+      ...(filePattern?.trim() ? { filePattern: String(filePattern).trim() } : {}),
+      ...(variantId ? { variantId, workerId: workerId || '', branch: branch || 'main' } : {}),
       createdBy: (req as any).user?._id || 'system', enabled,
       createdAt: now, updatedAt: now,
     };

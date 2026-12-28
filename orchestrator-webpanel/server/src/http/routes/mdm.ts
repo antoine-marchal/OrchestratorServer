@@ -53,7 +53,7 @@ async function authFor(c: any, req: Request): Promise<string | null> {
   if (c.secretName) {
     const { values } = await resolveSecretValues([c.secretName]);
     if (values[c.secretName]) return `ApiKey ${values[c.secretName]}`;
-    throw ApiError.badRequest(`Secret "${c.secretName}" does not exist: create it in Admin → Secrets.`);
+    throw ApiError.badRequest(`Secret "${c.secretName}" does not exist: create it in Secrets.`);
   }
   const header = req.headers.authorization;
   return header && header.startsWith('Bearer ') ? header : null;

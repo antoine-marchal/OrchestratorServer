@@ -345,12 +345,12 @@ async function executeRegularNode(node: any, nodeId: string, processedInputs: an
               .filter((l: any) => !l.nodeId || ne.nodeIds.has(l.nodeId))
               .map((l: any) => ({ ...l, parentScope: rebaseScope(l.parentScope) }));
             const status = j.status === 'completed' ? 'SUCCESS' : j.status === 'stopped' ? 'KILLED' : 'FAILED';
+            await saveFinalLogs(ne.execId, nestedLogs);
             await execsCol.update({ _id: ne.execId }, { $set: {
               status, endTime, duration,
               output: j.output ?? null,
               error: j.error ?? null,
             } });
-            await saveExecutionLogs(ne.execId, nestedLogs);
             await flowsCol.update({ _id: ne.flowId }, { $set: {
               lastExecution: { id: ne.execId, status, startTime: ne.startTime, endTime, duration },
             } });
@@ -665,7 +665,14 @@ export async function executeInlineFlow(tempFlow: any, flowInput: any, flowPath:
 // flow's own worker. A `branch` other than the active one is reconstructed from
 // that branch's git HEAD without disturbing the live flow doc.
 export interface ExecuteOverrides { workerId?: string | null; branch?: string }
-export interface ExecuteContext { input?: any; actor?: string }
+/** Logs that cannot be stored must not leave the run "running" for ever. */
+async function saveFinalLogs(executionId: string, logs: any[]): Promise<void> {
+  try { await saveExecutionLogs(executionId, logs); }
+  catch (e: any) { console.error(`[flow] logs of ${executionId} could not be saved:`, e.message); }
+}
+
+/** `eventChain`: the flows whose runs led to this one, see domain/eventTriggers.ts. */
+export interface ExecuteContext { input?: any; actor?: string; eventChain?: string[] }
 
 export async function executeOrchestratorFlow(flowId: string, triggeredBy: string = 'manual', triggeredUser?: string, overrides?: ExecuteOverrides, context?: ExecuteContext): Promise<string | null> {
   const flowsCol = flowRepository;
@@ -745,9 +752,10 @@ export async function executeOrchestratorFlow(flowId: string, triggeredBy: strin
         workerId: effectiveWorkerId, workerName: w?.name || null,
         output: null, error: reason, nodeStatuses: {}, flowCommit, branch, ...graphSnapshot,
       };
+      await saveFinalLogs(executionId, [{ type: 'error', message: reason, nodeId: null, timestamp: Date.now() }]);
       await execsCol.insert(failedExec);
-      await saveExecutionLogs(executionId, [{ type: 'error', message: reason, nodeId: null, timestamp: Date.now() }]);
       await flowsCol.update({ _id: flowId }, { $set: { lastExecution: { id: executionId, status: 'FAILED', startTime, endTime, duration } } });
+      eventBus.emit('flow.failed', { flowId, executionId, status: 'FAILED', flowName: flow.name, output: null }, context?.eventChain);
       return executionId;
     }
     resolvedWorkerId = effectiveWorkerId;
@@ -867,15 +875,16 @@ export async function executeOrchestratorFlow(flowId: string, triggeredBy: strin
     // future visits (after the in-memory buffer is freed).
     const nodeStatuses = ns || {};
 
+    // Logs first: whoever reads that the run ended must find them.
+    await saveFinalLogs(executionId, logBuf);
     await execsCol.update({ _id: executionId }, { $set: { status, endTime, duration, output: j.output, error: j.error, nodeStatuses } });
-    await saveExecutionLogs(executionId, logBuf);
     await flowsCol.update({ _id: flowId }, { $set: { lastExecution: { id: executionId, status, startTime, endTime, duration } } });
 
     // Emit lifecycle events so `type=event` schedules bound to flow.completed /
     // flow.failed actually fire. SUCCESS → flow.completed, anything else → flow.failed.
     try {
       const eventName = status === 'SUCCESS' ? 'flow.completed' : 'flow.failed';
-      eventBus.emit(eventName, { flowId, executionId, status, flowName: flow.name });
+      eventBus.emit(eventName, { flowId, executionId, status, flowName: flow.name, output: j.output }, context?.eventChain);
     } catch (e: any) {
       console.warn('[flow] failed to emit lifecycle event:', e.message);
     }

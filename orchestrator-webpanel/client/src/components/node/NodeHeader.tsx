@@ -191,8 +191,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
                 event.stopPropagation();
                 void handleEditFlowNode();
               }}
-              aria-label={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Create a session from this sub-flow')}
-              title={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Create a session from this sub-flow')}
+              aria-label={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Open this sub-flow in a tab')}
+              title={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Open this sub-flow in a tab')}
             >
               <Edit2 className="w-3.5 h-3.5" />
             </button>
@@ -203,7 +203,7 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               className="tc-node-btn"
               onClick={() => setRepointNodeId(nodeId)}
               aria-label={tr('Point this node at another flow')}
-              title={tr('Point this node at another session or flow')}
+              title={tr('Point this node at another flow')}
             >
               <Link2 className="w-3.5 h-3.5" />
             </button>

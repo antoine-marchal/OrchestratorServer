@@ -22,11 +22,14 @@ export interface NodeTypeDefinition {
   value?: string;
   icon: LucideIcon;
   iconColor: string;
+  /** One line in the add-node menu: what it is for, and how it differs from its neighbours. */
+  hint: string;
 }
 
 export const NODE_TYPES: NodeTypeDefinition[] = [
   {
     id: 'javascript',
+    hint: 'Quick step inside the server: transform data, call a service. No import.',
     label: 'JavaScript',
     code: 'console.log(\'Hello\')\nreturn input;\n',
     icon: FileCode,
@@ -34,6 +37,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'jsbackend',
+    hint: 'Its own Node process: imports, npm packages, TypeScript. Can run on a worker.',
     label: 'Backend JS',
     code: `console.log('Received input:', input);
 
@@ -47,6 +51,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'groovy',
+    hint: 'Groovy script, for Java libraries.',
     label: 'Groovy',
     code: 'println "beginning processing with $input"\noutput= input',
     icon: Coffee,
@@ -54,6 +59,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'batch',
+    hint: 'Windows commands (.bat).',
     label: 'Batch',
     code: 'echo Hello %INPUT% > %OUTPUT%',
     icon: Terminal,
@@ -61,6 +67,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'powershell',
+    hint: 'PowerShell script.',
     label: 'PowerShell',
     code: 'Write-Output "Hello $env:INPUT"\nSet-Content -Path $env:OUTPUT -Value $env:INPUT',
     icon: TerminalSquare,
@@ -68,6 +75,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'python',
+    hint: 'Python script.',
     label: 'Python',
     code: '# input contains the data from connected nodes\noutput = input\nprint(output)',
     icon: Code2,
@@ -75,6 +83,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'shell',
+    hint: 'Linux or macOS shell script.',
     label: 'Shell',
     code: '# $INPUT contains the input value, write result to $OUTPUT\necho "$INPUT" > "$OUTPUT"',
     icon: FileTerminal,
@@ -82,6 +91,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'variable',
+    hint: 'A value every node of the flow can read and change.',
     label: 'Variable',
     value: '0',
     icon: Hash,
@@ -89,6 +99,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'comment',
+    hint: 'A note on the canvas. Does nothing.',
     label: 'Comment',
     value: '',
     icon: MessageSquare,
@@ -96,6 +107,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
   },
   {
     id: 'flow',
+    hint: 'Run another flow, or a sub-flow, as one step.',
     label: 'Flow',
     code: '',
     icon: GitBranch,
@@ -105,6 +117,7 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
     // Guided brick: opens the MDM brick assistant, which creates a jsbackend or
     // javascript node carrying `data.mdm` (see utils/mdmBrick.ts).
     id: 'mdm',
+    hint: 'Read or write golden records, without code.',
     label: 'MDM',
     icon: Database,
     iconColor: 'text-teal-500'
@@ -113,12 +126,14 @@ export const NODE_TYPES: NodeTypeDefinition[] = [
     // Guided brick: opens the Playwright assistant, which creates a jsbackend
     // node carrying `data.playwright` (see utils/playwrightBrick.ts).
     id: 'playwright',
+    hint: 'Drive a web page: click, fill, extract, without code.',
     label: 'Playwright',
     icon: AppWindow,
     iconColor: 'text-orange-500'
   },
   {
     id: 'goto',
+    hint: 'Jump to another node, on a condition.',
     label: 'Goto',
     icon: CornerRightDown,
     iconColor: 'text-yellow-400',

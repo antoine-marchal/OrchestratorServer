@@ -1,4 +1,5 @@
 import { useGuideSteps } from '../guideSteps';
+import { greeting, TagTitle } from '../Shell';
 import { GuideChecklist, useGuide } from '../Guide';
 import { Sk, SkList, SkRows } from '../Skeleton';
 import { tr, trx, locale, lang, trv } from '../../i18n';
@@ -8,7 +9,11 @@ import { RefreshCw, RotateCcw, ArrowRight, CheckCircle2, Plus } from 'lucide-rea
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
 import { executionsApi } from '../../api';
 import { useAuth } from '../../hooks/useAuth';
-import { useServerWorkers, canUseWorker } from '../../hooks/useServerWorkers';
+import { useServerWorkers } from '../../hooks/useServerWorkers';
+import { runPath as execLink, runTarget, useRunActions } from '../../hooks/useRunActions';
+import { describeCron } from '../../utils/cronText';
+import { failureReason } from '../../utils/failureReason';
+import { useContextMenu } from '../ContextMenu';
 import StatusBadge from '../flows/StatusBadge';
 import ExecIdCell from '../flows/ExecIdCell';
 import type { ExecutionStatus, FlowExecution, OrchestratorFlow } from '../../types/flows';
@@ -43,16 +48,6 @@ function formatClock(iso: string): string {
 }
 
 const nf = new Intl.NumberFormat(locale);
-
-function greeting(): string {
-  const h = new Date().getHours();
-  if (h < 5) return tr('Working late');
-  if (h < 12) return tr('Good morning');
-  if (h < 18) return tr('Good afternoon');
-  return tr('Good evening');
-}
-
-const execLink = (e: { flowId: string; id: string }) => `/flows/${e.flowId}?tab=executions&exec=${e.id}`;
 
 /* ── Stats window ───────────────────────────────────────────────────────── */
 
@@ -126,8 +121,10 @@ const Bars: React.FC<{ buckets: Bucket[]; pick: (b: Bucket) => number; max: numb
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
-  const { flows, executions, loaded, loadAll, syncBackendExecutions, executeFlow } = useFlowLibraryStore();
-  const { login, role, canEdit } = useAuth();
+  const { flows, executions, loaded, loadAll, syncBackendExecutions } = useFlowLibraryStore();
+  const { login, canEdit } = useAuth();
+  const runs = useRunActions();
+  const menu = useContextMenu();
   const steps = useGuideSteps();
   const guide = useGuide();
   // asked for from the settings: shown even when everything is done
@@ -140,7 +137,6 @@ const Dashboard: React.FC = () => {
   const [statsError, setStatsError] = useState<string | null>(null);
   const [failed24h, setFailed24h] = useState<FlowExecution[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [rerunningId, setRerunningId] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const { filters: execFilters, setFilter: setExecFilter, clearAll: clearExecFilters } = useFilters();
 
@@ -233,25 +229,6 @@ const Dashboard: React.FC = () => {
     finally { setRefreshing(false); }
   };
 
-  const canRunExec = (e: { workerId?: string }) => {
-    if (!canEdit) return false;
-    if (!e.workerId) return true;
-    const w = workers.find(sw => sw._id === e.workerId);
-    return !!w && canUseWorker(w, role, login);
-  };
-
-  const handleRerun = async (e: FlowExecution) => {
-    setRerunningId(e.id);
-    try {
-      const execId = await executeFlow(e.flowId, 'manual', { workerId: e.workerId || '', branch: e.branch });
-      navigate(`/flows/${e.flowId}?tab=executions&exec=${execId}`);
-    } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Execution failed'));
-    } finally {
-      setRerunningId(null);
-    }
-  };
-
   /* ── Derived ── */
 
   const sortedExecs = useMemo(
@@ -319,19 +296,16 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="tc-page tc-home">
+      {menu.element}
       {/* Header */}
       <div className="tc-page-header">
         <div className="tc-page-title">
-          <h1>
-            <span className="br">&lt;</span>
-            <span className="name">{greeting()}{login ? `, ${login}` : ''}</span>
-            <span className="slash"> /&gt;</span>
-          </h1>
+          <TagTitle>{greeting(login)}</TagTitle>
           <span className="subtitle">{subtitle}</span>
         </div>
         <div className="tc-toolbar">
           {canEdit && (
-            <Link to="/flows" className="tc-btn ghost"><Plus size={13} />{tr('New flow')}</Link>
+            <Link to="/flows?new=1" className="tc-btn ghost"><Plus size={13} />{tr('New flow')}</Link>
           )}
           <button className="tc-btn ghost" onClick={handleRefresh} disabled={refreshing} title={tr('Refresh')} aria-label={tr('Refresh dashboard')}>
             <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
@@ -355,27 +329,28 @@ const Dashboard: React.FC = () => {
           )}
           <ul className="rows">
             {failedShown.slice(0, 3).map(e => (
-              <li key={e.id}>
+              <li key={e.id} onContextMenu={ev => menu.open(ev, runs.items(e), e.flowName)}>
                 <Link to={execLink(e)} className="row-link">
                   <span className="name">{e.flowName || flowById.get(e.flowId)?.name || e.flowId}</span>
                   <span className="meta">{formatClock(e.startTime)} · {formatDuration(e.duration)}</span>
+                  {failureReason(e.error) && <span className="why" title={failureReason(e.error)}>{failureReason(e.error)}</span>}
                 </Link>
-                {canRunExec(e) && flowById.has(e.flowId) && (
+                {runs.canRerun(e) && (
                   <button
                     className="tc-icon-btn"
-                    onClick={() => handleRerun(e)}
-                    disabled={rerunningId === e.id}
-                    title={tr('Re-run on the same worker and branch')}
+                    onClick={() => runs.rerun(e)}
+                    disabled={runs.rerunningId === e.id}
+                    title={tr('Re-run on {0}', runTarget(e))}
                     aria-label={tr('Re-run {0}', e.flowName)}
                   >
-                    <RotateCcw size={13} className={rerunningId === e.id ? 'animate-spin' : ''} />
+                    <RotateCcw size={13} className={runs.rerunningId === e.id ? 'animate-spin' : ''} />
                   </button>
                 )}
               </li>
             ))}
           </ul>
           {failedShown.length > 3 && (
-            <Link to="/executions" className="more">{trx('+{0} more in executions', failedShown.length - 3)}</Link>
+            <Link to="/executions?status=FAILED" className="more">{trx('+{0} more in executions', failedShown.length - 3)}</Link>
           )}
         </div>
 
@@ -402,7 +377,7 @@ const Dashboard: React.FC = () => {
           <div className="cap">{tr('workers')}</div>
           <div className="big">
             {workersLoading && !workers.length ? wait : (
-              <><span className={onlineWorkers.length ? 'ok' : 'err'}>{onlineWorkers.length}</span><span className="of">/{workers.length}</span></>
+              <><span className={onlineWorkers.length ? 'ok' : workers.length ? 'err' : ''}>{onlineWorkers.length}</span><span className="of">/{workers.length}</span></>
             )}
           </div>
           {!workersLoading && workers.length === 0 && <div className="calm quiet">{tr('Flows run on the server')}</div>}
@@ -499,6 +474,7 @@ const Dashboard: React.FC = () => {
                       key={e.id}
                       tabIndex={0}
                       onClick={() => navigate(execLink(e))}
+                      onContextMenu={ev => menu.open(ev, runs.items(e), e.flowName)}
                       onKeyDown={ev => { if (ev.key === 'Enter') navigate(execLink(e)); }}
                     >
                       <td><ExecIdCell id={e.id} /></td>
@@ -548,7 +524,7 @@ const Dashboard: React.FC = () => {
                         <span className="ns">
                           {f.namespace}
                           {f.owner && (f.owner || '').toLowerCase() !== me ? tr(' · by {0}', f.owner) : ''}
-                          {f.schedule?.enabled ? tr(' · cron {0}', f.schedule.cron) : ''}
+                          {f.schedule?.enabled ? ` · ${describeCron(f.schedule.cron)}` : ''}
                         </span>
                       </span>
                       <span className="hist">

@@ -1,5 +1,5 @@
 // MDM connections — the MDM instances this Orchestrator is subscribed to.
-// Used by Admin → MDM and by the editor's MDM brick.
+// Used by Settings → MDM and by the editor's MDM brick.
 import { apiClient } from './http';
 
 export interface MdmConnection {

@@ -33,7 +33,7 @@ export function Section({ title, hint, actions, children }: { title: string; hin
 
 export function Choice({ active, onClick, icon, title, text }: { active: boolean; onClick: () => void; icon?: React.ReactNode; title: string; text?: string }) {
   return (
-    <button type="button" className="tc-choice" onClick={onClick} aria-pressed={active}>
+    <button type="button" className="tc-option" onClick={onClick} aria-pressed={active}>
       {icon && <span className="icon">{icon}</span>}
       <span className="min-w-0">
         <span className="title"><Hint>{title}</Hint></span>

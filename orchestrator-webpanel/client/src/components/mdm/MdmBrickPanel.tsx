@@ -73,7 +73,7 @@ export const MdmBrickPanel: React.FC<Props> = ({ initial, onSubmit, onSwitch, on
   const chooseConnection = (c: MdmConnection) =>
     set({ connectionId: c._id, connectionName: c.name, url: c.url, secretName: c.secretName });
 
-  // Keep url / secret in step with the connection as it is now (edited in Admin → MDM).
+  // Keep url / secret in step with the connection as it is now (edited in Settings → MDM).
   useEffect(() => {
     const c = connections?.find(x => x._id === cfg.connectionId);
     if (c && (c.url !== cfg.url || c.secretName !== cfg.secretName || c.name !== cfg.connectionName)) chooseConnection(c);
@@ -206,7 +206,7 @@ export const MdmBrickPanel: React.FC<Props> = ({ initial, onSubmit, onSwitch, on
               {connections === null ? <div className="tc-brick-help"><Loader2 size={12} className="animate-spin inline" />{' '}{tr('loading…')}</div>
                 : connections.length === 0 ? (
                   <div className="tc-brick-help" style={{ marginTop: 0 }}>
-                    {trx('{0} Add one in {1}.', connError || tr('No MDM is subscribed yet.'), <a href="#/admin?tab=mdm" style={{ color: 'var(--accent-text)' }}>{tr('Admin → MDM')}</a>)}
+                    {trx('{0} Add one in {1}.', connError || tr('No MDM is subscribed yet.'), <a href="#/settings?tab=mdm" style={{ color: 'var(--accent-text)' }}>{tr('Settings → MDM')}</a>)}
                   </div>
                 ) : (
                   <div className="tc-brick-cards">

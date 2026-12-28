@@ -23,6 +23,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useFlowStore } from '../store/sessionFlowStore';
 import { useSessionStore } from '../store/sessionStore';
+import { ask, toast } from './feedback';
 import { useUIStore } from '../store/uiStore';
 import { useFlowLibraryStore } from '../store/flowLibraryStore';
 import { flowsApi } from '../api';
@@ -128,6 +129,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     y: number;
     flowX: number;
     flowY: number;
+    /** Tells one right-click from the next, even at the same point. */
+    opened: number;
   }>(null);
 
   const [dropdownMenu, setDropdownMenu] = useState(false);
@@ -192,40 +195,43 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   }, [activeSessionId, fitView]);
 
   // Force a version snapshot on the server right now (bypasses the autosave
-  // debounce window). Push the live canvas graph first so the snapshot captures
-  // exactly what the user sees, then create the manual version and reveal the
-  // history panel so the new entry is visible.
+  // debounce window). Push the live graph first so the snapshot captures the latest
+  // edits, then create the manual version and reveal the history panel so the new
+  // entry is visible. The flow is its canonical session: from another tab, the
+  // canvas shows something else and must not replace it.
   const forceSaveVersion = useCallback(async () => {
     if (!flowId) return;
     try {
       // Use the shared sanitizer so manual snapshots strip exactly the same
       // transient UI/run state as autosave (selection, drag, measured size,
       // output, executionTime, …) — keeps git diffs to real edits.
-      const cleanNodes = sanitizeNodesForSave(getNodes() as any[]);
-      const cleanEdges = sanitizeEdgesForSave(getEdges() as any[]);
-      // Await the persist so the snapshot below sees the latest graph.
-      await flowsApi.update(flowId, { nodes: cleanNodes, edges: cleanEdges });
-      // Keep the local library mirror in sync (drives the version-diff view).
-      useFlowLibraryStore.getState().updateFlow(flowId, { nodes: cleanNodes, edges: cleanEdges });
+      const canonical = useSessionStore.getState().getCanonicalSession(flowId);
+      const graph = canonical && canonical.id !== activeSessionId ? canonical.flowState : { nodes: getNodes(), edges: getEdges() };
+      const cleanNodes = sanitizeNodesForSave((graph.nodes || []) as any[]);
+      const cleanEdges = sanitizeEdgesForSave((graph.edges || []) as any[]);
+      // Await the persist so the snapshot below sees the latest graph. A refused
+      // save is reported by the SaveErrorBar; there is nothing new to snapshot.
+      if (!await useFlowLibraryStore.getState().updateFlow(flowId, { nodes: cleanNodes, edges: cleanEdges })) return;
       await flowsApi.createVersion(flowId);
       if (!versionsVisible) onToggleVersions?.();
     } catch (e) {
       console.error('Force save version failed:', e);
+      toast.err(tr('The version was not created: {0}', e instanceof Error ? e.message : String(e)));
     }
-  }, [flowId, getNodes, getEdges, versionsVisible, onToggleVersions]);
+  }, [flowId, activeSessionId, getNodes, getEdges, versionsVisible, onToggleVersions]);
 
   // Function to create a new flow
-  const createNewFlow = () => {
-    if (nodes.length > 0 && !window.confirm(tr('Start a new flow? The current canvas is cleared (Ctrl+Z restores it).'))) return;
+  const createNewFlow = async () => {
+    if (nodes.length > 0 && !await ask({ title: tr('Start a new flow?'), body: tr('The current canvas is cleared (Ctrl+Z restores it).'), action: tr('New flow'), danger: true })) return;
     clearFlow(); // This clears nodes, edges, and sets flowPath to null
     // TODO: Replace with browser API for title management
     // window.electronAPI?.setTitle?.('New Flow');
   };
 
   // Toolbar "Erase Flow": confirm, and stay undoable (clearFlow keeps history).
-  const eraseFlow = useCallback(() => {
+  const eraseFlow = useCallback(async () => {
     if (nodes.length === 0) return;
-    if (!window.confirm(tr('Erase all {0} node{1} from this flow? Ctrl+Z restores them.', nodes.length, nodes.length > 1 ? 's' : ''))) return;
+    if (!await ask({ title: tr('Erase all {0} node{1} from this flow?', nodes.length, nodes.length > 1 ? 's' : ''), body: tr('Ctrl+Z restores them.'), action: tr('Erase flow'), danger: true })) return;
     clearFlow();
   }, [nodes.length, clearFlow]);
 
@@ -525,6 +531,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         y: event.clientY, // <- screen Y; the menu keeps itself inside the window
         flowX: flowPoint.x, // <- if you want to use for node creation
         flowY: flowPoint.y,
+        opened: event.timeStamp,
       });
       setDropdownMenu(false);
     },
@@ -752,7 +759,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         if (navigateTo) navigate(navigateTo);
       } catch (error) {
         console.error('Error opening flow node:', error);
-        alert(tr('Error opening flow: {0}', error instanceof Error ? error.message : String(error)));
+        toast.err(tr('Error opening flow: {0}', error instanceof Error ? error.message : String(error)));
       }
       return;
     } else if (node.data.mdm) {
@@ -914,7 +921,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       const text = await file.text();
       updateNodeData(repointNodeId, { code: text, linkedSessionId: undefined, flowRef: undefined });
     } catch (e) {
-      alert(tr('Error reading flow file: {0}', e instanceof Error ? e.message : String(e)));
+      toast.err(tr('Error reading flow file: {0}', e instanceof Error ? e.message : String(e)));
     }
     setRepointNodeId(null);
   }, [repointNodeId, updateNodeData, setRepointNodeId]);
@@ -1026,6 +1033,8 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         />
         {contextMenu && !readOnly && (
           <NodeCreationMenu
+            // Each right-click opens a new menu: it places itself once, from where it is first drawn.
+            key={contextMenu.opened}
             onAddNode={addNewNode}
             position={{ x: contextMenu.x, y: contextMenu.y }}
             flowPosition={{ x: contextMenu.flowX, y: contextMenu.flowY }}

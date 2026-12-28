@@ -46,7 +46,7 @@ export function AiWorkspaceSettings() {
   </>;
 }
 
-/** Personal connection, opened from the assistant. The workspace default lives in Admin › AI. */
+/** Personal connection, opened from the assistant. The workspace default lives in Settings › AI. */
 export function AiSettingsDialog({ close }: { close: (saved?: boolean) => void }) {
   const { isAdmin } = useAuth();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -67,8 +67,8 @@ export function AiSettingsDialog({ close }: { close: (saved?: boolean) => void }
     {error && <p role="alert">{error}</p>}
     {!settings && !error && <SkCode lines={5} />}
     {settings && <ConfigForm settings={settings} scope="personal" close={close}/>}
-    {isAdmin && <p className="mt-3"><a href="#/admin?tab=ai" onClick={() => close()} style={{ color: 'var(--accent-text)' }}>
-      {tr('Edit the workspace default in Admin › AI')}</a></p>}
+    {isAdmin && <p className="mt-3"><a href="#/settings?tab=ai" onClick={() => close()} style={{ color: 'var(--accent-text)' }}>
+      {tr('Edit the workspace default in Settings › AI')}</a></p>}
   </dialog>;
 }
 

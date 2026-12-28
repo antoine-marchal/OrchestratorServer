@@ -1,9 +1,12 @@
 import { SkTable } from '../Skeleton';
+import { TagTitle } from '../Shell';
 import { tr, trx, locale } from '../../i18n';
 import React, { useEffect, useState, useCallback } from 'react';
-import { Server, RefreshCw, Trash2, Wifi, WifiOff, AlertTriangle, ChevronDown, ChevronRight, Edit2, Check, X, Lock, Shield } from 'lucide-react';
+import { Server, RefreshCw, Trash2, Wifi, WifiOff, AlertTriangle, ChevronDown, ChevronRight, Edit2, Check, X, Lock, Shield, Copy } from 'lucide-react';
 import { workersApi, usersApi } from '../../api';
 import { useAuth } from '../../hooks/useAuth';
+import { useContextMenu, type ContextMenuItem } from '../ContextMenu';
+import { ask, copyText } from '../feedback';
 
 type WorkerPlatform = 'win32' | 'linux' | 'darwin' | 'unknown';
 
@@ -18,84 +21,85 @@ interface WorkerAccess {
 // meaningful — roles are not surfaced.
 function accessSummary(access?: WorkerAccess | null): string {
   if (!access || (access.mode !== 'allow' && access.mode !== 'deny')) return tr('everyone');
-  const parts = [...(access.users || [])];
+  const parts = [...(access.roles || []).map(r => tr('every {0}', tr(r))), ...(access.users || [])];
   const who = parts.length ? parts.join(', ') : tr('(nobody listed)');
   return access.mode === 'allow' ? tr('only {0}', who) : tr('all except {0}', who);
 }
 
+/** Two policies that let the same people in are the same policy. */
+const accessKey = (a?: WorkerAccess | null): string =>
+  !a || (a.mode !== 'allow' && a.mode !== 'deny') ? 'open' : `${a.mode}:${[...(a.roles || [])].sort().join(',')}:${[...(a.users || [])].map(u => u.toLowerCase()).sort().join(',')}`;
+
+type Operators = string[] | 'loading' | 'failed';
+
 // Inline allow/forbid policy editor. mode 'open' clears the policy (access=null).
 // Only operator users are selectable: admins can always run, viewers never can,
 // and operator is the only role for which access is a real decision.
+// `differing`: the workers it applies to do not share one policy, so nothing is
+// chosen beforehand and what is about to be replaced is spelled out.
 const AccessEditor: React.FC<{
   access?: WorkerAccess | null;
-  userLogins: string[];
+  operators: Operators;
+  onRetryOperators: () => void;
   onSave: (access: WorkerAccess | null) => void;
   onCancel: () => void;
   title: string;
-}> = ({ access, userLogins, onSave, onCancel, title }) => {
-  const [mode, setMode] = useState<'open' | 'allow' | 'deny'>(access?.mode ?? 'open');
-  const [users, setUsers] = useState<Set<string>>(new Set(access?.users ?? []));
+  saveLabel?: string;
+  differing?: Array<{ name: string; access?: WorkerAccess | null }>;
+}> = ({ access, operators, onRetryOperators, onSave, onCancel, title, saveLabel = tr('Save'), differing }) => {
+  const [mode, setMode] = useState<'open' | 'allow' | 'deny' | null>(differing ? null : access?.mode ?? 'open');
+  const [users, setUsers] = useState<Set<string>>(new Set(differing ? [] : access?.users ?? []));
+  // The server stores and compares logins in lower case.
+  const known = Array.isArray(operators) ? operators.map(u => u.toLowerCase()) : [];
+  // Roles are not edited here, but a policy set through the API can name some: they stay with its mode.
+  const roles = !differing && mode && mode === access?.mode ? access.roles ?? [] : [];
+  // A login the policy names stays visible even if the account is gone or the list did not load.
+  const logins = [...new Set([...known, ...users])];
 
-  const toggle = (set: Set<string>, val: string, setter: (s: Set<string>) => void) => {
-    const next = new Set(set);
-    if (next.has(val)) next.delete(val); else next.add(val);
-    setter(next);
-  };
-
-  const save = () => {
-    if (mode === 'open') { onSave(null); return; }
-    onSave({ mode, roles: [], users: [...users] });
-  };
-
-  const forbidAllOperators = () => { setMode('deny'); setUsers(new Set(userLogins)); };
-
-  // White-card chip styling — the editor renders on a white background, so
-  // button text must stay dark for contrast.
-  const chip = (active: boolean): React.CSSProperties => ({
-    height: 24, padding: '0 10px', fontSize: 11, borderRadius: 6, cursor: 'pointer',
-    fontFamily: 'var(--font-mono)',
-    border: `1px solid ${active ? '#2563eb' : '#cbd5e1'}`,
-    background: active ? '#2563eb' : '#fff',
-    color: active ? '#fff' : '#1f2937',
-    display: 'inline-flex', alignItems: 'center', gap: 4,
-  });
+  const toggle = (u: string) => setUsers(prev => { const next = new Set(prev); if (!next.delete(u)) next.add(u); return next; });
+  const save = () => { if (mode) onSave(mode === 'open' ? null : { mode, roles, users: [...users] }); };
+  const allForbidden = mode === 'deny' && known.length > 0 && known.every(u => users.has(u));
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 6, padding: 12, marginTop: 8, color: '#1f2937' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
-        <Shield size={12} style={{ color: '#2563eb' }} />
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: '#374151' }}>{title}</span>
-      </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+    <div className="tc-card tc-access">
+      <div className="head"><Shield size={12} />{title}</div>
+      {differing && (
+        <div className="differing" role="status">
+          <b>{tr('These workers do not have the same permissions today:')}</b>
+          <ul>{differing.map(w => <li key={w.name}><span>{w.name}</span> {accessSummary(w.access)}</li>)}</ul>
+          {tr('Your choice replaces all of them.')}
+        </div>
+      )}
+      <div className="tc-chips" role="group" aria-label={title}>
         {(['open', 'allow', 'deny'] as const).map(m => (
-          <button key={m} onClick={() => setMode(m)} style={chip(mode === m)}>
+          <button key={m} type="button" className={`tc-chip${mode === m ? ' active' : ''}`} aria-pressed={mode === m} onClick={() => setMode(m)}>
             {m === 'open' ? tr('Open to all') : m === 'allow' ? tr('Allow only') : tr('Forbid')}
           </button>
         ))}
-        <button
-          onClick={forbidAllOperators}
-          style={{ ...chip(mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))), border: '1px solid #dc2626', color: (mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))) ? '#fff' : '#dc2626', background: (mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))) ? '#dc2626' : '#fff' }}
-          title={tr('Forbid every operator')}
-        >
-          {tr('Forbid all operators')}
-        </button>
+        <button type="button" className={`tc-chip${allForbidden ? ' active' : ''}`} aria-pressed={allForbidden} disabled={!known.length}
+          title={tr('Forbid every operator')} onClick={() => { setMode('deny'); setUsers(new Set(known)); }}>{tr('Forbid all operators')}</button>
       </div>
-      {mode !== 'open' && (
-        <div>
-          <div style={{ fontSize: 11, color: '#6b7280', fontFamily: 'var(--font-mono)', marginBottom: 4, textTransform: 'uppercase' }}>{tr('Operators')}</div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', maxHeight: 96, overflowY: 'auto' }}>
-            {userLogins.length === 0 && <span style={{ fontSize: 11, color: '#9ca3af' }}>{tr('no operators')}</span>}
-            {userLogins.map(u => (
-              <button key={u} onClick={() => toggle(users, u, setUsers)} style={chip(users.has(u))}>
-                {users.has(u) ? <Check size={10} /> : null} {u}
+      {operators === 'failed' && (
+        <p role="alert" style={{ color: 'var(--err)' }}>{tr('The list of operators could not be loaded.')}{' '}<button type="button" className="tc-filter-link" onClick={onRetryOperators}>{tr('Retry')}</button></p>
+      )}
+      {mode && mode !== 'open' && (
+        <div className="operators">
+          <span className="kv-label">{mode === 'allow' ? tr('// only these operators') : tr('// everyone except these operators')}</span>
+          <div className="tc-chips">
+            {!logins.length && Array.isArray(operators) && <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{tr('no operators')}</span>}
+            {logins.map(u => (
+              <button key={u} type="button" className={`tc-chip${users.has(u) ? ' active' : ''}`} aria-pressed={users.has(u)} onClick={() => toggle(u)}>
+                {users.has(u) && <Check size={10} />}{u}
               </button>
             ))}
           </div>
+          {roles.length > 0 && <p>{tr('This policy also applies to: {0}.', roles.map(r => tr('every {0}', tr(r))).join(', '))}</p>}
+          {mode === 'allow' && users.size === 0 && !roles.length && <p style={{ color: 'var(--warn)' }}>{tr('Nobody is chosen: only administrators will be able to run here.')}</p>}
         </div>
       )}
-      <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 10 }}>
-        <button onClick={onCancel} style={chip(false)}>{tr('Cancel')}</button>
-        <button onClick={save} style={chip(true)}>{tr('Save')}</button>
+      <div className="foot">
+        <button type="button" className="tc-btn ghost" onClick={onCancel}>{tr('Cancel')}</button>
+        <button type="button" className="tc-btn primary" disabled={!mode} title={mode ? undefined : tr('Choose the permissions first')} onClick={save}>{saveLabel}</button>
       </div>
     </div>
   );
@@ -132,14 +136,24 @@ const WorkerCard: React.FC<{
   removing: string | null;
   canDelete: boolean;
   isAdmin: boolean;
-  userLogins: string[];
-  onRemove: (id: string) => void;
+  operators: Operators;
+  onRetryOperators: () => void;
+  onRemove: (w: RemoteWorker) => void;
   onGroupChange: (id: string, group: string) => void;
   onAccessChange: (id: string, access: WorkerAccess | null) => void;
-}> = ({ worker: w, removing, canDelete, isAdmin, userLogins, onRemove, onGroupChange, onAccessChange }) => {
+}> = ({ worker: w, removing, canDelete, isAdmin, operators, onRetryOperators, onRemove, onGroupChange, onAccessChange }) => {
   const [editingGroup, setEditingGroup] = useState(false);
   const [groupVal, setGroupVal] = useState(w.group || '');
   const [editingAccess, setEditingAccess] = useState(false);
+
+  const menu = useContextMenu();
+  const items: ContextMenuItem[] = [
+    { label: tr('Copy name'), icon: Copy, onSelect: () => void copyText(w.name) },
+    { label: tr('Copy worker id'), icon: Copy, onSelect: () => void copyText(w._id) },
+    ...(canDelete ? [{ label: tr('Change group'), icon: Edit2, onSelect: () => { setGroupVal(w.group || ''); setEditingGroup(true); } }] : []),
+    ...(isAdmin ? [{ label: tr('Who can run here…'), icon: Lock, onSelect: () => setEditingAccess(true) }] : []),
+    ...(canDelete ? ['separator' as const, { label: tr('Remove worker record'), icon: Trash2, danger: true, onSelect: () => onRemove(w) }] : []),
+  ];
 
   const saveGroup = () => {
     onGroupChange(w._id, groupVal.trim());
@@ -147,7 +161,8 @@ const WorkerCard: React.FC<{
   };
 
   return (
-    <div className="tc-worker-card">
+    <div className="tc-worker-card" onContextMenu={e => menu.open(e, items, w.name)}>
+      {menu.element}
       <div className="icon-block">
         {w.status === 'online'
           ? <Wifi size={20} style={{ color: 'var(--ok)' }} />
@@ -211,7 +226,7 @@ const WorkerCard: React.FC<{
               {accessSummary(w.access)}
             </span>
             {isAdmin && (
-              <button onClick={() => setEditingAccess(v => !v)} title={tr('Edit accessibility')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}>
+              <button onClick={() => setEditingAccess(v => !v)} title={tr('Who can run here…')} aria-label={tr('Who can run here…')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}>
                 <Lock size={10} />
               </button>
             )}
@@ -220,8 +235,9 @@ const WorkerCard: React.FC<{
         {editingAccess && (
           <AccessEditor
             access={w.access}
-            userLogins={userLogins}
-            title={tr('Accessibility · {0}', w.name)}
+            operators={operators}
+            onRetryOperators={onRetryOperators}
+            title={tr('Who can run on {0}', w.name)}
             onCancel={() => setEditingAccess(false)}
             onSave={(access) => { onAccessChange(w._id, access); setEditingAccess(false); }}
           />
@@ -234,7 +250,7 @@ const WorkerCard: React.FC<{
             className="tc-icon-btn"
             title={tr('Remove worker record')}
             disabled={removing === w._id}
-            onClick={() => onRemove(w._id)}
+            onClick={() => onRemove(w)}
           >
             <Trash2 size={13} style={{ color: 'var(--err)' }} />
           </button>
@@ -250,7 +266,7 @@ const WorkersPanel: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  const [userLogins, setUserLogins] = useState<string[]>([]);
+  const [operators, setOperators] = useState<Operators>('loading');
   const [groupAccessKey, setGroupAccessKey] = useState<string | null>(null);
   const { canDeleteWorker, isAdmin } = useAuth();
 
@@ -274,13 +290,15 @@ const WorkersPanel: React.FC = () => {
 
   // Operator logins for the access-policy picker (admin only). Admins always
   // have access and viewers never run flows, so only operators are listed.
-  useEffect(() => {
+  const loadOperators = useCallback(() => {
     if (!isAdmin) return;
+    setOperators('loading');
     usersApi.list().then((data: any) => {
       const list = Array.isArray(data) ? data : [];
-      setUserLogins(list.filter((u: any) => u.role === 'operator').map((u: any) => u.login).filter(Boolean));
-    }).catch(() => { /* non-fatal */ });
+      setOperators(list.filter((u: any) => u.role === 'operator').map((u: any) => u.login).filter(Boolean));
+    }).catch(() => setOperators('failed'));
   }, [isAdmin]);
+  useEffect(loadOperators, [loadOperators]);
 
   const handleAccessChange = async (id: string, access: WorkerAccess | null) => {
     try {
@@ -302,7 +320,8 @@ const WorkersPanel: React.FC = () => {
     }
   };
 
-  const handleRemove = async (id: string) => {
+  const handleRemove = async ({ _id: id, name }: RemoteWorker) => {
+    if (!await ask({ title: tr('Remove the worker "{0}"?', name), body: tr('Flows assigned to it cannot run until another one is chosen. A worker still running registers itself again.'), action: tr('Remove'), danger: true })) return;
     setRemoving(id);
     try {
       await workersApi.deleteRecord(id);
@@ -351,11 +370,7 @@ const WorkersPanel: React.FC = () => {
     <div className="tc-page">
       <div className="tc-page-header">
         <div className="tc-page-title">
-          <h1>
-            <span className="br">&lt;</span>
-            <span className="name">{tr('Workers')}</span>
-            <span className="slash"> /&gt;</span>
-          </h1>
+          <TagTitle>{tr('Workers')}</TagTitle>
           <span className="subtitle">
             {trx('{0} registered · {1} online', <span className="num">{workers.length}</span>, <span className="num">{onlineCount}</span>)}
           </span>
@@ -413,9 +428,9 @@ const WorkersPanel: React.FC = () => {
                         onClick={() => setGroupAccessKey(groupAccessKey === groupKey ? null : groupKey)}
                         className="tc-btn ghost"
                         style={{ height: 22, padding: '0 8px', fontSize: 11, gap: 4 }}
-                        title={tr('Set accessibility for all workers in this group')}
+                        title={tr('Same permissions for every worker of this group')}
                       >
-                        <Shield size={11} />{' '}{tr('Group access')}
+                        <Shield size={11} />{' '}{tr('Who can run on this group')}
                       </button>
                     )}
                   </div>
@@ -424,8 +439,11 @@ const WorkersPanel: React.FC = () => {
                   <div style={{ marginBottom: 8, maxWidth: 420 }}>
                     <AccessEditor
                       access={groupWorkers[0]?.access}
-                      userLogins={userLogins}
-                      title={tr('Apply to all in [{0}]', groupKey)}
+                      differing={new Set(groupWorkers.map(w => accessKey(w.access))).size > 1 ? groupWorkers : undefined}
+                      operators={operators}
+                      onRetryOperators={loadOperators}
+                      title={tr('Who can run on [{0}]', groupKey)}
+                      saveLabel={groupWorkers.length > 1 ? tr('Apply to {0} workers', groupWorkers.length) : tr('Save')}
                       onCancel={() => setGroupAccessKey(null)}
                       onSave={(access) => handleGroupAccess(groupKey, access)}
                     />
@@ -440,7 +458,8 @@ const WorkersPanel: React.FC = () => {
                         removing={removing}
                         canDelete={canDeleteWorker}
                         isAdmin={isAdmin}
-                        userLogins={userLogins}
+                        operators={operators}
+                        onRetryOperators={loadOperators}
                         onRemove={handleRemove}
                         onGroupChange={handleGroupChange}
                         onAccessChange={handleAccessChange}

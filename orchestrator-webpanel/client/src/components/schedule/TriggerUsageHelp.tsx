@@ -36,7 +36,7 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
       cmd: `curl --negotiate -u : -X POST "${base}?wait=60" \\\n  -H "Content-Type: application/json" \\\n  -d '{"orderId": 42}'`,
     },
     {
-      title: tr('Credit the run to another user (API key from Admin → Users)'),
+      title: tr('Credit the run to another user (API key from Access)'),
       cmd: `curl --negotiate -u : -X POST "${base}?wait=60" \\\n  -H "X-Orchestrator-Authorization: ApiKey <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" -d '{"orderId": 42}'`,
     },
     {
@@ -51,7 +51,7 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
       cmd: `curl -X POST "${base}?wait=60" \\\n  -H "Content-Type: application/json" \\\n  -d '{"orderId": 42}'`,
     },
     {
-      title: tr('Optionally credit the run to a user (API key from Admin → Users)'),
+      title: tr('Optionally credit the run to a user (API key from Access)'),
       cmd: `curl -X POST "${base}?wait=60" \\\n  -H "Authorization: ApiKey <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" -d '{"orderId": 42}'`,
     },
   ];

@@ -1,10 +1,11 @@
 import { Sk, SkTable } from '../Skeleton';
+import { FlowIcon, TagTitle } from '../Shell';
 import { tr, trx } from '../../i18n';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Plus, Play, Pencil, Trash2, Clock, Search,
-  GitBranch, Loader2, AlertTriangle,
+  Plus, Play, Pencil, Trash2, Zap, Search,
+  GitBranch, Loader2, MoreHorizontal, ExternalLink, FolderPen, TextCursorInput, UserPen,
   Upload, Copy, ChevronDown, ChevronRight,
   CornerDownRight,
 } from 'lucide-react';
@@ -14,16 +15,20 @@ import BranchSelect from './BranchSelect';
 import StatusBadge from './StatusBadge';
 import CreateFlowModal from './CreateFlowModal';
 import ScheduleModal from './ScheduleModal';
-import ExportOrButton from './ExportOrButton';
-import { importOrArtifacts, exportOrFile, artifactTotals } from '../../utils/orFile';
-import { formatBytes } from './artifactUpload';
+import { importOrArtifacts } from '../../utils/orFile';
+import { describeCron } from '../../utils/cronText';
+import { WorkerSelect, workerName } from './WorkerSelect';
+import { deleteFlowAsking, exportItems } from './flowActions';
+import { ask, copyText, toast } from '../feedback';
+import { useStored } from '../../hooks/useStored';
+import { openInNewTab } from '../../hooks/useRunActions';
 import { useContextMenu, type ContextMenuItem } from '../ContextMenu';
-import { History, FileDown } from 'lucide-react';
+import { History } from 'lucide-react';
 import type { OrchestratorFlow } from '../../store/flowLibraryStore';
 import type { FlowVariant } from '../../types/flows';
 import { useAuth } from '../../hooks/useAuth';
 import { LazyRows } from '../filters/lazyRows';
-import { usersApi, schedulesApi } from '../../api';
+import { usersApi } from '../../api';
 
 function formatDuration(ms: number | null): string {
   if (ms === null || ms === undefined) return '—';
@@ -40,9 +45,22 @@ function formatRelativeTime(iso: string): string {
   return tr('{0}d ago', Math.floor(diff / 86400000));
 }
 
+/** When a flow starts by itself, in words. Opens its triggers for those who may change them. */
+const TriggerCell: React.FC<{ cron: { cron: string; enabled: boolean; timezone: string } | null; others: number; onOpen?: () => void }> = ({ cron, others, onOpen }) => {
+  const text = cron ? describeCron(cron.cron) : others ? tr('{0} trigger(s)', others) : '';
+  const body = text ? <>
+    <span className={`tc-sched-dot${cron && !cron.enabled ? ' disabled' : ''}`} />
+    <span>{text}{cron && !cron.enabled ? tr(' · paused') : ''}{cron && others ? ` +${others}` : ''}</span>
+  </> : <span className="tc-dash">—</span>;
+  const title = cron ? `${cron.cron} · ${cron.timezone}` : undefined;
+  return onOpen
+    ? <button type="button" className="tc-sched-pill is-button" title={title ?? tr('Add a trigger')} aria-label={text ? tr('Triggers: {0}', text) : tr('Add a trigger')} onClick={onOpen}>{body}</button>
+    : <span className="tc-sched-pill" title={title}>{body}</span>;
+};
+
 const FlowsList: React.FC = () => {
   const navigate = useNavigate();
-  const { flows, executions, loaded, createFlow, deleteFlow, executeFlow, updateFlow, updateFlowLocal, syncBackendExecutions, loadAll } = useFlowLibraryStore();
+  const { flows, executions, loaded, createFlow, executeFlow, updateFlow, updateFlowLocal, syncBackendExecutions, loadAll } = useFlowLibraryStore();
   const { workers: serverWorkers } = useServerWorkers();
   const { canEdit, isViewer, role, login, isAdmin } = useAuth();
   const [users, setUsers] = useState<Array<{ _id: string; login: string; role: string }>>([]);
@@ -86,33 +104,26 @@ const FlowsList: React.FC = () => {
     return () => { cancelled = true; clearInterval(interval); };
   }, [syncBackendExecutions, loadAll]);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useStored('orchestrator_flows_search', '');
+  const [params, setParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(false);
+  // "New flow" asked for from another page
+  useEffect(() => {
+    if (!params.has('new')) return;
+    if (canEdit) setShowCreate(true);
+    setParams({}, { replace: true });
+  }, [params, canEdit, setParams]);
   const [scheduleFlow, setScheduleFlow] = useState<OrchestratorFlow | null>(null);
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [renamingNsId, setRenamingNsId] = useState<string | null>(null);
   const [renameNsValue, setRenameNsValue] = useState('');
   const [renamingOwnerId, setRenamingOwnerId] = useState<string | null>(null);
-  const [collapsedNamespaces, setCollapsedNamespaces] = useState<Set<string>>(new Set());
+  const [collapsed, setCollapsed] = useStored<string[]>('orchestrator_flows_collapsed', []);
+  const collapsedNamespaces = useMemo(() => new Set(collapsed), [collapsed]);
   const [scheduleVariant, setScheduleVariant] = useState<{ flow: OrchestratorFlow; variant: FlowVariant } | null>(null);
-  // Cron schedules keyed by flowId, so each row (flow or subrow) can show the
-  // schedule proper to its own worker/branch config. Admin-only endpoint.
-  const [schedulesByFlow, setSchedulesByFlow] = useState<Record<string, any[]>>({});
   const importInputRef = useRef<HTMLInputElement>(null);
-
-  const reloadSchedules = useCallback(() => {
-    if (!isAdmin) return;
-    schedulesApi.listAll().then((data: any) => {
-      const rows: any[] = data?.schedules || [];
-      const byFlow: Record<string, any[]> = {};
-      for (const s of rows) (byFlow[s.flowId] = byFlow[s.flowId] || []).push(s);
-      setSchedulesByFlow(byFlow);
-    }).catch(() => { /* non-fatal */ });
-  }, [isAdmin]);
-  useEffect(() => { reloadSchedules(); }, [reloadSchedules]);
 
   // Most-recent execution matching a specific worker/branch config.
   const lastExecFor = useCallback((flowId: string, workerId: string, branch: string) => {
@@ -126,12 +137,15 @@ const FlowsList: React.FC = () => {
     return best;
   }, [executions]);
 
-  // Cron schedule row for a flow config: flow-level (variantId absent) or a
-  // specific variant. Returns the cron row or null.
-  const scheduleFor = useCallback((flowId: string, variantId: string | null) => {
-    const rows = schedulesByFlow[flowId] || [];
-    return rows.find((s: any) => s.type === 'cron' && (variantId ? s.variantId === variantId : !s.variantId)) || null;
-  }, [schedulesByFlow]);
+  // Last run of the flow's own row. The store only holds the runs loaded so far,
+  // so an older one comes from the flow itself. That field covers every variant:
+  // with variants it could belong to another row, and is left out.
+  const lastExecOf = (flow: OrchestratorFlow) =>
+    lastExecFor(flow.id, flow.workerId || '', flow.activeBranch || 'main') ?? (flow.variants?.length ? null : flow.lastExecution);
+
+  // Cron of a flow row (no variantId) or of one of its variants.
+  const scheduleFor = (flow: OrchestratorFlow, variantId?: string) =>
+    flow.crons?.find(c => c.variantId === variantId) ?? null;
 
   const genVariantId = () => `v_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
@@ -144,7 +158,8 @@ const FlowsList: React.FC = () => {
     updateFlow(flow.id, { variants: (flow.variants || []).map(v => v.id === variantId ? { ...v, ...patch } : v) });
   }, [updateFlow]);
 
-  const removeVariant = useCallback((flow: OrchestratorFlow, variantId: string) => {
+  const removeVariant = useCallback(async (flow: OrchestratorFlow, variantId: string) => {
+    if (!await ask({ title: tr('Remove this run configuration?'), body: tr('The flow and its history stay. The triggers of this configuration stop.'), action: tr('Remove'), danger: true })) return;
     updateFlow(flow.id, { variants: (flow.variants || []).filter(v => v.id !== variantId) });
   }, [updateFlow]);
 
@@ -155,23 +170,15 @@ const FlowsList: React.FC = () => {
       const execId = await executeFlow(flow.id, 'manual', { workerId: variant.workerId, branch: variant.branch });
       navigate(`/flows/${flow.id}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Execution failed'));
+      toast.err(err, tr('Execution failed'));
     } finally {
       setRunningIds(prev => { const s = new Set(prev); s.delete(key); return s; });
     }
   }, [executeFlow, navigate]);
 
-  const toggleNamespace = useCallback((ns: string) => {
-    setCollapsedNamespaces(prev => {
-      const next = new Set(prev);
-      if (next.has(ns)) next.delete(ns);
-      else next.add(ns);
-      return next;
-    });
-  }, []);
+  const toggleNamespace = (ns: string) => setCollapsed(prev => prev.includes(ns) ? prev.filter(x => x !== ns) : [...prev, ns]);
 
-  const startRename = useCallback((flow: OrchestratorFlow, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const startRename = useCallback((flow: OrchestratorFlow) => {
     setRenamingId(flow.id);
     setRenameValue(flow.name);
   }, []);
@@ -184,8 +191,7 @@ const FlowsList: React.FC = () => {
     setRenamingId(null);
   }, [renameValue, flows, updateFlow]);
 
-  const startRenameNs = useCallback((flow: OrchestratorFlow, e: React.MouseEvent) => {
-    e.stopPropagation();
+  const startRenameNs = useCallback((flow: OrchestratorFlow) => {
     setRenamingNsId(flow.id);
     setRenameNsValue(flow.namespace || 'default');
   }, []);
@@ -222,7 +228,7 @@ const FlowsList: React.FC = () => {
     total: flows.length,
     running: flows.filter(f => f.lastExecution?.status === 'RUNNING').length,
     failed: flows.filter(f => f.lastExecution?.status === 'FAILED').length,
-    scheduled: flows.filter(f => f.schedule?.enabled).length,
+    scheduled: flows.filter(f => f.crons?.some(c => c.enabled)).length,
   };
 
   const handleExecute = useCallback(async (flowId: string, e: React.MouseEvent) => {
@@ -232,47 +238,45 @@ const FlowsList: React.FC = () => {
       const execId = await executeFlow(flowId);
       navigate(`/flows/${flowId}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : tr('Execution failed'));
+      toast.err(err, tr('Execution failed'));
     } finally {
       setRunningIds(prev => { const s = new Set(prev); s.delete(flowId); return s; });
     }
   }, [executeFlow, navigate]);
 
-  const handleDelete = useCallback(async (flowId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (deleteConfirm !== flowId) {
-      setDeleteConfirm(flowId);
-      setTimeout(() => setDeleteConfirm(null), 3000);
-      return;
-    }
-    deleteFlow(flowId);
-    setDeleteConfirm(null);
-  }, [deleteFlow, deleteConfirm]);
-
-  // Right-click on a flow row: the row's actions, plus export with/without artifacts.
+  // Actions of a flow: right-click on its row, or its "…" button.
   const rowMenu = useContextMenu();
-  const openFlowMenu = (e: React.MouseEvent, flow: OrchestratorFlow, canRun: boolean) => {
+  const flowItems = (flow: OrchestratorFlow, canRun: boolean): ContextMenuItem[] => {
     const editable = canEditFlow(flow);
     const fake = { stopPropagation() {} } as React.MouseEvent;
-    const { count, bytes } = artifactTotals(flow);
-    const allFlows = () => useFlowLibraryStore.getState().flows;
-    const items: ContextMenuItem[] = [
-      { label: tr('Open executions'), icon: History, onSelect: () => navigate(`/flows/${flow.id}?tab=executions`) },
+    const executions = `/flows/${flow.id}?tab=executions`;
+    return [
+      { label: tr('Open executions'), icon: History, onSelect: () => navigate(executions) },
+      { label: tr('Open in a new tab'), icon: ExternalLink, onSelect: () => openInNewTab(executions) },
       ...(editable ? [{ label: tr('Edit flow'), icon: Pencil, onSelect: () => navigate(`/flows/${flow.id}?tab=edit`) }] : []),
       ...(!isViewer && canRun ? [{ label: tr('Execute'), icon: Play, disabled: runningIds.has(flow.id), onSelect: () => { void handleExecute(flow.id, fake); } }] : []),
       'separator',
-      ...(editable ? [{ label: tr('Add variant (subrow)'), icon: Plus, onSelect: () => addVariant(flow) }] : []),
-      ...(editable && isAdmin ? [{ label: tr('Configure schedule'), icon: Clock, onSelect: () => setScheduleFlow(flow) }] : []),
-      ...(canEdit ? [{ label: tr('Duplicate'), icon: Copy, onSelect: () => handleDuplicate(flow, fake) }] : []),
+      ...(editable && isAdmin ? [{ label: tr('Triggers…'), icon: Zap, onSelect: () => setScheduleFlow(flow) }] : []),
+      ...(editable ? [{ label: tr('Add a run configuration'), icon: Plus, onSelect: () => addVariant(flow) }] : []),
       'separator',
-      { label: tr('Export .or'), icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows()); } },
-      ...(count ? [{ label: tr('Export .or with artifacts ({0})', formatBytes(bytes)), icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows(), { includeArtifacts: true }).catch(err => alert(tr('Export failed: {0}', err?.message || err))); } }] : []),
-      ...(editable ? ['separator' as const, {
-        label: tr('Delete flow…'), icon: Trash2, danger: true,
-        onSelect: () => { if (window.confirm(tr('Delete the flow "{0}"? This cannot be undone.', flow.name))) deleteFlow(flow.id); },
-      }] : []),
+      ...(editable ? [
+        { label: tr('Rename'), icon: TextCursorInput, onSelect: () => startRename(flow) },
+        { label: tr('Change namespace'), icon: FolderPen, onSelect: () => startRenameNs(flow) },
+        ...(isAdmin ? [{ label: tr('Change owner'), icon: UserPen, onSelect: () => setRenamingOwnerId(flow.id) }] : []),
+      ] : []),
+      ...(canEdit ? [{ label: tr('Duplicate'), icon: Copy, onSelect: () => handleDuplicate(flow, fake) }] : []),
+      ...exportItems(flow),
+      { label: tr('Copy flow id'), icon: Copy, onSelect: () => void copyText(flow.id) },
+      ...(editable ? ['separator' as const, { label: tr('Delete flow…'), icon: Trash2, danger: true, onSelect: () => void deleteFlowAsking(flow) }] : []),
     ];
-    rowMenu.open(e, items, flow.name);
+  };
+  const variantItems = (flow: OrchestratorFlow, variant: FlowVariant, canRun: boolean): ContextMenuItem[] => {
+    const editable = canEditFlow(flow);
+    return [
+      ...(!isViewer && canRun ? [{ label: tr('Run this configuration'), icon: Play, onSelect: () => void executeVariant(flow, variant) }] : []),
+      ...(editable && isAdmin ? [{ label: tr('Triggers…'), icon: Zap, onSelect: () => setScheduleVariant({ flow, variant }) }] : []),
+      ...(editable ? ['separator' as const, { label: tr('Remove this configuration'), icon: Trash2, danger: true, onSelect: () => void removeVariant(flow, variant.id) }] : []),
+    ];
   };
 
   const handleCreate = useCallback(async (data: { name: string; namespace: string; description: string; workerId: string }) => {
@@ -301,17 +305,10 @@ const FlowsList: React.FC = () => {
     updateFlow(duplicate.id, {
       nodes: JSON.parse(JSON.stringify(flow.nodes || [])),
       edges: JSON.parse(JSON.stringify(flow.edges || [])),
-      schedule: flow.schedule ? { ...flow.schedule } : null,
       outputs: [...(flow.outputs || [])],
     });
     navigate(`/flows/${duplicate.id}?tab=edit`);
   }, [createFlow, updateFlow, navigate]);
-
-  const handleScheduleSave = useCallback(async (schedule: { cron: string; enabled: boolean; timezone: string } | null) => {
-    if (!scheduleFlow) return;
-    updateFlow(scheduleFlow.id, { schedule: schedule ?? undefined });
-    setScheduleFlow(null);
-  }, [scheduleFlow, updateFlow]);
 
   const handleImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -334,11 +331,11 @@ const FlowsList: React.FC = () => {
         if (Array.isArray(data.artifacts) && data.artifacts.length) {
           importOrArtifacts(flow.id, data.artifacts)
             .then((refs) => updateFlowLocal(flow.id, { artifacts: refs }))
-            .catch((err) => alert(tr('Flow imported, but its artifacts were not: {0}', err?.message || err)));
+            .catch((err) => toast.err(tr('Flow imported, but its artifacts were not: {0}', err?.message || err)));
         }
         navigate(`/flows/${flow.id}?tab=edit`);
       } catch {
-        alert(tr('Failed to parse .or file'));
+        toast.err(tr('Failed to parse .or file'));
       }
     };
     reader.readAsText(file);
@@ -351,11 +348,7 @@ const FlowsList: React.FC = () => {
       {/* Page header */}
       <div className="tc-page-header">
         <div className="tc-page-title">
-          <h1>
-            <span className="br">&lt;</span>
-            <span className="name">{tr('Flows')}</span>
-            <span className="slash"> /&gt;</span>
-          </h1>
+          <TagTitle>{tr('Flows')}</TagTitle>
           <span className="subtitle">
             {search ? (
               <>{trx('{0} of {1} flow', <span className="num">{filtered.length}</span>, flows.length)}{flows.length !== 1 ? 's' : ''}</>
@@ -377,7 +370,7 @@ const FlowsList: React.FC = () => {
               <Upload size={13} />{tr('Import .or')}
             </button>
             <button data-guide={showCreate ? undefined : 'new-flow'} className="tc-btn primary" onClick={() => setShowCreate(true)}>
-              <Plus size={13} />{tr('New Flow')}
+              <Plus size={13} />{tr('New flow')}
             </button>
           </div>
         )}
@@ -387,15 +380,15 @@ const FlowsList: React.FC = () => {
       <div className="tc-stats">
         <div className="tc-stat">
           <span className="tc-stat-label">{tr('total')}</span>
-          <span className="tc-stat-value accent">{firstLoad ? <Sk w={40} h={22} /> : stats.total}</span>
+          <span className="tc-stat-value">{firstLoad ? <Sk w={40} h={22} /> : stats.total}</span>
         </div>
         <div className="tc-stat">
           <span className="tc-stat-label">{tr('running')}</span>
-          <span className="tc-stat-value warn">{firstLoad ? <Sk w={40} h={22} /> : stats.running}</span>
+          <span className={`tc-stat-value${stats.running ? ' warn' : ''}`}>{firstLoad ? <Sk w={40} h={22} /> : stats.running}</span>
         </div>
         <div className="tc-stat">
-          <span className="tc-stat-label">{tr('failed (24h)')}</span>
-          <span className="tc-stat-value err">{firstLoad ? <Sk w={40} h={22} /> : stats.failed}</span>
+          <span className="tc-stat-label">{tr('last run failed')}</span>
+          <span className={`tc-stat-value${stats.failed ? ' err' : ''}`}>{firstLoad ? <Sk w={40} h={22} /> : stats.failed}</span>
         </div>
         <div className="tc-stat">
           <span className="tc-stat-label">{tr('scheduled')}</span>
@@ -409,7 +402,7 @@ const FlowsList: React.FC = () => {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder={tr('Search flows by name, namespace, or tag…')}
+          placeholder={tr('Search flows by name, namespace or description…')}
         />
       </div>
 
@@ -417,14 +410,14 @@ const FlowsList: React.FC = () => {
       {!loaded && flows.length === 0 ? <SkTable cols={7} /> : filtered.length === 0 ? (
         <div className="tc-card">
           <div className="tc-empty">
-            {search ? tr('no flows match "{0}"', search) : <>
+            {search ? tr('// no flow matches "{0}"', search) : <>
               <p style={{ margin: 0 }}>{tr('No flow yet. A flow chains steps — call a service, run a script, transform data — and runs them on demand or on a schedule.')}</p>
               {canEdit && <button className="tc-btn" style={{ margin: '14px auto 0' }} onClick={() => setShowCreate(true)}><Plus size={13} />{tr('Create your first flow')}</button>}
             </>}
           </div>
         </div>
       ) : (
-        <div className="tc-card">
+        <div className="tc-card tc-table-scroll">
           <table className="tc-table">
             <thead>
               <tr>
@@ -433,7 +426,7 @@ const FlowsList: React.FC = () => {
                 <th>{tr('Worker')}</th>
                 <th>{tr('Last Execution')}</th>
                 <th>{tr('Duration')}</th>
-                <th>{tr('Schedule')}</th>
+                <th>{tr('Triggers')}</th>
                 <th style={{ textAlign: 'right' }}>{tr('Actions')}</th>
               </tr>
             </thead>
@@ -463,12 +456,11 @@ const FlowsList: React.FC = () => {
                 const flowWorker = flow.workerId ? serverWorkers.find(w => w._id === flow.workerId) : null;
                 const canRun = !flow.workerId || (!!flowWorker && canUseWorker(flowWorker, role, login));
                 const variants = flow.variants || [];
-                const subUsableWorkers = serverWorkers.filter(w => canUseWorker(w, role, login));
                 const mainRow = (
-                  <tr key={flow.id} onClick={() => navigate(`/flows/${flow.id}?tab=executions`)} onContextMenu={e => openFlowMenu(e, flow, canRun)}>
+                  <tr key={flow.id} onClick={() => navigate(`/flows/${flow.id}?tab=executions`)} onContextMenu={e => rowMenu.open(e, flowItems(flow, canRun), flow.name)}>
                     <td>
                       <div className="tc-flow-cell">
-                        <span className="tc-flow-icon"><GitBranch size={14} /></span>
+                        <span className="tc-flow-icon"><FlowIcon size={15} /></span>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           {renamingId === flow.id ? (
                             <input
@@ -484,12 +476,7 @@ const FlowsList: React.FC = () => {
                               style={{ background: 'var(--surface-2)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 13, padding: '2px 6px', width: '100%' }}
                             />
                           ) : (
-                            <div
-                              className="tc-flow-name"
-                              onClick={e => e.stopPropagation()}
-                              onDoubleClick={canEditFlow(flow) ? e => startRename(flow, e) : undefined}
-                              title={canEditFlow(flow) ? tr('Double-click to rename') : undefined}
-                            >{flow.name}</div>
+                            <Link className="tc-flow-name" to={`/flows/${flow.id}?tab=executions`} onClick={e => e.stopPropagation()}>{flow.name}</Link>
                           )}
                           <div className="tc-flow-ns">
                             {renamingNsId === flow.id ? (
@@ -508,7 +495,7 @@ const FlowsList: React.FC = () => {
                             ) : (
                               <span
                                 onClick={e => e.stopPropagation()}
-                                onDoubleClick={canEditFlow(flow) ? e => startRenameNs(flow, e) : undefined}
+                                onDoubleClick={canEditFlow(flow) ? e => { e.stopPropagation(); startRenameNs(flow); } : undefined}
                                 title={canEditFlow(flow) ? tr('Double-click to rename namespace') : undefined}
                                 style={{ cursor: canEditFlow(flow) ? 'text' : undefined }}
                               >
@@ -543,8 +530,8 @@ const FlowsList: React.FC = () => {
                                 {trx('by {0}', flow.owner || '—')}
                               </span>
                             )}
-                            {flow.description ? ` · ${flow.description}` : ''}
                           </div>
+                          {flow.description && <div className="tc-flow-desc" title={flow.description}>{flow.description}</div>}
                         </div>
                       </div>
                     </td>
@@ -571,58 +558,19 @@ const FlowsList: React.FC = () => {
                     </td>
 
                     <td>
-                      {!canEditFlow(flow) ? (
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-3)' }}>
-                          {serverWorkers.find(w => w._id === flow.workerId)?.name ?? tr('Server (default)')}
-                        </span>
-                      ) : (
-                        (() => {
-                          // Only workers the user may run on (plus the assigned one).
-                          const usableWorkers = serverWorkers.filter(w => canUseWorker(w, role, login) || w._id === flow.workerId);
-                          const grouped = usableWorkers.reduce((acc, w) => {
-                            const g = w.group || '';
-                            (acc[g] = acc[g] || []).push(w);
-                            return acc;
-                          }, {} as Record<string, typeof usableWorkers>);
-                          const ungrouped = grouped[''] || [];
-                          const namedGroups = Object.keys(grouped).filter(k => k !== '').sort();
-                          return (
-                            <select
-                              className="tc-worker-select"
-                              value={flow.workerId || ''}
-                              onClick={e => e.stopPropagation()}
-                              onChange={e => { e.stopPropagation(); updateFlow(flow.id, { workerId: e.target.value }); }}
-                              title={tr('Assign worker (server)')}
-                            >
-                              <option value="">{tr('Server (default)')}</option>
-                              {ungrouped.map(w => (
-                                <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                  {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
-                                </option>
-                              ))}
-                              {namedGroups.map(g => (
-                                <optgroup key={g} label={g}>
-                                  {(grouped[g] || []).map(w => (
-                                    <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                      {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              ))}
-                            </select>
-                          );
-                        })()
-                      )}
+                      {canEditFlow(flow)
+                        ? <WorkerSelect value={flow.workerId} workers={serverWorkers} label={tr('Run this flow on')} onChange={workerId => updateFlow(flow.id, { workerId })} />
+                        : <span className="tc-duration" style={{ color: 'var(--text-3)' }}>{workerName(serverWorkers, flow.workerId)}</span>}
                     </td>
 
                     {(() => {
-                      const le = lastExecFor(flow.id, flow.workerId || '', flow.activeBranch || 'main');
-                      const sched = scheduleFor(flow.id, null);
+                      const le = lastExecOf(flow);
+                      const sched = scheduleFor(flow);
                       return (
                         <>
                           <td>
                             {le ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                                 <StatusBadge status={le.status} />
                                 <span className="tc-reltime">{formatRelativeTime(le.startTime)}</span>
                               </div>
@@ -633,20 +581,9 @@ const FlowsList: React.FC = () => {
                           <td>
                             <span className="tc-duration">{formatDuration(le?.duration ?? null)}</span>
                           </td>
-                          <td>
-                            {sched ? (
-                              <span className="tc-sched-pill">
-                                <span className={`tc-sched-dot${sched.enabled ? '' : ' disabled'}`} />
-                                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-2)' }}>{sched.cronExpr}</span>
-                              </span>
-                            ) : flow.schedule ? (
-                              <span className="tc-sched-pill">
-                                <span className={`tc-sched-dot${flow.schedule.enabled ? '' : ' disabled'}`} />
-                                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-2)' }}>{flow.schedule.cron}</span>
-                              </span>
-                            ) : (
-                              <span className="tc-dash">—</span>
-                            )}
+                          <td onClick={e => e.stopPropagation()}>
+                            <TriggerCell cron={sched} others={(flow.triggers?.api ?? 0) + (flow.triggers?.event ?? 0)}
+                              onOpen={isAdmin && canEditFlow(flow) ? () => setScheduleFlow(flow) : undefined} />
                           </td>
                         </>
                       );
@@ -660,6 +597,7 @@ const FlowsList: React.FC = () => {
                             onClick={e => handleExecute(flow.id, e)}
                             disabled={runningIds.has(flow.id)}
                             title={tr('Execute flow')}
+                            aria-label={tr('Run {0}', flow.name)}
                           >
                             {runningIds.has(flow.id) ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                           </button>
@@ -667,49 +605,17 @@ const FlowsList: React.FC = () => {
                         {canEditFlow(flow) && (
                           <button
                             className="tc-icon-btn"
-                            onClick={e => { e.stopPropagation(); addVariant(flow); }}
-                            title={tr('Add subrow (variant)')}
-                          >
-                            <Plus size={14} />
-                          </button>
-                        )}
-                        {canEditFlow(flow) && (
-                          <button
-                            className="tc-icon-btn"
                             onClick={e => { e.stopPropagation(); navigate(`/flows/${flow.id}?tab=edit`); }}
                             title={tr('Edit flow')}
+                            aria-label={tr('Edit {0}', flow.name)}
                           >
                             <Pencil size={14} />
                           </button>
                         )}
-                        {canEditFlow(flow) && isAdmin && (
-                          <button
-                            className="tc-icon-btn"
-                            onClick={e => { e.stopPropagation(); setScheduleFlow(flow); }}
-                            title={tr('Configure schedule')}
-                          >
-                            <Clock size={14} />
-                          </button>
-                        )}
-                        <ExportOrButton flow={flow} />
-                        {canEdit && (
-                          <button
-                            className="tc-icon-btn"
-                            onClick={e => handleDuplicate(flow, e)}
-                            title={tr('Duplicate flow')}
-                          >
-                            <Copy size={14} />
-                          </button>
-                        )}
-                        {canEditFlow(flow) && (
-                          <button
-                            className={`tc-icon-btn${deleteConfirm === flow.id ? ' danger' : ''}`}
-                            onClick={e => handleDelete(flow.id, e)}
-                            title={deleteConfirm === flow.id ? tr('Click again to confirm') : tr('Delete flow')}
-                          >
-                            {deleteConfirm === flow.id ? <AlertTriangle size={14} /> : <Trash2 size={14} />}
-                          </button>
-                        )}
+                        <button className="tc-icon-btn" onClick={e => rowMenu.openBelow(e, flowItems(flow, canRun), flow.name)}
+                          title={tr('More actions')} aria-label={tr('More actions on {0}', flow.name)} aria-haspopup="menu">
+                          <MoreHorizontal size={15} />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -718,20 +624,22 @@ const FlowsList: React.FC = () => {
                   ...variants.map(variant => {
                     const runKey = `${flow.id}:${variant.id}`;
                     const editable = canEditFlow(flow);
+                    const subLabel = `${flow.name} · ${workerName(serverWorkers, variant.workerId)} · ${variant.branch}`;
                     const vWorker = variant.workerId ? serverWorkers.find(w => w._id === variant.workerId) : null;
                     const vCanRun = !variant.workerId || (!!vWorker && canUseWorker(vWorker, role, login));
                     const le = lastExecFor(flow.id, variant.workerId || '', variant.branch || 'main');
-                    const sched = scheduleFor(flow.id, variant.id);
+                    const sched = scheduleFor(flow, variant.id);
                     return (
-                      <tr key={runKey} onClick={e => e.stopPropagation()}>
+                      <tr key={runKey} onClick={e => e.stopPropagation()} style={{ cursor: 'default' }}
+                        onContextMenu={e => rowMenu.open(e, variantItems(flow, variant, vCanRun), subLabel)}>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 30 }}>
                             <CornerDownRight size={13} style={{ color: 'var(--text-3)' }} />
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>{tr('variant')}</span>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>{tr('run configuration')}</span>
                           </div>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title={tr('Subrow git branch')}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title={tr('Branch of this configuration')}>
                             <GitBranch size={12} style={{ color: 'var(--text-3)' }} />
                             {editable ? (
                               <BranchSelect
@@ -751,30 +659,13 @@ const FlowsList: React.FC = () => {
                           </div>
                         </td>
                         <td>
-                          {editable ? (
-                            <select
-                              className="tc-worker-select"
-                              value={variant.workerId || ''}
-                              onClick={e => e.stopPropagation()}
-                              onChange={e => { e.stopPropagation(); patchVariant(flow, variant.id, { workerId: e.target.value }); }}
-                              title={tr('Subrow worker')}
-                            >
-                              <option value="">{tr('Server (default)')}</option>
-                              {subUsableWorkers.map(w => (
-                                <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                  {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-3)' }}>
-                              {serverWorkers.find(w => w._id === variant.workerId)?.name ?? tr('Server (default)')}
-                            </span>
-                          )}
+                          {editable
+                            ? <WorkerSelect value={variant.workerId} workers={serverWorkers} label={tr('Worker of this configuration')} onChange={workerId => patchVariant(flow, variant.id, { workerId })} />
+                            : <span className="tc-duration" style={{ color: 'var(--text-3)' }}>{workerName(serverWorkers, variant.workerId)}</span>}
                         </td>
                         <td>
                           {le ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
                               <StatusBadge status={le.status} />
                               <span className="tc-reltime">{formatRelativeTime(le.startTime)}</span>
                             </div>
@@ -786,14 +677,7 @@ const FlowsList: React.FC = () => {
                           <span className="tc-duration">{formatDuration(le?.duration ?? null)}</span>
                         </td>
                         <td>
-                          {sched ? (
-                            <span className="tc-sched-pill">
-                              <span className={`tc-sched-dot${sched.enabled ? '' : ' disabled'}`} />
-                              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-2)' }}>{sched.cronExpr}</span>
-                            </span>
-                          ) : (
-                            <span className="tc-dash">—</span>
-                          )}
+                          <TriggerCell cron={sched} others={0} onOpen={isAdmin && editable ? () => setScheduleVariant({ flow, variant }) : undefined} />
                         </td>
                         <td onClick={e => e.stopPropagation()}>
                           <div className="tc-row-actions">
@@ -802,29 +686,15 @@ const FlowsList: React.FC = () => {
                                 className="tc-icon-btn"
                                 disabled={runningIds.has(runKey)}
                                 onClick={e => { e.stopPropagation(); executeVariant(flow, variant); }}
-                                title={tr('Execute subrow')}
+                                title={tr('Run this configuration')}
                               >
                                 {runningIds.has(runKey) ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                               </button>
                             )}
-                            {isAdmin && editable && (
-                              <button
-                                className="tc-icon-btn"
-                                onClick={e => { e.stopPropagation(); setScheduleVariant({ flow, variant }); }}
-                                title={tr('Schedule / API trigger for this subrow')}
-                              >
-                                <Clock size={14} />
-                              </button>
-                            )}
-                            {editable && (
-                              <button
-                                className="tc-icon-btn danger"
-                                onClick={e => { e.stopPropagation(); removeVariant(flow, variant.id); }}
-                                title={tr('Remove subrow')}
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            )}
+                            <button className="tc-icon-btn" onClick={e => rowMenu.openBelow(e, variantItems(flow, variant, vCanRun), subLabel)}
+                              title={tr('More actions')} aria-label={tr('More actions on {0}', subLabel)} aria-haspopup="menu">
+                              <MoreHorizontal size={15} />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -844,16 +714,16 @@ const FlowsList: React.FC = () => {
       {scheduleFlow && (
         <ScheduleModal
           flow={scheduleFlow}
-          onClose={() => { setScheduleFlow(null); reloadSchedules(); }}
-          onSave={handleScheduleSave}
+          onClose={() => setScheduleFlow(null)}
+          onSaved={loadAll}
         />
       )}
       {scheduleVariant && (
         <ScheduleModal
           flow={scheduleVariant.flow}
           variant={scheduleVariant.variant}
-          onClose={() => { setScheduleVariant(null); reloadSchedules(); }}
-          onSave={async () => { reloadSchedules(); }}
+          onClose={() => setScheduleVariant(null)}
+          onSaved={loadAll}
         />
       )}
     </div>

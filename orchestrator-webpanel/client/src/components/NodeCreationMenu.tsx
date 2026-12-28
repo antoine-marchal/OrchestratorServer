@@ -1,5 +1,6 @@
 import { tr } from '../i18n';
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { NODE_TYPES, nodeTypeIconClass } from '../constants/nodeTypes';
 
 interface NodeCreationMenuProps {
@@ -27,11 +28,17 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
   // Correction applied after measuring, so the menu opens at the pointer but
   // never runs past the window edge (it flips up / left when it would).
   const [shift, setShift] = useState<{ dx: number; dy: number } | null>(null);
+  const [q, setQ] = useState('');
 
   const grouped = GROUPS.map(g => ({ ...g, types: g.ids.map(id => NODE_TYPES.find(t => t.id === id)).filter(Boolean) as typeof NODE_TYPES }));
   const listed = new Set(GROUPS.flatMap(g => g.ids));
   const others = NODE_TYPES.filter(t => !listed.has(t.id));
   if (others.length) grouped.push({ label: tr('other'), ids: [], types: others });
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = grouped
+    .map(g => ({ ...g, types: g.types.filter(t => words.every(w => `${tr(t.label)} ${t.id} ${tr(t.hint)}`.toLowerCase().includes(w))) }))
+    .filter(g => g.types.length);
+  const add = (id: string) => onAddNode(id, isContextMenu ? flowPosition : undefined);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -56,21 +63,23 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
       if (r.left + dx < MARGIN) dx = MARGIN - r.left;
     }
     setShift({ dx, dy });
-    // Keyboard users land on the first entry. Deferred a frame: the canvas
-    // takes focus back on the right-click's mouseup otherwise.
-    const raf = requestAnimationFrame(() =>
-      (el.querySelector('[role="menuitem"]') as HTMLElement | null)?.focus({ preventScroll: true }));
+    // Ready to type a name. Deferred a frame: the canvas takes focus back on the
+    // right-click's mouseup otherwise.
+    const raf = requestAnimationFrame(() => el.querySelector('input')?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
   }, [isContextMenu, position?.x, position?.y]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') || []);
     const i = items.indexOf(document.activeElement as HTMLElement);
+    const typing = e.target instanceof HTMLInputElement;
+    e.stopPropagation(); // Delete, Ctrl+V… are for the search field, not for the canvas
     if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
-    else if (e.key === 'Home') { e.preventDefault(); items[0]?.focus(); }
-    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose?.(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); if (i <= 0) ref.current?.querySelector('input')?.focus(); else items[i - 1].focus(); }
+    else if (e.key === 'Home' && !typing) { e.preventDefault(); items[0]?.focus(); }
+    else if (e.key === 'End' && !typing) { e.preventDefault(); items[items.length - 1]?.focus(); }
+    else if (e.key === 'Enter' && typing) { e.preventDefault(); if (shown[0]) add(shown[0].types[0].id); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else onClose?.(); }
   };
 
   const style: React.CSSProperties = isContextMenu && position
@@ -92,13 +101,20 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
       role="menu"
       data-guide="node-menu"
       aria-label={tr('Add node')}
-      className="tc-canvas-menu absolute right-0 mt-2"
+      className="tc-canvas-menu tc-node-menu absolute right-0 mt-2"
       style={style}
       onKeyDown={onKeyDown}
+      // A click on the menu leaves the keyboard in its search field.
+      onMouseDown={(e) => { if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); }}
       onClick={(e) => isContextMenu && e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {grouped.map((g, gi) => (
+      <label className="search">
+        <Search size={13} />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder={tr('Search a node type…')} aria-label={tr('Search a node type…')} spellCheck={false} autoComplete="off" />
+      </label>
+      {!shown.length && <p className="none">{tr('No node type matches "{0}"', q)}</p>}
+      {shown.map((g, gi) => (
         <div key={g.label} role="group" aria-label={g.label} className={gi ? 'tc-canvas-menu-group' : undefined}>
           <div className="tc-canvas-menu-caption" aria-hidden="true">{g.label}</div>
           {g.types.map((nodeType) => (
@@ -106,13 +122,13 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
               key={nodeType.id}
               type="button"
               role="menuitem"
-              onClick={() => onAddNode(nodeType.id, isContextMenu ? flowPosition : undefined)}
+              onClick={() => add(nodeType.id)}
             >
               {nodeType.icon && React.createElement(nodeType.icon, {
                 size: 14,
                 className: nodeTypeIconClass(nodeType.id),
               })}
-              {tr(nodeType.label)}
+              <span className="text"><span>{tr(nodeType.label)}</span><span className="tc-menu-hint">{tr(nodeType.hint)}</span></span>
             </button>
           ))}
         </div>

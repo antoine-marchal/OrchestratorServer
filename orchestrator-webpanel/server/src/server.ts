@@ -12,6 +12,7 @@ import { errorHandler } from './http/middleware/errorHandler';
 import { DEFAULT_ROLES } from './data/models/Role';
 import { setExecuteFlowFn, loadAll as loadCronSchedules } from './infra/scheduler/cronScheduler';
 import { eventBus } from './infra/scheduler/eventBus';
+import { fireEventTriggers } from './domain/eventTriggers';
 import { executeOrchestratorFlow } from './domain/execution/flowExecutor';
 import { shippedPlaywright } from './domain/execution/playwrightRuntime';
 import { gcArtifacts, putArtifacts } from './domain/execution/artifactStore';
@@ -351,23 +352,11 @@ async function start(): Promise<void> {
   eventBus.watchInbox(INBOX);
 
   // Wire event bus to event-based schedules
-  const scheduleEventHandler = async (eventName: string, data: any) => {
-    try {
-      const col = scheduleRepository;
-      const schedules = await col.find({ type: 'event', eventName, enabled: true });
-      for (const s of schedules) {
-        console.log(`[EventBus] Triggering flow ${s.flowId} for event ${eventName}`);
-        await executeOrchestratorFlow(s.flowId, 'event');
-        await col.update({ _id: s._id }, { $set: { lastFiredAt: new Date().toISOString() } });
-      }
-    } catch (err) {
-      console.error(`[EventBus] Error handling event ${eventName}:`, (err as Error).message);
-    }
-  };
-
-  eventBus.on('flow.completed', (data: any) => scheduleEventHandler('flow.completed', data));
-  eventBus.on('flow.failed', (data: any) => scheduleEventHandler('flow.failed', data));
-  eventBus.on('file.arrived', (data: any) => scheduleEventHandler('file.arrived', data));
+  for (const event of ['flow.completed', 'flow.failed', 'file.arrived']) {
+    eventBus.on(event, (data: any, chain?: string[]) => {
+      fireEventTriggers({ event, ...data }, chain).catch(err => console.error(`[EventBus] Error handling event ${event}:`, err.message));
+    });
+  }
 
   // Auto-expire trigger tokens every minute
   const tokenExpiryTimer = setInterval(async () => {

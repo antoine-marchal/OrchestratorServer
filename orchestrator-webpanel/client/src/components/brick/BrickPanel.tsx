@@ -7,6 +7,7 @@ import { SnippetEditor } from '../editor/SnippetEditor';
 import type { NodeView } from '../../utils/nodeViews';
 import { NodeViewSwitch } from './NodeViewSwitch';
 import { EditorPanel } from './EditorPanel';
+import { ask } from '../feedback';
 
 /** What happens once the settings are applied. */
 export type BrickThen = 'close' | 'stay' | NodeView;
@@ -71,16 +72,23 @@ export const BrickPanel: React.FC<Props> = ({
     if (!wide) setCodeChoice(false);
     if (wrong.length && !here?.problems.length) onCurrent(wrong[0].id);
   };
-  const apply = (then: BrickThen, force = false): boolean => {
+  const apply = async (then: BrickThen, force = false): Promise<boolean> => {
     if (editing && !dirty && !force) { if (then === 'close') onClose(); else if (then !== 'stay') onApply(then); return true; }
     if (count || syntax) { showProblem(); return false; }
-    if (codeTweaked && !confirm(tr('The code of this node was edited by hand. Regenerate it from these settings and lose those edits?'))) return false;
+    if (codeTweaked && !await ask({
+      title: tr('Regenerate code'),
+      body: tr('The code of this node was edited by hand. Regenerate it from these settings and lose those edits?'),
+      action: tr('Regenerate code'), danger: true,
+    })) return false;
     onApply(then);
     return true;
   };
-  const switchTo = (view: NodeView) => {
+  const switchTo = async (view: NodeView) => {
     // Settings that cannot be applied yet: leaving loses them.
-    if (dirty && (count || syntax)) { if (confirm(tr('These settings are incomplete. Leave without applying them?'))) onApply(view); return; }
+    if (dirty && (count || syntax)) {
+      if (await ask({ title: tr('These settings are incomplete. Leave without applying them?'), action: tr('Discard'), danger: true })) onApply(view);
+      return;
+    }
     apply(view);
   };
 

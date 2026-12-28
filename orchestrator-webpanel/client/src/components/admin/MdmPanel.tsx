@@ -1,19 +1,19 @@
 import { SkRows } from '../Skeleton';
+import { ErrorBox } from '../Shell';
 import { tr, trx } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Copy, Database, Pencil, Plug, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { mdmApi, type MdmConnection, type MdmConnectionInput } from '../../api/mdmApi';
 import { secretsApi } from '../../api';
+import { ask } from '../feedback';
 import { useContextMenu } from '../ContextMenu';
 import { useAuth } from '../../hooks/useAuth';
-
-const field: React.CSSProperties = { background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' };
 const EMPTY: MdmConnectionInput = { name: '', url: '', secretName: '', description: '' };
 
 type TestState = { ok: boolean; message: string } | 'running';
 
 /**
- * Admin → MDM: the MDM instances this Orchestrator is subscribed to. The MDM
+ * Settings → MDM: the MDM instances this Orchestrator is subscribed to. The MDM
  * brick of the flow editor offers them; its code reads the API key from the
  * secret named here, so the key never lands in a flow.
  */
@@ -56,7 +56,7 @@ export const MdmPanel: React.FC = () => {
   };
 
   const remove = async (c: MdmConnection) => {
-    if (!confirm(tr('Remove the MDM connection "{0}"? MDM bricks that use it keep their code but can no longer be reconfigured.', c.name))) return;
+    if (!await ask({ title: tr('Remove the MDM connection "{0}"?', c.name), body: tr('MDM bricks that use it keep their code but can no longer be reconfigured.'), action: tr('Remove'), danger: true })) return;
     try { await mdmApi.remove(c._id); await load(); } catch (e) { setError((e as Error).message); }
   };
 
@@ -73,44 +73,39 @@ export const MdmPanel: React.FC = () => {
   return (
     <>
       <div className="flex items-center justify-between mb-3 gap-3">
-        <div className="text-xs" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+        <div className="tc-meta" style={{ margin: 0 }}>
           {trx("MDM instances offered by the {0} · the API key lives in an Orchestrator secret ({1}); without one, calls carry the user's own token", <span style={{ color: 'var(--accent-text)' }}>{tr('MDM brick')}</span>, <code>{'${{ secrets.NAME }}'}</code>)}
         </div>
         <div className="flex gap-2 shrink-0">
           <button className="tc-btn ghost" onClick={load} title={tr('Refresh')}><RefreshCw size={13} />{' '}{tr('Refresh')}</button>
-          {canEdit && <button className="tc-btn primary" onClick={() => startEdit()}><Plus size={13} />{' '}{tr('Add MDM')}</button>}
+          {canEdit && <button className="tc-btn primary" onClick={() => startEdit()}><Plus size={13} />{' '}{tr('New connection')}</button>}
         </div>
       </div>
 
       {editing && (
         <div className="tc-card" style={{ marginBottom: 12, padding: 16 }}>
-          <div className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+          <div className="tc-caption" style={{ marginBottom: 12 }}>
             {editing === 'new' ? tr('New MDM connection') : tr('Edit MDM connection')}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 8 }}>
             <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={tr('Name (e.g. MDM Production)')}
-              aria-label={tr('Name')} className="px-3 py-1.5 rounded-sm text-xs" style={field} />
+              aria-label={tr('Name')} className="tc-input" />
             <input value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} placeholder={tr('Base URL (e.g. http://mdm:3950)')}
-              aria-label={tr('Base URL')} className="px-3 py-1.5 rounded-sm text-xs font-mono" style={field} />
+              aria-label={tr('Base URL')} className="tc-input mono" />
             <input value={form.secretName} onChange={e => setForm({ ...form, secretName: e.target.value.replace(/[^A-Za-z0-9_]/g, '') })}
-              placeholder={tr('API key secret (e.g. MDM_API_KEY)')} aria-label={tr('API key secret name')} list="mdm-secret-names" className="px-3 py-1.5 rounded-sm text-xs font-mono" style={field} />
+              placeholder={tr('API key secret (e.g. MDM_API_KEY)')} aria-label={tr('API key secret name')} list="mdm-secret-names" className="tc-input mono" />
           </div>
           <datalist id="mdm-secret-names">{secrets.map(s => <option key={s} value={s} />)}</datalist>
           <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder={tr('Description (optional)')}
-            aria-label={tr('Description')} className="px-3 py-1.5 rounded-sm text-xs mt-2 w-full" style={field} />
+            aria-label={tr('Description')} className="tc-input" style={{ marginTop: 8 }} />
           <div className="flex gap-2 justify-end mt-3">
-            <button onClick={() => setEditing(null)} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>{tr('Cancel')}</button>
-            <button onClick={save} disabled={!form.name.trim() || !form.url.trim()} className="tc-btn primary" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{tr('Save')}</button>
+            <button onClick={() => setEditing(null)} className="tc-btn ghost sm">{tr('Cancel')}</button>
+            <button onClick={save} disabled={!form.name.trim() || !form.url.trim()} className="tc-btn primary sm">{tr('Save')}</button>
           </div>
         </div>
       )}
 
-      {error && (
-        <div className="flex items-center gap-2 p-3 rounded-sm text-xs mb-3"
-          style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--err)' }}>
-          <AlertCircle size={13} /> {error}
-        </div>
-      )}
+      <div style={{ marginBottom: error ? 12 : 0 }}><ErrorBox error={error} onRetry={load} /></div>
 
       <div className="tc-card">
         <table className="tc-table">
@@ -122,7 +117,7 @@ export const MdmPanel: React.FC = () => {
             {!loading && items.length === 0 && (
               <tr><td colSpan={5} style={{ padding: 24, textAlign: 'center', color: 'var(--text-3)' }}>
                 <Database size={16} style={{ display: 'inline', marginRight: 6 }} />
-                {tr('No MDM yet — add one to use the MDM brick in flows.')}
+                {tr('// no MDM yet: add one to use the MDM brick in flows')}
               </td></tr>
             )}
             {items.map(c => {

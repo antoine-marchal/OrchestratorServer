@@ -4,6 +4,7 @@ import { flowRepository, scheduleRepository, userRepository, workerRepository } 
 import { nowUid } from '../../domain/execution/nodeExecutor';
 import { executeOrchestratorFlow } from '../../domain/execution/flowExecutor';
 import { register as registerCron, unregister as unregisterCron } from '../../infra/scheduler/cronScheduler';
+import { cronsByFlow, triggerCounts } from '../../domain/scheduleSummary';
 import { canUserUseWorker, isWorkerOnline } from '../../domain/workers/workerService';
 import {
   commitFlowState,
@@ -100,8 +101,15 @@ async function requireFlowEditAccess(req: Request, res: Response, next: NextFunc
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const col = flowRepository;
-    const flows = await col.find({});
-    flows.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    const [docs, schedules] = await Promise.all([col.find({}), scheduleRepository.find({})]);
+    docs.sort((a: any, b: any) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    // Everyone sees when a flow runs by itself; managing it stays admin-only (routes/schedules.ts).
+    const byFlow = cronsByFlow(schedules);
+    const others = triggerCounts(schedules);
+    const flows = docs.map((f: any) => {
+      const crons = byFlow.get(f._id) ?? [];
+      return { ...f, crons, schedule: crons.find(c => !c.variantId) ?? null, triggers: others.get(f._id) ?? { api: 0, event: 0 } };
+    });
     res.json({ flows, total: flows.length });
   } catch (err: any) {
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message } });

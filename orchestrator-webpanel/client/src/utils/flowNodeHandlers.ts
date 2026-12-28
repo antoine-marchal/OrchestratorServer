@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { toast } from '../components/feedback';
 import type { Node } from '../types/xyflow';
 
 import { useSessionStore } from '../store/sessionStore';
@@ -44,7 +45,7 @@ export const handleFlowNodeFromSession = ({
 }: FlowNodeFromSessionParams) => {
   const session = useSessionStore.getState().getSession(sessionId);
   if (!session) {
-    alert(tr('Session not found'));
+    toast.err(tr('This sub-flow no longer exists'));
     return;
   }
 
@@ -117,6 +118,6 @@ export const handleFlowNodeFromFile = async ({
       setNodes((nds) => [...nds, newNode]);
     }
   } catch (error) {
-    alert(tr('Error creating flow node: {0}', error instanceof Error ? error.message : String(error)));
+    toast.err(tr('Error creating flow node: {0}', error instanceof Error ? error.message : String(error)));
   }
 };

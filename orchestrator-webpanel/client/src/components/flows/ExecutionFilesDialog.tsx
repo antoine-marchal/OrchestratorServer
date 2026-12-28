@@ -8,6 +8,7 @@ import { useFlowLibraryStore } from '../../store/flowLibraryStore';
 import type { FlowExecution } from '../../types/flows';
 import { buildFileTree, saveBlob, type FileFolder } from '../../utils/fileTree';
 import { Dialog } from '../Dialog';
+import { ask } from '../feedback';
 import { formatBytes } from './artifactUpload';
 
 /** The files saved with an execution: download or delete one, a folder, or all. */
@@ -33,8 +34,8 @@ export const ExecutionFilesDialog: React.FC<{ exec: FlowExecution; canDelete: bo
     saveBlob(await apiClient.downloadBinary(`${base}/raw?path=${encodeURIComponent(f.name)}`), f.name.split('/').pop()!));
   const archive = (folder: FileFolder<OutputFile>) => attempt(`get:${folder.path}/`, async () =>
     saveBlob(await apiClient.downloadBinary(`${base}/archive${folder.path ? `?folder=${encodeURIComponent(folder.path)}` : ''}`), `${folder.label || `outputs-${exec.id}`}.zip`));
-  const remove = (what: { names?: string[]; folders?: string[]; all?: true }, question: string) => {
-    if (!confirm(question)) return;
+  const remove = async (what: { names?: string[]; folders?: string[]; all?: true }, question: string) => {
+    if (!await ask({ title: question, action: tr('Delete'), danger: true })) return;
     void attempt('delete', async () => {
       const left = (await executionsApi.deleteOutputs(exec.id, what)).files;
       setFiles(left);

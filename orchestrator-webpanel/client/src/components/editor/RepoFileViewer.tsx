@@ -51,7 +51,7 @@ export function RepoFileViewer({ file, onClose, onDownload }: {
         <div className="flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-2)' }}>
           <FileText size={13} style={{ color: 'var(--accent-text)' }} />
           <span className="truncate flex-1" style={{ fontSize: 12, fontFamily: 'var(--font-mono)', color: 'var(--text)' }}>{file.path}</span>
-          <span style={{ fontSize: 11, color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{tr('read-only')}</span>
+          <span className="tc-caption shrink-0">{tr('read-only')}</span>
           <button onClick={onDownload} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', gap: 4, fontSize: 11 }} title={tr('Download')}>
             <Download size={12} />{' '}{tr('Download')}
           </button>

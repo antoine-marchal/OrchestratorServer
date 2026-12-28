@@ -13,7 +13,7 @@ export function checkSessions(changes: Changes) {
   for (const id of changes.keys()) {
     const current = useSessionStore.getState().getSession(id)?.flowState;
     if (!current || Object.values(current.nodeLoading ?? {}).some(Boolean)) {
-      throw new Error(tr('A linked session is unavailable or running. Refresh and retry.'));
+      throw new Error(tr('A linked sub-flow is unavailable or running. Refresh and retry.'));
     }
     before.set(id, { nodes: current.nodes, edges: current.edges });
   }

@@ -248,7 +248,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
       {/* Axis header */}
       <div style={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}>
         <div style={{ width: LABEL_W, flexShrink: 0, padding: '6px 10px' }}>
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>{tr('Nodes')}</span>
+          <span className="tc-caption">{tr('Nodes')}</span>
         </div>
         <div style={{ position: 'relative', flex: 1, height: 26 }}>
           {ticks.map((t, i) => (
