@@ -1,3 +1,5 @@
+import { Sk, SkTable } from '../Skeleton';
+import { tr, trx } from '../../i18n';
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -32,10 +34,10 @@ function formatDuration(ms: number | null): string {
 
 function formatRelativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60000) return 'just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
+  if (diff < 60000) return tr('just now');
+  if (diff < 3600000) return tr('{0}m ago', Math.floor(diff / 60000));
+  if (diff < 86400000) return tr('{0}h ago', Math.floor(diff / 3600000));
+  return tr('{0}d ago', Math.floor(diff / 86400000));
 }
 
 const FlowsList: React.FC = () => {
@@ -153,7 +155,7 @@ const FlowsList: React.FC = () => {
       const execId = await executeFlow(flow.id, 'manual', { workerId: variant.workerId, branch: variant.branch });
       navigate(`/flows/${flow.id}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Execution failed');
+      alert(err instanceof Error ? err.message : tr('Execution failed'));
     } finally {
       setRunningIds(prev => { const s = new Set(prev); s.delete(key); return s; });
     }
@@ -215,6 +217,7 @@ const FlowsList: React.FC = () => {
   }
   const namespaceKeys = Object.keys(groupedFlows).sort((a, b) => a.localeCompare(b));
 
+  const firstLoad = !loaded && flows.length === 0;
   const stats = {
     total: flows.length,
     running: flows.filter(f => f.lastExecution?.status === 'RUNNING').length,
@@ -229,7 +232,7 @@ const FlowsList: React.FC = () => {
       const execId = await executeFlow(flowId);
       navigate(`/flows/${flowId}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Execution failed');
+      alert(err instanceof Error ? err.message : tr('Execution failed'));
     } finally {
       setRunningIds(prev => { const s = new Set(prev); s.delete(flowId); return s; });
     }
@@ -254,19 +257,19 @@ const FlowsList: React.FC = () => {
     const { count, bytes } = artifactTotals(flow);
     const allFlows = () => useFlowLibraryStore.getState().flows;
     const items: ContextMenuItem[] = [
-      { label: 'Open executions', icon: History, onSelect: () => navigate(`/flows/${flow.id}?tab=executions`) },
-      ...(editable ? [{ label: 'Edit flow', icon: Pencil, onSelect: () => navigate(`/flows/${flow.id}?tab=edit`) }] : []),
-      ...(!isViewer && canRun ? [{ label: 'Execute', icon: Play, disabled: runningIds.has(flow.id), onSelect: () => { void handleExecute(flow.id, fake); } }] : []),
+      { label: tr('Open executions'), icon: History, onSelect: () => navigate(`/flows/${flow.id}?tab=executions`) },
+      ...(editable ? [{ label: tr('Edit flow'), icon: Pencil, onSelect: () => navigate(`/flows/${flow.id}?tab=edit`) }] : []),
+      ...(!isViewer && canRun ? [{ label: tr('Execute'), icon: Play, disabled: runningIds.has(flow.id), onSelect: () => { void handleExecute(flow.id, fake); } }] : []),
       'separator',
-      ...(editable ? [{ label: 'Add variant (subrow)', icon: Plus, onSelect: () => addVariant(flow) }] : []),
-      ...(editable && isAdmin ? [{ label: 'Configure schedule', icon: Clock, onSelect: () => setScheduleFlow(flow) }] : []),
-      ...(canEdit ? [{ label: 'Duplicate', icon: Copy, onSelect: () => handleDuplicate(flow, fake) }] : []),
+      ...(editable ? [{ label: tr('Add variant (subrow)'), icon: Plus, onSelect: () => addVariant(flow) }] : []),
+      ...(editable && isAdmin ? [{ label: tr('Configure schedule'), icon: Clock, onSelect: () => setScheduleFlow(flow) }] : []),
+      ...(canEdit ? [{ label: tr('Duplicate'), icon: Copy, onSelect: () => handleDuplicate(flow, fake) }] : []),
       'separator',
-      { label: 'Export .or', icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows()); } },
-      ...(count ? [{ label: `Export .or with artifacts (${formatBytes(bytes)})`, icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows(), { includeArtifacts: true }).catch(err => alert(`Export failed: ${err?.message || err}`)); } }] : []),
+      { label: tr('Export .or'), icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows()); } },
+      ...(count ? [{ label: tr('Export .or with artifacts ({0})', formatBytes(bytes)), icon: FileDown, onSelect: () => { void exportOrFile(flow, allFlows(), { includeArtifacts: true }).catch(err => alert(tr('Export failed: {0}', err?.message || err))); } }] : []),
       ...(editable ? ['separator' as const, {
-        label: 'Delete flow…', icon: Trash2, danger: true,
-        onSelect: () => { if (window.confirm(`Delete the flow "${flow.name}"? This cannot be undone.`)) deleteFlow(flow.id); },
+        label: tr('Delete flow…'), icon: Trash2, danger: true,
+        onSelect: () => { if (window.confirm(tr('Delete the flow "{0}"? This cannot be undone.', flow.name))) deleteFlow(flow.id); },
       }] : []),
     ];
     rowMenu.open(e, items, flow.name);
@@ -290,7 +293,7 @@ const FlowsList: React.FC = () => {
       }
     }
     const duplicate = createFlow({
-      name: `${flow.name} copy`,
+      name: tr('{0} copy', flow.name),
       namespace: flow.namespace,
       description: flow.description,
       workerId: dupWorkerId,
@@ -331,11 +334,11 @@ const FlowsList: React.FC = () => {
         if (Array.isArray(data.artifacts) && data.artifacts.length) {
           importOrArtifacts(flow.id, data.artifacts)
             .then((refs) => updateFlowLocal(flow.id, { artifacts: refs }))
-            .catch((err) => alert(`Flow imported, but its artifacts were not: ${err?.message || err}`));
+            .catch((err) => alert(tr('Flow imported, but its artifacts were not: {0}', err?.message || err)));
         }
         navigate(`/flows/${flow.id}?tab=edit`);
       } catch {
-        alert('Failed to parse .or file');
+        alert(tr('Failed to parse .or file'));
       }
     };
     reader.readAsText(file);
@@ -350,14 +353,14 @@ const FlowsList: React.FC = () => {
         <div className="tc-page-title">
           <h1>
             <span className="br">&lt;</span>
-            <span className="name">Flows</span>
+            <span className="name">{tr('Flows')}</span>
             <span className="slash"> /&gt;</span>
           </h1>
           <span className="subtitle">
             {search ? (
-              <><span className="num">{filtered.length}</span> of {flows.length} flow{flows.length !== 1 ? 's' : ''}</>
+              <>{trx('{0} of {1} flow', <span className="num">{filtered.length}</span>, flows.length)}{flows.length !== 1 ? 's' : ''}</>
             ) : (
-              <><span className="num">{flows.length}</span> flow{flows.length !== 1 ? 's' : ''}</>
+              <>{trx('{0} flow', <span className="num">{flows.length}</span>)}{flows.length !== 1 ? 's' : ''}</>
             )}
           </span>
         </div>
@@ -371,10 +374,10 @@ const FlowsList: React.FC = () => {
               onChange={handleImport}
             />
             <button className="tc-btn ghost" onClick={() => importInputRef.current?.click()}>
-              <Upload size={13} />Import .or
+              <Upload size={13} />{tr('Import .or')}
             </button>
-            <button className="tc-btn primary" onClick={() => setShowCreate(true)}>
-              <Plus size={13} />New Flow
+            <button data-guide={showCreate ? undefined : 'new-flow'} className="tc-btn primary" onClick={() => setShowCreate(true)}>
+              <Plus size={13} />{tr('New Flow')}
             </button>
           </div>
         )}
@@ -383,20 +386,20 @@ const FlowsList: React.FC = () => {
       {/* Stats strip */}
       <div className="tc-stats">
         <div className="tc-stat">
-          <span className="tc-stat-label">total</span>
-          <span className="tc-stat-value accent">{stats.total}</span>
+          <span className="tc-stat-label">{tr('total')}</span>
+          <span className="tc-stat-value accent">{firstLoad ? <Sk w={40} h={22} /> : stats.total}</span>
         </div>
         <div className="tc-stat">
-          <span className="tc-stat-label">running</span>
-          <span className="tc-stat-value warn">{stats.running}</span>
+          <span className="tc-stat-label">{tr('running')}</span>
+          <span className="tc-stat-value warn">{firstLoad ? <Sk w={40} h={22} /> : stats.running}</span>
         </div>
         <div className="tc-stat">
-          <span className="tc-stat-label">failed (24h)</span>
-          <span className="tc-stat-value err">{stats.failed}</span>
+          <span className="tc-stat-label">{tr('failed (24h)')}</span>
+          <span className="tc-stat-value err">{firstLoad ? <Sk w={40} h={22} /> : stats.failed}</span>
         </div>
         <div className="tc-stat">
-          <span className="tc-stat-label">scheduled</span>
-          <span className="tc-stat-value">{stats.scheduled}</span>
+          <span className="tc-stat-label">{tr('scheduled')}</span>
+          <span className="tc-stat-value">{firstLoad ? <Sk w={40} h={22} /> : stats.scheduled}</span>
         </div>
       </div>
 
@@ -406,19 +409,18 @@ const FlowsList: React.FC = () => {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search flows by name, namespace, or tag…"
+          placeholder={tr('Search flows by name, namespace, or tag…')}
         />
       </div>
 
       {/* Table */}
-      {filtered.length === 0 ? (
+      {!loaded && flows.length === 0 ? <SkTable cols={7} /> : filtered.length === 0 ? (
         <div className="tc-card">
           <div className="tc-empty">
-            {!loaded && flows.length === 0
-              ? 'loading flows…'
-              : search
-                ? `no flows match "${search}"`
-                : 'no flows yet — create your first flow to get started'}
+            {search ? tr('no flows match "{0}"', search) : <>
+              <p style={{ margin: 0 }}>{tr('No flow yet. A flow chains steps — call a service, run a script, transform data — and runs them on demand or on a schedule.')}</p>
+              {canEdit && <button className="tc-btn" style={{ margin: '14px auto 0' }} onClick={() => setShowCreate(true)}><Plus size={13} />{tr('Create your first flow')}</button>}
+            </>}
           </div>
         </div>
       ) : (
@@ -426,13 +428,13 @@ const FlowsList: React.FC = () => {
           <table className="tc-table">
             <thead>
               <tr>
-                <th>Flow</th>
-                <th>Branch</th>
-                <th>Worker</th>
-                <th>Last Execution</th>
-                <th>Duration</th>
-                <th>Schedule</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                <th>{tr('Flow')}</th>
+                <th>{tr('Branch')}</th>
+                <th>{tr('Worker')}</th>
+                <th>{tr('Last Execution')}</th>
+                <th>{tr('Duration')}</th>
+                <th>{tr('Schedule')}</th>
+                <th style={{ textAlign: 'right' }}>{tr('Actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -450,7 +452,7 @@ const FlowsList: React.FC = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontFamily: 'var(--font-mono)', fontSize: 12 }}>
                         {isCollapsed ? <ChevronRight size={13} style={{ color: 'var(--text-3)' }} /> : <ChevronDown size={13} style={{ color: 'var(--text-3)' }} />}
                         <span style={{ color: 'var(--accent-text)' }}>[{ns}]</span>
-                        <span style={{ color: 'var(--text-3)' }}>{nsFlows.length} flow{nsFlows.length !== 1 ? 's' : ''}</span>
+                        <span style={{ color: 'var(--text-3)' }}>{trx('{0} flow', nsFlows.length)}{nsFlows.length !== 1 ? 's' : ''}</span>
                       </div>
                     </td>
                   </tr>
@@ -486,7 +488,7 @@ const FlowsList: React.FC = () => {
                               className="tc-flow-name"
                               onClick={e => e.stopPropagation()}
                               onDoubleClick={canEditFlow(flow) ? e => startRename(flow, e) : undefined}
-                              title={canEditFlow(flow) ? 'Double-click to rename' : undefined}
+                              title={canEditFlow(flow) ? tr('Double-click to rename') : undefined}
                             >{flow.name}</div>
                           )}
                           <div className="tc-flow-ns">
@@ -507,7 +509,7 @@ const FlowsList: React.FC = () => {
                               <span
                                 onClick={e => e.stopPropagation()}
                                 onDoubleClick={canEditFlow(flow) ? e => startRenameNs(flow, e) : undefined}
-                                title={canEditFlow(flow) ? 'Double-click to rename namespace' : undefined}
+                                title={canEditFlow(flow) ? tr('Double-click to rename namespace') : undefined}
                                 style={{ cursor: canEditFlow(flow) ? 'text' : undefined }}
                               >
                                 {flow.namespace}
@@ -535,10 +537,10 @@ const FlowsList: React.FC = () => {
                               <span
                                 onClick={e => e.stopPropagation()}
                                 onDoubleClick={isAdmin ? e => { e.stopPropagation(); setRenamingOwnerId(flow.id); } : undefined}
-                                title={isAdmin ? 'Double-click to change owner' : undefined}
+                                title={isAdmin ? tr('Double-click to change owner') : undefined}
                                 style={{ cursor: isAdmin ? 'pointer' : undefined, color: 'var(--text-3)' }}
                               >
-                                by {flow.owner || '—'}
+                                {trx('by {0}', flow.owner || '—')}
                               </span>
                             )}
                             {flow.description ? ` · ${flow.description}` : ''}
@@ -548,7 +550,7 @@ const FlowsList: React.FC = () => {
                     </td>
 
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Active git branch">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title={tr('Active git branch')}>
                         <GitBranch size={12} style={{ color: 'var(--text-3)' }} />
                         {canEditFlow(flow) ? (
                           <BranchSelect
@@ -571,7 +573,7 @@ const FlowsList: React.FC = () => {
                     <td>
                       {!canEditFlow(flow) ? (
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-3)' }}>
-                          {serverWorkers.find(w => w._id === flow.workerId)?.name ?? 'Server (default)'}
+                          {serverWorkers.find(w => w._id === flow.workerId)?.name ?? tr('Server (default)')}
                         </span>
                       ) : (
                         (() => {
@@ -590,19 +592,19 @@ const FlowsList: React.FC = () => {
                               value={flow.workerId || ''}
                               onClick={e => e.stopPropagation()}
                               onChange={e => { e.stopPropagation(); updateFlow(flow.id, { workerId: e.target.value }); }}
-                              title="Assign worker (server)"
+                              title={tr('Assign worker (server)')}
                             >
-                              <option value="">Server (default)</option>
+                              <option value="">{tr('Server (default)')}</option>
                               {ungrouped.map(w => (
                                 <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                  {w.name}{w.status !== 'online' ? ' · offline' : ''}
+                                  {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
                                 </option>
                               ))}
                               {namedGroups.map(g => (
                                 <optgroup key={g} label={g}>
                                   {(grouped[g] || []).map(w => (
                                     <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                      {w.name}{w.status !== 'online' ? ' · offline' : ''}
+                                      {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
                                     </option>
                                   ))}
                                 </optgroup>
@@ -657,7 +659,7 @@ const FlowsList: React.FC = () => {
                             className="tc-icon-btn"
                             onClick={e => handleExecute(flow.id, e)}
                             disabled={runningIds.has(flow.id)}
-                            title="Execute flow"
+                            title={tr('Execute flow')}
                           >
                             {runningIds.has(flow.id) ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                           </button>
@@ -666,7 +668,7 @@ const FlowsList: React.FC = () => {
                           <button
                             className="tc-icon-btn"
                             onClick={e => { e.stopPropagation(); addVariant(flow); }}
-                            title="Add subrow (variant)"
+                            title={tr('Add subrow (variant)')}
                           >
                             <Plus size={14} />
                           </button>
@@ -675,7 +677,7 @@ const FlowsList: React.FC = () => {
                           <button
                             className="tc-icon-btn"
                             onClick={e => { e.stopPropagation(); navigate(`/flows/${flow.id}?tab=edit`); }}
-                            title="Edit flow"
+                            title={tr('Edit flow')}
                           >
                             <Pencil size={14} />
                           </button>
@@ -684,7 +686,7 @@ const FlowsList: React.FC = () => {
                           <button
                             className="tc-icon-btn"
                             onClick={e => { e.stopPropagation(); setScheduleFlow(flow); }}
-                            title="Configure schedule"
+                            title={tr('Configure schedule')}
                           >
                             <Clock size={14} />
                           </button>
@@ -694,7 +696,7 @@ const FlowsList: React.FC = () => {
                           <button
                             className="tc-icon-btn"
                             onClick={e => handleDuplicate(flow, e)}
-                            title="Duplicate flow"
+                            title={tr('Duplicate flow')}
                           >
                             <Copy size={14} />
                           </button>
@@ -703,7 +705,7 @@ const FlowsList: React.FC = () => {
                           <button
                             className={`tc-icon-btn${deleteConfirm === flow.id ? ' danger' : ''}`}
                             onClick={e => handleDelete(flow.id, e)}
-                            title={deleteConfirm === flow.id ? 'Click again to confirm' : 'Delete flow'}
+                            title={deleteConfirm === flow.id ? tr('Click again to confirm') : tr('Delete flow')}
                           >
                             {deleteConfirm === flow.id ? <AlertTriangle size={14} /> : <Trash2 size={14} />}
                           </button>
@@ -725,11 +727,11 @@ const FlowsList: React.FC = () => {
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, paddingLeft: 30 }}>
                             <CornerDownRight size={13} style={{ color: 'var(--text-3)' }} />
-                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>variant</span>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)' }}>{tr('variant')}</span>
                           </div>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title="Subrow git branch">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} title={tr('Subrow git branch')}>
                             <GitBranch size={12} style={{ color: 'var(--text-3)' }} />
                             {editable ? (
                               <BranchSelect
@@ -755,18 +757,18 @@ const FlowsList: React.FC = () => {
                               value={variant.workerId || ''}
                               onClick={e => e.stopPropagation()}
                               onChange={e => { e.stopPropagation(); patchVariant(flow, variant.id, { workerId: e.target.value }); }}
-                              title="Subrow worker"
+                              title={tr('Subrow worker')}
                             >
-                              <option value="">Server (default)</option>
+                              <option value="">{tr('Server (default)')}</option>
                               {subUsableWorkers.map(w => (
                                 <option key={w._id} value={w._id} disabled={w.status !== 'online'}>
-                                  {w.name}{w.status !== 'online' ? ' · offline' : ''}
+                                  {w.name}{w.status !== 'online' ? tr(' · offline') : ''}
                                 </option>
                               ))}
                             </select>
                           ) : (
                             <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--text-3)' }}>
-                              {serverWorkers.find(w => w._id === variant.workerId)?.name ?? 'Server (default)'}
+                              {serverWorkers.find(w => w._id === variant.workerId)?.name ?? tr('Server (default)')}
                             </span>
                           )}
                         </td>
@@ -800,7 +802,7 @@ const FlowsList: React.FC = () => {
                                 className="tc-icon-btn"
                                 disabled={runningIds.has(runKey)}
                                 onClick={e => { e.stopPropagation(); executeVariant(flow, variant); }}
-                                title="Execute subrow"
+                                title={tr('Execute subrow')}
                               >
                                 {runningIds.has(runKey) ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                               </button>
@@ -809,7 +811,7 @@ const FlowsList: React.FC = () => {
                               <button
                                 className="tc-icon-btn"
                                 onClick={e => { e.stopPropagation(); setScheduleVariant({ flow, variant }); }}
-                                title="Schedule / API trigger for this subrow"
+                                title={tr('Schedule / API trigger for this subrow')}
                               >
                                 <Clock size={14} />
                               </button>
@@ -818,7 +820,7 @@ const FlowsList: React.FC = () => {
                               <button
                                 className="tc-icon-btn danger"
                                 onClick={e => { e.stopPropagation(); removeVariant(flow, variant.id); }}
-                                title="Remove subrow"
+                                title={tr('Remove subrow')}
                               >
                                 <Trash2 size={14} />
                               </button>

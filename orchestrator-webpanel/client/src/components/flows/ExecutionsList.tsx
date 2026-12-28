@@ -1,3 +1,5 @@
+import { SkTable } from '../Skeleton';
+import { tr, trx } from '../../i18n';
 import { ExecutionFilesButton } from './ExecutionFilesButton';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -26,21 +28,21 @@ function formatDuration(ms: number | null): string {
 
 function formatRelative(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
-  if (diff < 60000) return 'just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
+  if (diff < 60000) return tr('just now');
+  if (diff < 3600000) return tr('{0}m ago', Math.floor(diff / 60000));
+  if (diff < 86400000) return tr('{0}h ago', Math.floor(diff / 3600000));
+  return tr('{0}d ago', Math.floor(diff / 86400000));
 }
 
 const ALL_STATUSES: ExecutionStatus[] = ['RUNNING', 'SUCCESS', 'FAILED', 'KILLED', 'QUEUED'];
 const CHIP_LABELS: Record<string, string> = {
-  ALL: 'All', RUNNING: 'Running', SUCCESS: 'Success',
-  FAILED: 'Failed', KILLED: 'Killed', QUEUED: 'Queued',
+  ALL: tr('All'), RUNNING: tr('Running'), SUCCESS: tr('Success'),
+  FAILED: tr('Failed'), KILLED: tr('Killed'), QUEUED: tr('Queued'),
 };
 
 const ExecutionsList: React.FC = () => {
   const navigate = useNavigate();
-  const { executions, killExecution, clearExecutions, deleteExecution, syncBackendExecutions, executeFlow } = useFlowLibraryStore();
+  const { executions, killExecution, clearExecutions, deleteExecution, syncBackendExecutions, executeFlow, loaded } = useFlowLibraryStore();
   const { canEdit, isAdmin, role, login } = useAuth();
   const { workers: serverWorkers } = useServerWorkers();
 
@@ -67,11 +69,11 @@ const ExecutionsList: React.FC = () => {
   const [rerunningId, setRerunningId] = useState<string | null>(null);
 
   const handleDelete = async (execId: string) => {
-    if (!confirm('Delete this execution? This cannot be undone.')) return;
+    if (!confirm(tr('Delete this execution? This cannot be undone.'))) return;
     try {
       await deleteExecution(execId);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Delete failed');
+      alert(err instanceof Error ? err.message : tr('Delete failed'));
     }
   };
 
@@ -82,7 +84,7 @@ const ExecutionsList: React.FC = () => {
       const execId = await executeFlow(exec.flowId, 'manual', { workerId: exec.workerId || '', branch: exec.branch });
       navigate(`/flows/${exec.flowId}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Execution failed');
+      alert(err instanceof Error ? err.message : tr('Execution failed'));
     } finally {
       setRerunningId(null);
     }
@@ -127,11 +129,11 @@ const ExecutionsList: React.FC = () => {
         <div className="tc-page-title">
           <h1>
             <span className="br">&lt;</span>
-            <span className="name">Executions</span>
+            <span className="name">{tr('Executions')}</span>
             <span className="slash"> /&gt;</span>
           </h1>
           <span className="subtitle">
-            <span className="num">{executions.length}</span> total
+            {trx('{0} total', <span className="num">{executions.length}</span>)}
           </span>
         </div>
         <div className="tc-toolbar">
@@ -146,7 +148,7 @@ const ExecutionsList: React.FC = () => {
             className="tc-btn ghost"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            title="Refresh executions"
+            title={tr('Refresh executions')}
           >
             <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
           </button>
@@ -173,7 +175,7 @@ const ExecutionsList: React.FC = () => {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search by execution ID, flow name, namespace…"
+          placeholder={tr('Search by execution ID, flow name, namespace…')}
         />
       </div>
 
@@ -183,10 +185,10 @@ const ExecutionsList: React.FC = () => {
       {filtered.length > 0 && <ExecutionsChart executions={filtered} />}
 
       {/* Table */}
-      {filtered.length === 0 ? (
+      {!loaded && executions.length === 0 ? <SkTable cols={9} /> : filtered.length === 0 ? (
         <div className="tc-card">
           <div className="tc-empty">
-            {search || filtered.length !== executions.length ? <>no executions match the current filters · <button className="tc-filter-link" onClick={() => { clearAll(); setSearch(''); }}>clear filters</button></> : 'no executions yet'}
+            {search || filtered.length !== executions.length ? <>{trx('no executions match the current filters · {0}', <button className="tc-filter-link" onClick={() => { clearAll(); setSearch(''); }}>{tr('clear filters')}</button>)}</> : tr('no executions yet')}
           </div>
         </div>
       ) : (
@@ -204,7 +206,7 @@ const ExecutionsList: React.FC = () => {
                   <th><FilterHeader col={COLS.by} {...fh} /></th>
                   <th><FilterHeader col={COLS.started} {...fh} /></th>
                   <th><FilterHeader col={COLS.duration} {...fh} /></th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
+                  <th style={{ textAlign: 'right' }}>{tr('Actions')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -231,7 +233,7 @@ const ExecutionsList: React.FC = () => {
                       <td><StatusBadge status={exec.status} /></td>
                       <td>
                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: exec.workerName ? 'var(--text-2)' : 'var(--text-3)' }}>
-                          {exec.workerName || 'server'}
+                          {exec.workerName || tr('server')}
                         </span>
                       </td>
                       <td>
@@ -259,7 +261,7 @@ const ExecutionsList: React.FC = () => {
                           <button
                             className="tc-icon-btn"
                             onClick={() => navigate(`/flows/${exec.flowId}?tab=executions&exec=${exec.id}`)}
-                            title="View execution"
+                            title={tr('View execution')}
                           >
                             <Eye size={14} />
                           </button>
@@ -267,9 +269,9 @@ const ExecutionsList: React.FC = () => {
                             <button
                               className="tc-icon-btn danger"
                               onClick={() => killExecution(exec.id)}
-                              title="Kill execution"
+                              title={tr('Kill execution')}
                             >
-                              <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>Kill</span>
+                              <span style={{ fontSize: 11, fontFamily: 'var(--font-mono)' }}>{tr('Kill')}</span>
                             </button>
                           )}
                           {exec.status !== 'RUNNING' && canEdit && canRunExec(exec) && (
@@ -277,7 +279,7 @@ const ExecutionsList: React.FC = () => {
                               className="tc-icon-btn"
                               onClick={() => handleRerun(exec)}
                               disabled={rerunningId === exec.id}
-                              title="Re-run (same worker & branch)"
+                              title={tr('Re-run (same worker & branch)')}
                             >
                               {rerunningId === exec.id ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}
                             </button>
@@ -286,7 +288,7 @@ const ExecutionsList: React.FC = () => {
                             <button
                               className="tc-icon-btn danger"
                               onClick={() => handleDelete(exec.id)}
-                              title="Delete execution"
+                              title={tr('Delete execution')}
                             >
                               <Trash2 size={14} />
                             </button>

@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import type { Node } from '../../types/xyflow';
 
 import { FlowState, ConsoleMessage } from '../types';
@@ -70,7 +71,7 @@ export async function executeNode(
       consoleMessages: [...activeFlowState.consoleMessages, {
         nodeId,
         type: 'error',
-        message: `Cannot execute node: already running`,
+        message: tr('Cannot execute node: already running'),
         timestamp: Date.now(),
       }],
     });
@@ -232,7 +233,7 @@ async function executeFlowNode(
     // (flowRef → linkedSessionId → embedded code). See flowNodeContent.ts.
     const flowContent = resolveFlowNodeContent(node.data);
     if (!flowContent) {
-      throw new Error('No flow content specified');
+      throw new Error(tr('No flow content specified'));
     }
 
     // Find input nodes and sort them by connection order

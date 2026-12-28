@@ -1,4 +1,5 @@
 
+import { tr } from '../../i18n';
 import { FlowState } from '../types';
 import { collectVariables } from '../utils/variableUtils';
 import { executeNode } from './nodeExecutor';
@@ -113,7 +114,7 @@ export async function executeFlow(
       consoleMessages: [...activeFlowState.consoleMessages, {
         nodeId: '',
         type: 'error',
-        message: 'No valid entry point found.',
+        message: tr('No valid entry point found.'),
         timestamp: Date.now(),
       }],
     });
@@ -288,7 +289,7 @@ export async function executeFlow(
           break;
         }
         flowLog(`[FLOW] node "${label}" failed${maxAttempts > 1 ? ` after ${maxAttempts} attempts` : ''}: ${error} — stopping flow`);
-        throw new Error(`Flow stopped at node "${label}": ${error}`);
+        throw new Error(tr('Flow stopped at node "{0}": {1}', label, error));
       }
 
       // CRITICAL: Wait for state to be fully updated before continuing

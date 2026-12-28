@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import React, { useEffect } from 'react';
 import { HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import AppLayout from './components/flows/AppLayout';
@@ -7,6 +8,7 @@ import ExecutionsList from './components/flows/ExecutionsList';
 import WorkersPanel from './components/flows/WorkersPanel';
 import AdminLayout from './components/admin/AdminLayout';
 import Dashboard from './components/dashboard/Dashboard';
+import SettingsPage from './components/SettingsPage';
 import LoginPage from './components/LoginPage';
 import { getJwt, setJwt } from './utils/apiClient';
 import { useSessionStore } from './store/sessionStore';
@@ -75,7 +77,7 @@ const SsoGate: React.FC = () => {
   }, []);
   return (
     <div className="min-h-screen flex items-center justify-center tc-grid-bg">
-      <p className="text-xs" style={{ color: 'var(--text-3)' }}>Redirecting to sign-in…</p>
+      <p className="text-xs" style={{ color: 'var(--text-3)' }}>{tr('Redirecting to sign-in…')}</p>
     </div>
   );
 };
@@ -108,6 +110,7 @@ function App() {
           <Route path="/flows/:id" element={<FlowDetail />} />
           <Route path="/executions" element={<ExecutionsList />} />
           <Route path="/workers" element={<WorkersPanel />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/admin" element={<AdminLayout />} />
         </Route>
         <Route path="/editor" element={<Navigate to="/flows" replace />} />

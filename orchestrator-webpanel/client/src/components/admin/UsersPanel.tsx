@@ -1,3 +1,5 @@
+import { SkList } from '../Skeleton';
+import { tr, trx, locale } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import {
   Users,
@@ -40,19 +42,19 @@ function RawKeyModal({ rawKey, onClose }: { rawKey: string; onClose: () => void 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.6)' }}>
       <div className="rounded-lg p-6 w-full max-w-lg" style={{ background: 'var(--bg-2)', border: '1px solid var(--border)' }}>
-        <h2 className="text-base font-semibold mb-1" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>API Key Created</h2>
+        <h2 className="text-base font-semibold mb-1" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{tr('API Key Created')}</h2>
         <p className="text-xs mb-4" style={{ color: 'var(--err)' }}>
-          This key will not be shown again. Copy and store it securely.
+          {tr('This key will not be shown again. Copy and store it securely.')}
         </p>
         <div className="flex items-center gap-2 p-2 rounded-sm" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
           <code className="text-xs flex-1 truncate" style={{ color: 'var(--accent-text)', fontFamily: 'var(--font-mono)' }}>{rawKey}</code>
           <button onClick={copy} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', flexShrink: 0, gap: 4, fontSize: 11 }}>
             {copied ? <Check size={12} /> : <Copy size={12} />}
-            {copied ? 'Copied' : 'Copy'}
+            {copied ? tr('Copied') : tr('Copy')}
           </button>
         </div>
         <div className="flex justify-end mt-4">
-          <button onClick={onClose} className="tc-btn" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>Done</button>
+          <button onClick={onClose} className="tc-btn" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{tr('Done')}</button>
         </div>
       </div>
     </div>
@@ -89,7 +91,7 @@ export const UsersPanel: React.FC = () => {
       const data = await usersApi.list();
       setUsers(Array.isArray(data) ? data : []);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load users');
+      setError(e?.message ?? tr('Failed to load users'));
     } finally {
       setLoading(false);
     }
@@ -104,7 +106,7 @@ export const UsersPanel: React.FC = () => {
       setLogin(''); setPassword(''); setRole('operator');
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to create user');
+      setError(e?.message ?? tr('Failed to create user'));
     }
   };
 
@@ -113,7 +115,7 @@ export const UsersPanel: React.FC = () => {
       await usersApi.remove(id);
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to delete user');
+      setError(e?.message ?? tr('Failed to delete user'));
     }
   };
 
@@ -126,7 +128,7 @@ export const UsersPanel: React.FC = () => {
       setKeyLabel('');
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to create API key');
+      setError(e?.message ?? tr('Failed to create API key'));
     }
   };
 
@@ -135,7 +137,7 @@ export const UsersPanel: React.FC = () => {
       await usersApi.deleteApiKey(userId, keyId);
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to revoke API key');
+      setError(e?.message ?? tr('Failed to revoke API key'));
     }
   };
 
@@ -146,7 +148,7 @@ export const UsersPanel: React.FC = () => {
       setPwdUserId(null);
       setNewPwd('');
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to change password');
+      setError(e?.message ?? tr('Failed to change password'));
     }
   };
 
@@ -158,10 +160,10 @@ export const UsersPanel: React.FC = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Users size={16} style={{ color: 'var(--accent-text)' }} />
-            <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>Users</span>
+            <span className="font-semibold text-sm" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{tr('Users')}</span>
           </div>
           <button onClick={() => setShowCreate(!showCreate)} className="tc-btn ghost" style={{ height: 28, padding: '0 10px', gap: 5, fontSize: 12 }}>
-            <Plus size={12} /> Add User
+            <Plus size={12} />{' '}{tr('Add User')}
           </button>
         </div>
 
@@ -173,30 +175,30 @@ export const UsersPanel: React.FC = () => {
 
         {showCreate && (
           <div className="p-4 rounded-lg" style={{ background: 'var(--bg-2)', border: '1px solid var(--border)' }}>
-            <h3 className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>New User</h3>
+            <h3 className="text-xs font-semibold mb-3 uppercase tracking-wider" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{tr('New User')}</h3>
             <div className="flex flex-col gap-3">
-              <input value={login} onChange={e => setLogin(e.target.value)} placeholder="Login" className="px-3 py-1.5 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+              <input value={login} onChange={e => setLogin(e.target.value)} placeholder={tr('Login')} className="px-3 py-1.5 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} />
               <div className="relative">
-                <input type={showPwd ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password (blank = SSO-only)" className="w-full px-3 py-1.5 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} />
+                <input type={showPwd ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)} placeholder={tr('Password (blank = SSO-only)')} className="w-full px-3 py-1.5 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} />
                 <button onClick={() => setShowPwd(!showPwd)} style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}>
                   {showPwd ? <EyeOff size={13} /> : <Eye size={13} />}
                 </button>
               </div>
               <select value={role} onChange={e => setRole(e.target.value)} className="px-3 py-1.5 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}>
-                <option value="admin">Admin</option>
-                <option value="operator">Operator</option>
-                <option value="viewer">Viewer</option>
+                <option value="admin">{tr('Admin')}</option>
+                <option value="operator">{tr('Operator')}</option>
+                <option value="viewer">{tr('Viewer')}</option>
               </select>
               <div className="flex gap-2 justify-end">
-                <button onClick={() => setShowCreate(false)} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Cancel</button>
-                <button onClick={handleCreate} className="tc-btn primary" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>Create</button>
+                <button onClick={() => setShowCreate(false)} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>{tr('Cancel')}</button>
+                <button onClick={handleCreate} className="tc-btn primary" style={{ height: 28, padding: '0 14px', fontSize: 12 }}>{tr('Create')}</button>
               </div>
             </div>
           </div>
         )}
 
-        {loading ? (
-          <div className="py-12 text-center text-sm" style={{ color: 'var(--text-3)' }}>Loading…</div>
+        {loading && !users.length ? (
+          <SkList />
         ) : (
           <div className="flex flex-col gap-2">
             {users.map(u => (
@@ -210,12 +212,12 @@ export const UsersPanel: React.FC = () => {
                   </button>
                   <span className="text-sm font-medium flex-1" style={{ color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>{u.login}</span>
                   <span className="text-xs px-2 py-0.5 rounded-sm font-mono" style={{ background: 'var(--surface-2)', color: roleColor(u.role) }}>{u.role}</span>
-                  <span className="text-xs" style={{ color: 'var(--text-3)' }}>{u.apiKeys?.length ?? 0} keys</span>
+                  <span className="text-xs" style={{ color: 'var(--text-3)' }}>{trx('{0} keys', u.apiKeys?.length ?? 0)}</span>
                   <button
                     onClick={() => { setKeyUserId(u._id); setKeyLabel(''); }}
                     className="tc-btn ghost"
                     style={{ height: 24, padding: '0 8px', gap: 4, fontSize: 11 }}
-                    title="Add API key"
+                    title={tr('Add API key')}
                   >
                     <Key size={11} />
                   </button>
@@ -223,33 +225,33 @@ export const UsersPanel: React.FC = () => {
                     onClick={() => { setPwdUserId(pwdUserId === u._id ? null : u._id); setNewPwd(''); }}
                     className="tc-btn ghost"
                     style={{ height: 24, padding: '0 8px', gap: 4, fontSize: 11 }}
-                    title="Change password"
+                    title={tr('Change password')}
                   >
                     <EyeOff size={11} />
                   </button>
-                  <button onClick={() => handleDelete(u._id)} className="tc-btn ghost" style={{ height: 24, width: 24, padding: 0, justifyContent: 'center' }} title="Delete user">
+                  <button onClick={() => handleDelete(u._id)} className="tc-btn ghost" style={{ height: 24, width: 24, padding: 0, justifyContent: 'center' }} title={tr('Delete user')}>
                     <Trash2 size={12} style={{ color: 'var(--err)' }} />
                   </button>
                 </div>
 
                 {keyUserId === u._id && (
                   <div className="px-4 pb-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
-                    <span className="text-xs" style={{ color: 'var(--text-3)' }}>New key label:</span>
-                    <input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} placeholder="e.g. worker-prod" className="flex-1 px-2 py-1 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} onKeyDown={e => e.key === 'Enter' && handleCreateKey(u._id)} />
-                    <button onClick={() => handleCreateKey(u._id)} className="tc-btn primary" style={{ height: 24, padding: '0 10px', fontSize: 11 }}>Create</button>
-                    <button onClick={() => setKeyUserId(null)} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', fontSize: 11 }}>Cancel</button>
+                    <span className="text-xs" style={{ color: 'var(--text-3)' }}>{tr('New key label:')}</span>
+                    <input value={keyLabel} onChange={e => setKeyLabel(e.target.value)} placeholder={tr('e.g. worker-prod')} className="flex-1 px-2 py-1 rounded-sm text-xs" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }} onKeyDown={e => e.key === 'Enter' && handleCreateKey(u._id)} />
+                    <button onClick={() => handleCreateKey(u._id)} className="tc-btn primary" style={{ height: 24, padding: '0 10px', fontSize: 11 }}>{tr('Create')}</button>
+                    <button onClick={() => setKeyUserId(null)} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', fontSize: 11 }}>{tr('Cancel')}</button>
                   </div>
                 )}
 
                 {pwdUserId === u._id && (
                   <div className="px-4 pb-3 flex items-center gap-2" style={{ borderTop: '1px solid var(--border)' }}>
-                    <span className="text-xs" style={{ color: 'var(--text-3)' }}>New password:</span>
+                    <span className="text-xs" style={{ color: 'var(--text-3)' }}>{tr('New password:')}</span>
                     <div className="relative flex-1">
                       <input
                         type={showNewPwd ? 'text' : 'password'}
                         value={newPwd}
                         onChange={e => setNewPwd(e.target.value)}
-                        placeholder="Enter new password"
+                        placeholder={tr('Enter new password')}
                         className="w-full px-2 py-1 rounded-sm text-xs"
                         style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text)' }}
                         onKeyDown={e => e.key === 'Enter' && handleChangePassword(u._id)}
@@ -258,25 +260,25 @@ export const UsersPanel: React.FC = () => {
                         {showNewPwd ? <EyeOff size={11} /> : <Eye size={11} />}
                       </button>
                     </div>
-                    <button onClick={() => handleChangePassword(u._id)} className="tc-btn primary" style={{ height: 24, padding: '0 10px', fontSize: 11 }}>Save</button>
-                    <button onClick={() => setPwdUserId(null)} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', fontSize: 11 }}>Cancel</button>
+                    <button onClick={() => handleChangePassword(u._id)} className="tc-btn primary" style={{ height: 24, padding: '0 10px', fontSize: 11 }}>{tr('Save')}</button>
+                    <button onClick={() => setPwdUserId(null)} className="tc-btn ghost" style={{ height: 24, padding: '0 8px', fontSize: 11 }}>{tr('Cancel')}</button>
                   </div>
                 )}
 
                 {expandedUser === u._id && (
                   <div style={{ borderTop: '1px solid var(--border)' }}>
                     {u.apiKeys?.length === 0 ? (
-                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--text-3)' }}>No API keys</div>
+                      <div className="px-4 py-3 text-xs" style={{ color: 'var(--text-3)' }}>{tr('No API keys')}</div>
                     ) : (
                       u.apiKeys.map(k => (
                         <div key={k.id} className="flex items-center gap-3 px-10 py-2" style={{ borderTop: '1px solid var(--border)' }}>
                           <Key size={11} style={{ color: 'var(--text-3)' }} />
                           <span className="text-xs flex-1 font-mono" style={{ color: 'var(--text)' }}>{k.label}</span>
                           <span className="text-xs" style={{ color: 'var(--text-3)' }}>
-                            {k.lastUsedAt ? `Used ${new Date(k.lastUsedAt).toLocaleDateString()}` : 'Never used'}
+                            {k.lastUsedAt ? tr('Used {0}', new Date(k.lastUsedAt).toLocaleDateString(locale)) : tr('Never used')}
                           </span>
-                          <button onClick={() => handleRevokeKey(u._id, k.id)} className="tc-btn ghost" style={{ height: 22, padding: '0 7px', gap: 3, fontSize: 11, color: 'var(--err)' }} title="Revoke key">
-                            <Trash2 size={10} /> Revoke
+                          <button onClick={() => handleRevokeKey(u._id, k.id)} className="tc-btn ghost" style={{ height: 22, padding: '0 7px', gap: 3, fontSize: 11, color: 'var(--err)' }} title={tr('Revoke key')}>
+                            <Trash2 size={10} />{' '}{tr('Revoke')}
                           </button>
                         </div>
                       ))

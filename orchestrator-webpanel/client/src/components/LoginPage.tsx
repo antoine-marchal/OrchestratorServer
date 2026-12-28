@@ -1,3 +1,5 @@
+import { LangSwitch } from './Preferences';
+import { tr, trMsg } from '../i18n';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
@@ -51,14 +53,14 @@ const LoginPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await fetch('/api/v1/authProxy', { credentials: 'include' });
-      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || 'Kerberos sign-in failed'); }
+      if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(trMsg(err.error?.message || '') || tr('Kerberos sign-in failed')); }
       const data = await res.json();
       setJwt(data.accessToken);
       localStorage.setItem('orchestrator_refresh', data.refreshToken || '');
       localStorage.setItem('orchestrator_user', JSON.stringify(data.user || {}));
       navigate('/home', { replace: true });
     } catch (e: any) {
-      setError(e?.message ?? 'Kerberos sign-in failed');
+      setError(e?.message ?? tr('Kerberos sign-in failed'));
       setLoading(false);
     }
   };
@@ -81,14 +83,14 @@ const LoginPage: React.FC = () => {
         if (!ticket) return;
         setLoading(true);
         const res = await fetch(`/api/v1/authProxy?${cfg.paramName}=${encodeURIComponent(ticket)}`);
-        if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error?.message || 'Proxy auth failed'); }
+        if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(trMsg(err.error?.message || '') || tr('Proxy auth failed')); }
         const data = await res.json();
         setJwt(data.accessToken);
         localStorage.setItem('orchestrator_refresh', data.refreshToken || '');
         localStorage.setItem('orchestrator_user', JSON.stringify(data.user || {}));
         navigate('/home', { replace: true });
       } catch (e: any) {
-        setError(e?.message ?? 'Proxy authentication failed');
+        setError(e?.message ?? tr('Proxy authentication failed'));
         setLoading(false);
       }
     })();
@@ -106,7 +108,7 @@ const LoginPage: React.FC = () => {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error?.message || err.message || 'Invalid credentials');
+        throw new Error(trMsg(err.error?.message || err.message || '') || tr('Invalid credentials'));
       }
       const data = await res.json();
       setJwt(data.accessToken);
@@ -114,7 +116,7 @@ const LoginPage: React.FC = () => {
       localStorage.setItem('orchestrator_user', JSON.stringify(data.user || {}));
       navigate('/home', { replace: true });
     } catch (e: any) {
-      setError(e?.message ?? 'Login failed');
+      setError(e?.message ?? tr('Login failed'));
     } finally {
       setLoading(false);
     }
@@ -125,7 +127,7 @@ const LoginPage: React.FC = () => {
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center flex flex-col items-center gap-2">
           <Logo />
-          <p className="text-xs" style={{ color: 'var(--text-3)' }}>Sign in to continue</p>
+          <p className="text-xs" style={{ color: 'var(--text-3)' }}>{tr('Sign in to continue')}</p>
         </div>
 
         <form
@@ -134,14 +136,16 @@ const LoginPage: React.FC = () => {
           style={{ background: 'var(--bg-2)', border: '1px solid var(--border)' }}
         >
           {error && (
-            <div className="flex items-center gap-2 p-2 rounded-sm text-xs"
+            <div role="alert" className="flex items-center gap-2 p-2 rounded-sm text-xs"
               style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', color: 'var(--err)' }}>
               <AlertCircle size={12} /> {error}
             </div>
           )}
           <div>
-            <label className="text-xs mb-1 block" style={{ color: 'var(--text-3)' }}>Login</label>
+            <label htmlFor="login" className="text-xs mb-1 block" style={{ color: 'var(--text-2)' }}>{tr('Login')}</label>
             <input
+              id="login"
+              autoFocus
               type="text"
               value={login}
               onChange={e => setLogin(e.target.value)}
@@ -152,9 +156,10 @@ const LoginPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="text-xs mb-1 block" style={{ color: 'var(--text-3)' }}>Password</label>
+            <label htmlFor="password" className="text-xs mb-1 block" style={{ color: 'var(--text-2)' }}>{tr('Password')}</label>
             <div className="relative">
               <input
+                id="password"
                 type={showPwd ? 'text' : 'password'}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -166,6 +171,7 @@ const LoginPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowPwd(v => !v)}
+                aria-label={showPwd ? tr('Hide password') : tr('Show password')}
                 style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}
               >
                 {showPwd ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -175,10 +181,10 @@ const LoginPage: React.FC = () => {
           <button
             type="submit"
             disabled={loading}
-            className="tc-btn primary mt-1"
+            className="tc-btn primary mt-1 justify-center"
             style={{ height: 36, fontSize: 13, fontFamily: 'var(--font-mono)' }}
           >
-            {loading ? 'Signing in…' : 'Sign In'}
+            {loading ? tr('Signing in…') : tr('Sign In')}
           </button>
           {gssapi && (
             <button
@@ -188,10 +194,11 @@ const LoginPage: React.FC = () => {
               className="tc-btn"
               style={{ height: 36, fontSize: 13, fontFamily: 'var(--font-mono)' }}
             >
-              Sign in with Kerberos (SSO)
+              {tr('Sign in with Kerberos (SSO)')}
             </button>
           )}
         </form>
+        <div className="mt-4"><LangSwitch /></div>
       </div>
     </div>
   );

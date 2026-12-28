@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useState } from 'react';
 import { Package } from 'lucide-react';
 import type { FlowExecution } from '../../types/flows';
@@ -11,8 +12,8 @@ export const ExecutionFilesButton: React.FC<{ exec: FlowExecution; canDelete: bo
   if (!files?.count && !open) return null;
   return <>
     {!!files?.count && (
-      <button type="button" className="tc-exec-files" title={`${files.count} output file(s), ${formatBytes(files.size)}: download or delete`}
-        aria-label={`Output files (${files.count})`} onClick={e => { e.stopPropagation(); setOpen(true); }}>
+      <button type="button" className="tc-exec-files" title={tr('{0} output file(s), {1}: download or delete', files.count, formatBytes(files.size))}
+        aria-label={tr('Output files ({0})', files.count)} onClick={e => { e.stopPropagation(); setOpen(true); }}>
         <Package size={12} /> {files.count}
       </button>
     )}

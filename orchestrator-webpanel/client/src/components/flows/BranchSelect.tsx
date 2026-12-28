@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useState } from 'react';
 import { flowGitApi } from '../../api';
 
@@ -38,7 +39,7 @@ export const BranchSelect: React.FC<{
       await flowGitApi.checkout(flowId, branch);
       onChanged?.();
     } catch (e) {
-      alert(e instanceof Error ? e.message : 'Branch checkout failed');
+      alert(e instanceof Error ? e.message : tr('Branch checkout failed'));
     } finally { setBusy(false); }
   };
 
@@ -51,7 +52,7 @@ export const BranchSelect: React.FC<{
       onFocus={ensure}
       onClick={e => e.stopPropagation()}
       onChange={e => { e.stopPropagation(); onChange(e.target.value); }}
-      title="Active git branch"
+      title={tr('Active git branch')}
       style={style}
     >
       {(opts.includes(current) ? opts : [current, ...opts]).map(b => (

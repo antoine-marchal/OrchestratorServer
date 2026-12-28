@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 
@@ -11,7 +12,7 @@ export const NodeRunOutput: React.FC<{ running: boolean; status?: string; error?
   if (!running && status === undefined && output === undefined) return null;
   const failed = status === 'failed';
   const text = failed
-    ? (error || 'The node failed. Open the console for details.')
+    ? (error || tr('The node failed. Open the console for details.'))
     : output === undefined ? ''
     : typeof output === 'object' && output !== null && 'output' in output
       ? (typeof output.output === 'string' ? output.output : JSON.stringify(output.output, null, 2))

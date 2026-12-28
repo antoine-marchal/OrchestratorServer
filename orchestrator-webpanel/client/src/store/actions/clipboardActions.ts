@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import type { Edge, Node } from '../../types/xyflow';
 
 import { FlowState } from '../types';
@@ -76,7 +77,7 @@ export function pasteNodes(
         position,
         data: {
           ...node.data,
-          label: `${node.data.label} (copy)`
+          label: tr('{0} (copy)', node.data.label)
         },
         selected: true
       };

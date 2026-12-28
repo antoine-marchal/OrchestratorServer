@@ -14,7 +14,7 @@ export interface MdmConnection {
   updatedAt?: string;
 }
 
-export interface MdmAttribute { name: string; label: string; type: string; required: boolean }
+export interface MdmAttribute { name: string; label: string; type: string; required: boolean; enumValues?: string[]; refEntityId?: string | null }
 export interface MdmRepresentation {
   systemId: string;
   role: 'master' | 'contributor' | 'consumer';
@@ -33,12 +33,19 @@ export interface MdmLifecycle {
   transitions: { key: string; from: string; to: string; label: string }[];
 }
 export interface MdmRelation { _id: string; name: string; sourceEntityId: string; targetEntityId: string }
+export interface MdmNamed { name: string; title: string }
 export interface MdmModel {
   connection: MdmConnection;
   systems: MdmSystem[];
   entities: MdmEntity[];
   lifecycles: MdmLifecycle[];
   relations: MdmRelation[];
+  // Absent when the key may not read them.
+  contracts?: { _id: string; code: string; name: string }[];
+  subscriptions?: { _id: string; name: string }[];
+  orgs?: MdmNamed[];
+  spaces?: MdmNamed[];
+  roles?: MdmNamed[];
 }
 
 export type MdmConnectionInput = Pick<MdmConnection, 'name' | 'url' | 'secretName' | 'description'>;

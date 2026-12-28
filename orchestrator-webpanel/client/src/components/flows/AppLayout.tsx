@@ -1,6 +1,9 @@
-import React from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { Activity, Server, Sun, Moon, ShieldCheck, LogOut, LayoutDashboard } from 'lucide-react';
+import { pageHelp, useGuideSteps } from '../guideSteps';
+import { GuideHost, useGuide } from '../Guide';
+import { tr } from '../../i18n';
+import React, { useEffect } from 'react';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Activity, Server, Sun, Moon, ShieldCheck, LogOut, LayoutDashboard, CircleHelp, Settings } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useServerWorkers } from '../../hooks/useServerWorkers';
 import { clearJwt } from '../../utils/apiClient';
@@ -55,23 +58,37 @@ const Logo = () => (
       <span className="bracket">/&gt;</span>
     </span>
     <span className="ver">v{__APP_VERSION__}</span>
-    <span className="pulse" title="scheduler active" />
+    <span className="pulse" title={tr('scheduler active')} />
   </span>
 );
 
 const ALL_NAV_ITEMS = [
-  { to: '/home', icon: LayoutDashboard, label: 'Home', adminOnly: false },
-  { to: '/flows', icon: FlowIcon, label: 'Flows', adminOnly: false },
-  { to: '/executions', icon: Activity, label: 'Executions', adminOnly: false },
-  { to: '/workers', icon: Server, label: 'Workers', adminOnly: false },
-  { to: '/admin', icon: ShieldCheck, label: 'Admin', adminOnly: true },
+  { to: '/home', icon: LayoutDashboard, label: tr('Home'), adminOnly: false },
+  { to: '/flows', icon: FlowIcon, label: tr('Flows'), adminOnly: false },
+  { to: '/executions', icon: Activity, label: tr('Executions'), adminOnly: false },
+  { to: '/workers', icon: Server, label: tr('Workers'), adminOnly: false },
+  { to: '/admin', icon: ShieldCheck, label: tr('Admin'), adminOnly: true },
+  { to: '/settings', icon: Settings, label: tr('Settings'), adminOnly: false },
 ];
 
 const AppLayout: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const { workers } = useServerWorkers(15_000);
   const navigate = useNavigate();
-  const { canAccessAdmin } = useAuth();
+  const { canAccessAdmin, login } = useAuth();
+  const { pathname } = useLocation();
+  const steps = useGuideSteps();
+  const { help, setHelp } = useGuide();
+
+  useEffect(() => { useGuide.getState().load(login || 'local'); }, [login]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable], .monaco-editor')) return;
+      e.preventDefault(); useGuide.getState().setHelp(!useGuide.getState().help);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const handleLogout = () => {
     clearJwt();
@@ -85,9 +102,9 @@ const AppLayout: React.FC = () => {
   const footerDotClass = totalCount === 0 ? 'unknown' : (onlineCount > 0 ? '' : 'disconnected');
   const footerShort = totalCount === 0 ? '—' : `${onlineCount}/${totalCount}`;
   const footerLabel =
-    totalCount === 0 ? 'no workers' :
-    onlineCount === 0 ? `${totalCount} worker${totalCount > 1 ? 's' : ''} · all offline` :
-    `${onlineCount}/${totalCount} online`;
+    totalCount === 0 ? tr('no workers') :
+    onlineCount === 0 ? tr('{0} worker{1} · all offline', totalCount, totalCount > 1 ? 's' : '') :
+    tr('{0}/{1} online', onlineCount, totalCount);
 
   return (
     <div className="tc-app">
@@ -96,17 +113,22 @@ const AppLayout: React.FC = () => {
         <Logo />
         <div style={{ flex: 1 }} />
         <div className="tc-title-actions">
+          <button className="tc-btn ghost" style={{ height: 28 }} onClick={() => setHelp(!help)} aria-expanded={help} title={tr('Help on this page (?)')}>
+            <CircleHelp size={14} />{tr('Help')}
+          </button>
           <button
             className="tc-icon-btn"
             onClick={toggleTheme}
-            title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            aria-label={theme === 'dark' ? tr('Light mode') : tr('Dark mode')}
+            title={theme === 'dark' ? tr('Light mode') : tr('Dark mode')}
           >
             {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
           <button
             className="tc-icon-btn"
             onClick={handleLogout}
-            title="Logout"
+            title={tr('Logout')}
+            aria-label={tr('Logout')}
           >
             <LogOut size={14} />
           </button>
@@ -115,10 +137,10 @@ const AppLayout: React.FC = () => {
 
       {/* Sidebar */}
       <aside className="tc-sidebar">
-        <nav>
+        <nav aria-label={tr('Main')}>
           {ALL_NAV_ITEMS.filter(item => !item.adminOnly || canAccessAdmin).map(({ to, icon: Icon, label }) => {
             const badgeCount =
-              label === 'Workers' && totalCount > 0 && onlineCount < totalCount
+              to === '/workers' && totalCount > 0 && onlineCount < totalCount
                 ? `${onlineCount}/${totalCount}`
                 : null;
             return (
@@ -149,6 +171,7 @@ const AppLayout: React.FC = () => {
       <main className="tc-main">
         <Outlet />
       </main>
+      <GuideHost steps={steps} help={pageHelp(pathname)} />
     </div>
   );
 };

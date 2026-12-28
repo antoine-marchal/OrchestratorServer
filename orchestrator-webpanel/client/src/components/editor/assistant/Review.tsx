@@ -1,3 +1,4 @@
+import { tr, trx, trMsg } from '../../../i18n';
 import { useLayoutEffect, useRef } from 'react';
 import { DiffEditor } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
@@ -23,22 +24,22 @@ export function Review({ proposal, back, apply, discard, saving }: {
   }, []);
   return <>
     <div className="ai-review-title">
-      <button className="tc-icon-btn" title="Back to chat" disabled={saving} onClick={back}><ArrowLeft size={15}/></button>
-      Review changes
+      <button className="tc-icon-btn" title={tr('Back to chat')} disabled={saving} onClick={back}><ArrowLeft size={15}/></button>
+      {tr('Review changes')}
     </div>
     {'graph' in proposal ? <div className="ai-scroll">
       <div className="ai-target">
-        <div className="ai-muted">Target flow · Scope {proposal.scope}</div>
+        <div className="ai-muted">{trx('Target flow · Scope {0}', proposal.scope)}</div>
         <strong>{proposal.path}</strong>
         {proposal.warning && <p>{proposal.warning}</p>}
       </div>
-      <ul className="ai-changes">{proposal.graph.changes.map((change, i) => <li key={i}>{change}</li>)}</ul>
+      <ul className="ai-changes">{proposal.graph.changes.map((change, i) => <li key={i}>{trMsg(change)}</li>)}</ul>
       {proposal.graph.edits.filter(edit => Object.keys(edit.after).some(key => key !== 'label')).map(edit => <section key={edit.id}>
         <strong>{edit.label}</strong>
         {Object.keys(edit.after).filter(key => key !== 'label').map(key => <div key={key}>
-          <div className="ai-muted">{key} · Before</div>
+          <div className="ai-muted">{trx('{0} · Before', key)}</div>
           <pre>{typeof edit.before[key] === 'string' ? edit.before[key] : JSON.stringify(edit.before[key], null, 2)}</pre>
-          <div className="ai-muted">{key} · After</div>
+          <div className="ai-muted">{trx('{0} · After', key)}</div>
           <pre>{typeof edit.after[key] === 'string' ? edit.after[key] : JSON.stringify(edit.after[key], null, 2)}</pre>
         </div>)}
       </section>)}
@@ -55,8 +56,8 @@ export function Review({ proposal, back, apply, discard, saving }: {
           minimap: { enabled: false }, lineNumbersMinChars: 2 }}/>
     </div>}
     <div className="ai-review-actions">
-      <button className="tc-btn" disabled={saving} onClick={discard}>Discard</button>
-      <button className="tc-btn primary" disabled={saving} onClick={apply}><Check size={14}/> {saving ? 'Saving…' : 'Apply changes'}</button>
+      <button className="tc-btn" disabled={saving} onClick={discard}>{tr('Discard')}</button>
+      <button className="tc-btn primary" disabled={saving} onClick={apply}><Check size={14}/> {saving ? tr('Saving…') : tr('Apply changes')}</button>
     </div>
   </>;
 }

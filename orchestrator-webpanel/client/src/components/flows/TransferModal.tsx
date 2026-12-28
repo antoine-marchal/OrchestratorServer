@@ -1,4 +1,5 @@
 
+import { tr } from '../../i18n';
 import { CheckCircle2, Loader2, X } from 'lucide-react';
 
 // Shared upload/download progress modal. Originally inline in FlowDetail for
@@ -11,8 +12,8 @@ export interface TransferState { mode: 'upload' | 'download'; items: TransferIte
 export function TransferModal({ transfer, onClose }: { transfer: TransferState | null; onClose: () => void }) {
   if (!transfer) return null;
   const allDone = transfer.items.every(u => u.done);
-  const verb = transfer.mode === 'upload' ? 'Upload' : 'Download';
-  const gerund = transfer.mode === 'upload' ? 'Uploading' : 'Downloading';
+  const verb = transfer.mode === 'upload' ? tr('Upload') : tr('Download');
+  const gerund = transfer.mode === 'upload' ? tr('Uploading') : tr('Downloading');
   const n = transfer.items.length;
   return (
     <div
@@ -28,9 +29,9 @@ export function TransferModal({ transfer, onClose }: { transfer: TransferState |
             ? <CheckCircle2 size={14} style={{ color: 'var(--ok)' }} />
             : <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent-text)' }} />}
           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-            {allDone ? `${verb} complete` : `${gerund} ${n} file${n > 1 ? 's' : ''}…`}
+            {allDone ? tr('{0} complete', verb) : tr('{0} {1} file{2}…', gerund, n, n > 1 ? 's' : '')}
           </span>
-          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }} title="Close">
+          <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }} title={tr('Close')}>
             <X size={14} />
           </button>
         </div>
@@ -40,7 +41,7 @@ export function TransferModal({ transfer, onClose }: { transfer: TransferState |
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 11, color: 'var(--text-2)', marginBottom: 4 }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</span>
                 <span style={{ flexShrink: 0, color: u.error ? 'var(--err)' : u.done ? 'var(--ok)' : 'var(--text-3)' }}>
-                  {u.error ? 'failed' : u.done ? 'done' : `${u.pct}%`}
+                  {u.error ? tr('failed') : u.done ? tr('done') : `${u.pct}%`}
                 </span>
               </div>
               <div style={{ height: 6, background: 'var(--surface-hi)', borderRadius: 3, overflow: 'hidden' }}>

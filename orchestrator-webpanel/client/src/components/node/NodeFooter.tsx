@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { X, ChevronUp, ChevronDown } from 'lucide-react';
@@ -51,8 +52,8 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                 }}
                 className="tc-node-btn danger"
                 style={{ width: 20, height: 20 }}
-                aria-label={`Remove connection from ${getNodeLabel(edge.source)}`}
-                title="Remove connection"
+                aria-label={tr('Remove connection from {0}', getNodeLabel(edge.source))}
+                title={tr('Remove connection')}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -65,8 +66,8 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                   disabled={index === 0}
                   className="tc-node-btn"
                   style={{ width: 16, height: 12 }}
-                  aria-label="Move input up (runs earlier)"
-                  title="Move input up"
+                  aria-label={tr('Move input up (runs earlier)')}
+                  title={tr('Move input up')}
                 >
                   <ChevronUp className="w-3 h-3" />
                 </button>
@@ -78,8 +79,8 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                   disabled={index === edges.length - 1}
                   className="tc-node-btn"
                   style={{ width: 16, height: 12 }}
-                  aria-label="Move input down (runs later)"
-                  title="Move input down"
+                  aria-label={tr('Move input down (runs later)')}
+                  title={tr('Move input down')}
                 >
                   <ChevronDown className="w-3 h-3" />
                 </button>
@@ -100,8 +101,8 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                   removeConnection(edge.id);
                 }}
                 className="tc-node-btn danger z-50 relative"
-                aria-label={`Remove connection to ${getNodeLabel(edge.target)}`}
-                title="Remove connection"
+                aria-label={tr('Remove connection to {0}', getNodeLabel(edge.target))}
+                title={tr('Remove connection')}
               >
                 <X className="w-3 h-3" />
               </button>
@@ -135,7 +136,7 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
                 style={{ zIndex: 1 }}
               />
               <div className="ml-6"  >
-                <span className="tc-node-caption">inputs</span>
+                <span className="tc-node-caption">{tr('inputs')}</span>
                 <ConnectionList 
                   edges={inputEdges} 
                   type="input" 
@@ -154,7 +155,7 @@ export const NodeFooter: React.FC<NodeFooterProps> = ({
               style={{ zIndex: 1 }}
             />
             <div className="mr-6 text-right">
-              <span className="tc-node-caption">outputs</span>
+              <span className="tc-node-caption">{tr('outputs')}</span>
               <ConnectionList 
                 edges={outputEdges} 
                 type="output" 

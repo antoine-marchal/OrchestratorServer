@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
@@ -53,12 +54,12 @@ export function ClearExecutionsButton<T extends ExecRow>({ shown, filtered, isAd
         const r = await deleteExecutions(targets.map(t => t.id));
         onDeleted?.(r.deletedIds);
         const skipped = r.skipped.running + r.skipped.forbidden;
-        flash(`${r.deleted} deleted${skipped ? ` · ${skipped} skipped` : ''}`);
+        flash(tr('{0} deleted{1}', r.deleted, skipped ? tr(' · {0} skipped', skipped) : ''));
       } else {
         await onClearAll();
       }
     } catch (err) {
-      flash(err instanceof Error ? err.message : 'Delete failed');
+      flash(err instanceof Error ? err.message : tr('Delete failed'));
     } finally {
       setBusy(false);
       setArmed(false);
@@ -81,11 +82,11 @@ export function ClearExecutionsButton<T extends ExecRow>({ shown, filtered, isAd
   const label = note
     ? note
     : armed
-      ? (filtered ? `Delete ${n} execution${n > 1 ? 's' : ''}?` : 'Delete all history?')
-      : (filtered ? `Clear ${n} filtered` : 'Clear history');
+      ? (filtered ? tr('Delete {0} execution{1}?', n, n > 1 ? 's' : '') : tr('Delete all history?'))
+      : (filtered ? tr('Clear {0} filtered', n) : tr('Clear history'));
   const title = filtered
-    ? `Delete the ${n} execution${n > 1 ? 's' : ''} matching the current filters${blocked ? ` (${blocked} running or not yours are kept)` : ''}. Click twice to confirm.`
-    : 'Delete every execution of this list, older pages included. Click twice to confirm.';
+    ? tr('Delete the {0} execution{1} matching the current filters{2}. Click twice to confirm.', n, n > 1 ? 's' : '', blocked ? tr(' ({0} running or not yours are kept)', blocked) : '')
+    : tr('Delete every execution of this list, older pages included. Click twice to confirm.');
 
   return (
     <button
@@ -98,7 +99,7 @@ export function ClearExecutionsButton<T extends ExecRow>({ shown, filtered, isAd
       style={{ whiteSpace: 'nowrap', ...style }}
     >
       <Trash2 size={13} />
-      {busy ? 'Deleting…' : label}
+      {busy ? tr('Deleting…') : label}
     </button>
   );
 }

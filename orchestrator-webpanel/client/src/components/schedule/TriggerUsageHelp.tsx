@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import { ChevronRight, Copy, Check } from 'lucide-react';
 
@@ -29,28 +30,28 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
   const base = url && url.startsWith('http') ? url : `${window.location.origin}/api/v1/trigger/<TOKEN>`;
 
   const examples: { title: string; cmd: string }[] = kerberos ? [
-    { title: 'GET — through the Kerberos proxy: your Kerberos ticket starts the run and credits it to you', cmd: `curl --negotiate -u : "${base}/PARAM"` },
+    { title: tr('GET — through the Kerberos proxy: your Kerberos ticket starts the run and credits it to you'), cmd: `curl --negotiate -u : "${base}/PARAM"` },
     {
-      title: 'POST — send a JSON body as input and wait for the result',
+      title: tr('POST — send a JSON body as input and wait for the result'),
       cmd: `curl --negotiate -u : -X POST "${base}?wait=60" \\\n  -H "Content-Type: application/json" \\\n  -d '{"orderId": 42}'`,
     },
     {
-      title: 'Credit the run to another user (API key from Admin → Users)',
+      title: tr('Credit the run to another user (API key from Admin → Users)'),
       cmd: `curl --negotiate -u : -X POST "${base}?wait=60" \\\n  -H "X-Orchestrator-Authorization: ApiKey <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" -d '{"orderId": 42}'`,
     },
     {
-      title: 'PowerShell (Windows session ticket)',
+      title: tr('PowerShell (Windows session ticket)'),
       cmd: `Invoke-RestMethod -UseDefaultCredentials -Method Post -Uri "${base}?wait=60" \`\n  -ContentType "application/json" -Body '{"orderId": 42}'`,
     },
   ] : [
-    { title: 'GET — start the flow with PARAM as input (returns the execution id at once)', cmd: `curl "${base}/PARAM"` },
-    { title: 'GET — same, and wait for the result', cmd: `curl "${base}/42?wait=60"` },
+    { title: tr('GET — start the flow with PARAM as input (returns the execution id at once)'), cmd: `curl "${base}/PARAM"` },
+    { title: tr('GET — same, and wait for the result'), cmd: `curl "${base}/42?wait=60"` },
     {
-      title: 'POST — send a JSON body as input and wait for the result',
+      title: tr('POST — send a JSON body as input and wait for the result'),
       cmd: `curl -X POST "${base}?wait=60" \\\n  -H "Content-Type: application/json" \\\n  -d '{"orderId": 42}'`,
     },
     {
-      title: 'Optionally credit the run to a user (API key from Admin → Users)',
+      title: tr('Optionally credit the run to a user (API key from Admin → Users)'),
       cmd: `curl -X POST "${base}?wait=60" \\\n  -H "Authorization: ApiKey <YOUR_API_KEY>" \\\n  -H "Content-Type: application/json" -d '{"orderId": 42}'`,
     },
   ];
@@ -78,24 +79,24 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
         }}
       >
         <ChevronRight size={13} style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform 150ms', color: 'var(--text-2)' }} />
-        How to call this trigger
+        {tr('How to call this trigger')}
       </button>
 
       {open && (
         <div style={{ padding: '0 12px 12px', fontSize: 12, lineHeight: 1.55, color: 'var(--text-2)' }}>
           <ul style={{ margin: '0 0 10px', paddingLeft: 16, listStyle: 'disc' }}>
-            <li><b style={{ color: 'var(--text)' }}>Input, GET.</b> A last path segment <span style={code}>/PARAM</span> is passed to the first node. If it is valid JSON it arrives parsed (<span style={code}>/42</span> is a number); URL-encode anything else.</li>
-            <li><b style={{ color: 'var(--text)' }}>Input, POST.</b> The request body is passed instead: JSON arrives as an object, plain text with <span style={code}>Content-Type: text/plain</span>. With an empty body, <span style={code}>/PARAM</span> is used as on GET.</li>
-            <li><b style={{ color: 'var(--text)' }}>Get the result.</b> Add <span style={code}>?wait=60</span> (seconds, max 300 by default) and the call returns when the flow ends: <span style={code}>200</span> with <span style={code}>output</span> on success, <span style={code}>500</span> with <span style={code}>error</span> if it fails, <span style={code}>202</span> with a <span style={code}>statusUrl</span> if it is still running.</li>
+            <li>{trx('{0} A last path segment {1} is passed to the first node. If it is valid JSON it arrives parsed ({2} is a number); URL-encode anything else.', <b style={{ color: 'var(--text)' }}>{tr('Input, GET.')}</b>, <span style={code}>/PARAM</span>, <span style={code}>/42</span>)}</li>
+            <li>{trx('{0} The request body is passed instead: JSON arrives as an object, plain text with {1}. With an empty body, {2} is used as on GET.', <b style={{ color: 'var(--text)' }}>{tr('Input, POST.')}</b>, <span style={code}>Content-Type: text/plain</span>, <span style={code}>/PARAM</span>)}</li>
+            <li>{trx('{0} Add {1} (seconds, max 300 by default) and the call returns when the flow ends: {2} with {3} on success, {4} with {5} if it fails, {6} with a {7} if it is still running.', <b style={{ color: 'var(--text)' }}>{tr('Get the result.')}</b>, <span style={code}>?wait=60</span>, <span style={code}>200</span>, <span style={code}>output</span>, <span style={code}>500</span>, <span style={code}>error</span>, <span style={code}>202</span>, <span style={code}>statusUrl</span>)}</li>
             {kerberos ? (
-              <li><b style={{ color: 'var(--text)' }}>Who runs it.</b> The run is credited to the Kerberos login forwarded by the proxy. To credit another user, add <span style={code}>X-Orchestrator-Authorization: ApiKey &lt;key&gt;</span> (or <span style={code}>Bearer &lt;token&gt;</span>). Wrong credentials are refused (401).</li>
+              <li>{trx('{0} The run is credited to the Kerberos login forwarded by the proxy. To credit another user, add {1} (or {2}). Wrong credentials are refused (401).', <b style={{ color: 'var(--text)' }}>{tr('Who runs it.')}</b>, <span style={code}>X-Orchestrator-Authorization: ApiKey &lt;key&gt;</span>, <span style={code}>Bearer &lt;token&gt;</span>)}</li>
             ) : (
-            <li><b style={{ color: 'var(--text)' }}>Who runs it.</b> The URL alone is enough; the run is then credited to the API trigger (caller IP). To credit a user, add <span style={code}>Authorization: ApiKey &lt;key&gt;</span> (or <span style={code}>Bearer &lt;token&gt;</span>), or an SSO ticket <span style={code}>?ticket=ST-…</span> issued for this exact URL. Wrong credentials are refused (401).</li>
+            <li>{trx('{0} The URL alone is enough; the run is then credited to the API trigger (caller IP). To credit a user, add {1} (or {2}), or an SSO ticket {3} issued for this exact URL. Wrong credentials are refused (401).', <b style={{ color: 'var(--text)' }}>{tr('Who runs it.')}</b>, <span style={code}>Authorization: ApiKey &lt;key&gt;</span>, <span style={code}>Bearer &lt;token&gt;</span>, <span style={code}>?ticket=ST-…</span>)}</li>
             )}
             {kerberos ? (
-              <li><b style={{ color: 'var(--text)' }}>Kerberos proxy.</b> This server sits behind a Kerberos (GSSAPI) proxy: every call must negotiate Kerberos (<span style={code}>curl --negotiate -u :</span>, <span style={code}>-UseDefaultCredentials</span> in PowerShell, automatic in a browser). The proxy owns <span style={code}>Authorization</span> and refuses an <span style={code}>ApiKey</span> or <span style={code}>Bearer</span> there (401): send those in <span style={code}>X-Orchestrator-Authorization</span> instead.</li>
+              <li>{trx('{0} This server sits behind a Kerberos (GSSAPI) proxy: every call must negotiate Kerberos ({1}, {2} in PowerShell, automatic in a browser). The proxy owns {3} and refuses an {4} or {5} there (401): send those in {6} instead.', <b style={{ color: 'var(--text)' }}>{tr('Kerberos proxy.')}</b>, <span style={code}>curl --negotiate -u :</span>, <span style={code}>-UseDefaultCredentials</span>, <span style={code}>Authorization</span>, <span style={code}>ApiKey</span>, <span style={code}>Bearer</span>, <span style={code}>X-Orchestrator-Authorization</span>)}</li>
             ) : (
-              <li><b style={{ color: 'var(--text)' }}>SSO.</b> Only a plain browser GET goes through the SSO login page. POST calls, <span style={code}>?wait</span> calls and calls with credentials never redirect, so scripts work.</li>
+              <li>{trx('{0} Only a plain browser GET goes through the SSO login page. POST calls, {1} calls and calls with credentials never redirect, so scripts work.', <b style={{ color: 'var(--text)' }}>{tr('SSO.')}</b>, <span style={code}>?wait</span>)}</li>
             )}
           </ul>
 
@@ -110,8 +111,8 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
                 <button
                   type="button"
                   onClick={() => copy(ex.cmd, i)}
-                  title="Copy command"
-                  aria-label="Copy command"
+                  title={tr('Copy command')}
+                  aria-label={tr('Copy command')}
                   className="tc-icon-btn"
                   style={{ position: 'absolute', top: 4, right: 4, width: 24, height: 24 }}
                 >
@@ -122,7 +123,7 @@ const TriggerUsageHelp: React.FC<Props> = ({ url, defaultOpen = false, onOpenCha
           ))}
 
           <p style={{ margin: '10px 0 0', fontSize: 11 }}>
-            Keep the URL secret: anyone who has it can run the flow. Revoke the trigger to cut access.
+            {tr('Keep the URL secret: anyone who has it can run the flow. Revoke the trigger to cut access.')}
           </p>
         </div>
       )}

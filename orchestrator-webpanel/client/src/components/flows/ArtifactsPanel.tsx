@@ -1,3 +1,4 @@
+import { tr, trx, locale } from '../../i18n';
 import React, { useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, File as FileIcon, Folder, FolderOpen, FolderUp, FilePlus2, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
 import type { FlowArtifact } from '../../types/flows';
@@ -31,7 +32,7 @@ function buildTree(artifacts: FlowArtifact[]): DirNode {
   return root;
 }
 
-const nf = new Intl.NumberFormat('en-US');
+const nf = new Intl.NumberFormat(locale);
 const ROW_FILE_CAP = 300;
 const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const naturalCompare = (a: string, b: string): number => collator.compare(a, b);
@@ -40,7 +41,7 @@ const mono: React.CSSProperties = { fontFamily: 'var(--font-mono)' };
 const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 2, display: 'inline-flex', borderRadius: 4 };
 
 const PHASE_LABEL: Record<UploadProgress['phase'], string> = {
-  collect: 'Reading folders', hash: 'Hashing', check: 'Checking server', upload: 'Uploading', commit: 'Committing', done: 'Done', error: 'Failed',
+  collect: tr('Reading folders'), hash: tr('Hashing'), check: tr('Checking server'), upload: tr('Uploading'), commit: tr('Committing'), done: tr('Done'), error: tr('Failed'),
 };
 
 export interface ArtifactsPanelProps {
@@ -83,7 +84,7 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
     setProgress(base);
     try {
       const { files, skipped } = await collect();
-      if (!files.length) { setProgress({ ...base, phase: 'error', skipped, error: skipped ? `Nothing to add — ${skipped} ignored entr${skipped > 1 ? 'ies' : 'y'} (.git, OS files)` : 'No files found in the selection' }); return; }
+      if (!files.length) { setProgress({ ...base, phase: 'error', skipped, error: skipped ? tr('Nothing to add — {0} ignored entr{1} (.git, OS files)', skipped, skipped > 1 ? tr('ies') : 'y') : tr('No files found in the selection') }); return; }
       const res = await uploadArtifacts(flowId, files, skipped, setProgress, ctrl.signal);
       if (Array.isArray(res?.artifacts)) onArtifacts(res.artifacts);
       // Reveal where the new files landed.
@@ -92,7 +93,7 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       setOpen((prev) => new Set([...prev, ...tops]));
       setTimeout(() => setProgress((p) => (p?.phase === 'done' ? null : p)), 4000);
     } catch (err: any) {
-      setProgress((p) => ({ ...(p || base), phase: 'error', error: err?.message || 'Upload failed' }));
+      setProgress((p) => ({ ...(p || base), phase: 'error', error: err?.message || tr('Upload failed') }));
     } finally {
       abortRef.current = null;
     }
@@ -121,7 +122,7 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       const res = await removeArtifacts(flowId, names, prefixes);
       if (Array.isArray(res?.artifacts)) onArtifacts(res.artifacts);
     } catch (err: any) {
-      setProgress({ phase: 'error', files: 0, bytes: 0, hashed: 0, toSend: 0, toSendBytes: 0, sentBytes: 0, skipped: 0, error: `Remove failed: ${err?.message || err}` });
+      setProgress({ phase: 'error', files: 0, bytes: 0, hashed: 0, toSend: 0, toSendBytes: 0, sentBytes: 0, skipped: 0, error: tr('Remove failed: {0}', err?.message || err) });
     }
   };
 
@@ -131,11 +132,11 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
 
   const ConfirmInline = ({ label, onYes }: { label: string; onYes: () => void }) => (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: inTree ? 4 : 6, marginLeft: 'auto', fontSize: 11, flexShrink: 0 }}>
-      <span style={{ color: 'var(--err)' }}>{inTree ? 'Remove?' : label}</span>
-      <button className="tc-btn danger" style={{ height: 20, padding: '0 8px', fontSize: 11 }} onClick={onYes} autoFocus>Remove</button>
+      <span style={{ color: 'var(--err)' }}>{inTree ? tr('Remove?') : label}</span>
+      <button className="tc-btn danger" style={{ height: 20, padding: '0 8px', fontSize: 11 }} onClick={onYes} autoFocus>{tr('Remove')}</button>
       {inTree
-        ? <button style={iconBtn} onClick={() => setConfirm(null)} title="Cancel" aria-label="Cancel"><X size={12} /></button>
-        : <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11 }} onClick={() => setConfirm(null)}>Cancel</button>}
+        ? <button style={iconBtn} onClick={() => setConfirm(null)} title={tr('Cancel')} aria-label={tr('Cancel')}><X size={12} /></button>
+        : <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11 }} onClick={() => setConfirm(null)}>{tr('Cancel')}</button>}
     </span>
   );
 
@@ -149,21 +150,21 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
         title={inTree && a.size != null ? `${a.name} · ${formatBytes(a.size)}` : undefined}
         onContextMenu={(e) => menu.open(e, [
           { caption: a.size != null ? formatBytes(a.size) : a.name },
-          { label: 'Download', icon: Download, onSelect: () => onDownload(a) },
+          { label: tr('Download'), icon: Download, onSelect: () => onDownload(a) },
           'separator',
-          { label: 'Remove', icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
+          { label: tr('Remove'), icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
         ], a.name)}
       >
         <FileIcon size={12} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
         <span className="art-name" title={inTree ? undefined : a.name}>{label}</span>
         {confirm === key ? (
-          <ConfirmInline label="Remove this file?" onYes={() => remove([a.name], [])} />
+          <ConfirmInline label={tr('Remove this file?')} onYes={() => remove([a.name], [])} />
         ) : (
           <>
             {!inTree && <span className="art-meta">{a.size != null ? formatBytes(a.size) : ''}</span>}
             <span className="art-actions">
-              <button style={iconBtn} onClick={() => onDownload(a)} title={`Download ${a.name}`} aria-label={`Download ${a.name}`}><Download size={12} /></button>
-              <button style={iconBtn} onClick={() => setConfirm(key)} title="Remove file" aria-label={`Remove ${a.name}`} disabled={busy}><Trash2 size={12} /></button>
+              <button style={iconBtn} onClick={() => onDownload(a)} title={tr('Download {0}', a.name)} aria-label={tr('Download {0}', a.name)}><Download size={12} /></button>
+              <button style={iconBtn} onClick={() => setConfirm(key)} title={tr('Remove file')} aria-label={tr('Remove {0}', a.name)} disabled={busy}><Trash2 size={12} /></button>
             </span>
           </>
         )}
@@ -187,26 +188,26 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
           onDragOver={(e) => { if (isFileDrag(e)) { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; } }}
           onDrop={dropOn(d.path)}
           onContextMenu={(e) => menu.open(e, [
-            { caption: `${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}` },
-            { label: isOpen ? 'Collapse' : 'Expand', icon: isOpen ? FolderOpen : Folder, onSelect: () => toggle(d.path) },
-            { label: 'Add files here', icon: FilePlus2, disabled: busy, onSelect: () => pickInto(d.path, false) },
-            { label: 'Add folder here', icon: FolderUp, disabled: busy, onSelect: () => pickInto(d.path, true) },
+            { caption: tr('{0} file{1} · {2}', nf.format(d.count), d.count > 1 ? 's' : '', formatBytes(d.size)) },
+            { label: isOpen ? tr('Collapse') : tr('Expand'), icon: isOpen ? FolderOpen : Folder, onSelect: () => toggle(d.path) },
+            { label: tr('Add files here'), icon: FilePlus2, disabled: busy, onSelect: () => pickInto(d.path, false) },
+            { label: tr('Add folder here'), icon: FolderUp, disabled: busy, onSelect: () => pickInto(d.path, true) },
             'separator',
-            { label: 'Remove folder', icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
+            { label: tr('Remove folder'), icon: Trash2, danger: true, disabled: busy, onSelect: () => setConfirm(key) },
           ], d.path)}
         >
-          <button style={{ ...iconBtn, padding: 0 }} onClick={() => toggle(d.path)} aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${d.path}`}>
+          <button style={{ ...iconBtn, padding: 0 }} onClick={() => toggle(d.path)} aria-expanded={isOpen} aria-label={`${isOpen ? tr('Collapse') : tr('Expand')} ${d.path}`}>
             <ChevronRight size={12} style={{ transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform 120ms cubic-bezier(.2,.8,.2,1)' }} />
           </button>
           {isOpen ? <FolderOpen size={12} style={{ color: inTree ? 'var(--text-3)' : 'var(--accent)', flexShrink: 0 }} /> : <Folder size={12} style={{ color: inTree ? 'var(--text-3)' : 'var(--accent)', flexShrink: 0 }} />}
           <span className="art-name" onClick={() => toggle(d.path)} style={{ cursor: 'pointer' }} title={d.path}>{d.name}/</span>
           {confirm === key ? (
-            <ConfirmInline label={`Remove ${nf.format(d.count)} file${d.count > 1 ? 's' : ''}?`} onYes={() => remove([], [d.path])} />
+            <ConfirmInline label={tr('Remove {0} file{1}?', nf.format(d.count), d.count > 1 ? 's' : '')} onYes={() => remove([], [d.path])} />
           ) : (
             <>
-              <span className="art-meta" title={`${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}`}>{target ? (inTree ? 'drop here' : 'drop to add here') : inTree ? nf.format(d.count) : `${nf.format(d.count)} file${d.count > 1 ? 's' : ''} · ${formatBytes(d.size)}`}</span>
+              <span className="art-meta" title={tr('{0} file{1} · {2}', nf.format(d.count), d.count > 1 ? 's' : '', formatBytes(d.size))}>{target ? (inTree ? tr('drop here') : tr('drop to add here')) : inTree ? nf.format(d.count) : tr('{0} file{1} · {2}', nf.format(d.count), d.count > 1 ? 's' : '', formatBytes(d.size))}</span>
               <span className="art-actions">
-                <button style={iconBtn} onClick={() => setConfirm(key)} title="Remove folder" aria-label={`Remove folder ${d.path}`} disabled={busy}><Trash2 size={12} /></button>
+                <button style={iconBtn} onClick={() => setConfirm(key)} title={tr('Remove folder')} aria-label={tr('Remove folder {0}', d.path)} disabled={busy}><Trash2 size={12} /></button>
               </span>
             </>
           )}
@@ -221,7 +222,7 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       rows.push(
         <div key={`more:${dir.path}`} className="art-row" style={{ paddingLeft: 8 + depth * 14 + 16 }}>
           <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11 }} onClick={() => setShowAll((s) => new Set([...s, dir.path]))}>
-            Show {nf.format(files.length - ROW_FILE_CAP)} more files
+            {trx('Show {0} more files', nf.format(files.length - ROW_FILE_CAP))}
           </button>
         </div>,
       );
@@ -244,12 +245,12 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       p.phase === 'upload' ? (p.toSendBytes ? p.sentBytes / p.toSendBytes : 1) :
       p.phase === 'done' || p.phase === 'commit' || p.phase === 'check' ? 1 : 0;
     const detail =
-      p.phase === 'collect' ? (p.files ? `${nf.format(p.files)} files found…` : 'Scanning…') :
-      p.phase === 'hash' ? `${nf.format(p.hashed)} / ${nf.format(p.files)} files · ${formatBytes(p.bytes)}` :
-      p.phase === 'check' ? `${nf.format(p.files)} files` :
-      p.phase === 'upload' ? (p.toSend ? `${nf.format(p.toSend)} new · ${formatBytes(p.sentBytes)} / ${formatBytes(p.toSendBytes)} · ${nf.format(p.files - p.toSend)} already stored` : 'nothing new to send') :
-      p.phase === 'commit' ? `${nf.format(p.toSend)} sent · ${nf.format(p.files - p.toSend)} already stored` :
-      p.phase === 'done' && p.result ? `+${nf.format(p.result.added)} added · ${nf.format(p.result.changed)} changed · ${formatBytes(p.toSendBytes)} sent of ${formatBytes(p.bytes)}${p.skipped ? ` · ${nf.format(p.skipped)} ignored` : ''}` :
+      p.phase === 'collect' ? (p.files ? tr('{0} files found…', nf.format(p.files)) : tr('Scanning…')) :
+      p.phase === 'hash' ? tr('{0} / {1} files · {2}', nf.format(p.hashed), nf.format(p.files), formatBytes(p.bytes)) :
+      p.phase === 'check' ? tr('{0} files', nf.format(p.files)) :
+      p.phase === 'upload' ? (p.toSend ? tr('{0} new · {1} / {2} · {3} already stored', nf.format(p.toSend), formatBytes(p.sentBytes), formatBytes(p.toSendBytes), nf.format(p.files - p.toSend)) : tr('nothing new to send')) :
+      p.phase === 'commit' ? tr('{0} sent · {1} already stored', nf.format(p.toSend), nf.format(p.files - p.toSend)) :
+      p.phase === 'done' && p.result ? tr('+{0} added · {1} changed · {2} sent of {3}{4}', nf.format(p.result.added), nf.format(p.result.changed), formatBytes(p.toSendBytes), formatBytes(p.bytes), p.skipped ? tr(' · {0} ignored', nf.format(p.skipped)) : '') :
       p.error || '';
     const tone = p.phase === 'error' ? 'var(--err)' : p.phase === 'done' ? 'var(--ok)' : 'var(--accent)';
     return (
@@ -259,9 +260,9 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
           <span style={{ color: 'var(--text)', fontWeight: 600 }}>{PHASE_LABEL[p.phase]}</span>
           <span style={{ color: p.phase === 'error' ? 'var(--err)' : 'var(--text-3)', fontVariantNumeric: 'tabular-nums', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{detail}</span>
           {busy ? (
-            <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11, marginLeft: 'auto' }} onClick={() => abortRef.current?.abort()}>Cancel</button>
+            <button className="tc-btn ghost" style={{ height: 20, padding: '0 6px', fontSize: 11, marginLeft: 'auto' }} onClick={() => abortRef.current?.abort()}>{tr('Cancel')}</button>
           ) : (
-            <button style={{ ...iconBtn, marginLeft: 'auto' }} onClick={() => setProgress(null)} aria-label="Dismiss"><X size={12} /></button>
+            <button style={{ ...iconBtn, marginLeft: 'auto' }} onClick={() => setProgress(null)} aria-label={tr('Dismiss')}><X size={12} /></button>
           )}
         </div>
         <div style={{ height: 3, background: 'var(--surface-hi)', borderRadius: 2, marginTop: 6, overflow: 'hidden' }}>
@@ -299,21 +300,21 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
           style={{ paddingLeft: 8, color: 'var(--text-2)' }}
           onClick={() => setRootOpen((o) => !o)}
           onContextMenu={(e) => menu.open(e, [
-            { caption: empty ? 'no artifacts yet' : `${nf.format(tree.count)} file${tree.count > 1 ? 's' : ''} · ${formatBytes(tree.size)}` },
-            { label: 'Add files', icon: FilePlus2, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', false); } },
-            { label: 'Add folder', icon: FolderUp, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', true); } },
-          ], 'Artifacts')}
+            { caption: empty ? tr('no artifacts yet') : tr('{0} file{1} · {2}', nf.format(tree.count), tree.count > 1 ? 's' : '', formatBytes(tree.size)) },
+            { label: tr('Add files'), icon: FilePlus2, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', false); } },
+            { label: tr('Add folder'), icon: FolderUp, disabled: busy, onSelect: () => { setRootOpen(true); pickInto('', true); } },
+          ], tr('Artifacts'))}
           role="treeitem"
           aria-expanded={rootOpen}
-          title="Flow artifacts: deployed to ORCHESTRATOR_EXECUTION_DIR before each run. Drop files or folders here."
+          title={tr('Flow artifacts: deployed to ORCHESTRATOR_EXECUTION_DIR before each run. Drop files or folders here.')}
         >
           {rootOpen ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronRight className="w-3 h-3 shrink-0" />}
           {rootOpen ? <FolderOpen className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} /> : <Folder className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-3)' }} />}
           <span className="truncate ml-1" style={mono}>artifacts/</span>
-          <span className="art-meta">{rootDrop ? 'drop here' : empty ? '' : nf.format(tree.count)}</span>
+          <span className="art-meta">{rootDrop ? tr('drop here') : empty ? '' : nf.format(tree.count)}</span>
           <span className="art-actions" onClick={(e) => e.stopPropagation()}>
-            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; filesInput.current?.click(); }} title="Add files" aria-label="Add artifact files"><FilePlus2 size={12} /></button>
-            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; folderInput.current?.click(); }} title="Add folder" aria-label="Add artifact folder"><FolderUp size={12} /></button>
+            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; filesInput.current?.click(); }} title={tr('Add files')} aria-label={tr('Add artifact files')}><FilePlus2 size={12} /></button>
+            <button style={iconBtn} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; folderInput.current?.click(); }} title={tr('Add folder')} aria-label={tr('Add artifact folder')}><FolderUp size={12} /></button>
           </span>
         </div>
         {progress && <div style={{ padding: '4px 10px 0 22px' }}>{progressView}</div>}
@@ -322,19 +323,19 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
             {artifacts.length > 30 && (
               <label className="art-search" style={{ margin: '2px 8px 4px 22px' }}>
                 <Search size={11} />
-                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter paths" aria-label="Filter artifact paths" />
+                <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={tr('Filter paths')} aria-label={tr('Filter artifact paths')} />
               </label>
             )}
             {empty ? (
               <div className={`art-tree-empty${rootDrop ? ' is-drop' : ''}`}>
-                {rootDrop ? 'Drop to add' : 'Drop files or folders here, or use + above.'}
+                {rootDrop ? tr('Drop to add') : tr('Drop files or folders here, or use + above.')}
               </div>
             ) : (
-              <div role="group" aria-label="Flow artifacts">
+              <div role="group" aria-label={tr('Flow artifacts')}>
                 {filtered
                   ? (filtered.length
                       ? filtered.slice(0, 500).map((a) => fileRow(a, 0, a.name))
-                      : <div style={{ fontSize: 11, color: 'var(--text-3)', padding: '4px 22px' }}>No path matches “{filter}”.</div>)
+                      : <div style={{ fontSize: 11, color: 'var(--text-3)', padding: '4px 22px' }}>{trx('No path matches “{0}”.', filter)}</div>)
                   : renderDir(tree, 1)}
               </div>
             )}
@@ -354,27 +355,27 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       {pickers}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, ...mono }}>
-        <span style={{ fontSize: 11, color: 'var(--text-3)' }}>// artifacts</span>
+        <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{tr('// artifacts')}</span>
         {!empty && (
           <span style={{ fontSize: 11, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-            {nf.format(tree.count)} file{tree.count > 1 ? 's' : ''} · {formatBytes(tree.size)}
+            {trx('{0} file', nf.format(tree.count))}{tree.count > 1 ? 's' : ''} · {formatBytes(tree.size)}
           </span>
         )}
         <span style={{ fontSize: 11, color: 'var(--text-mute)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          deployed to ORCHESTRATOR_EXECUTION_DIR before each run · unchanged files are skipped
+          {tr('deployed to ORCHESTRATOR_EXECUTION_DIR before each run · unchanged files are skipped')}
         </span>
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 4, flexShrink: 0 }}>
           {artifacts.length > 30 && (
             <label className="art-search">
               <Search size={11} />
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter paths" aria-label="Filter artifact paths" />
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={tr('Filter paths')} aria-label={tr('Filter artifact paths')} />
             </label>
           )}
           <button className="tc-btn ghost" style={{ height: 22, padding: '0 8px', fontSize: 11, gap: 4 }} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; filesInput.current?.click(); }}>
-            <FilePlus2 size={11} /> Add files
+            <FilePlus2 size={11} />{' '}{tr('Add files')}
           </button>
           <button className="tc-btn ghost" style={{ height: 22, padding: '0 8px', fontSize: 11, gap: 4 }} disabled={busy} onClick={() => { dragTargetPrefix.current = ''; folderInput.current?.click(); }}>
-            <FolderUp size={11} /> Add folder
+            <FolderUp size={11} />{' '}{tr('Add folder')}
           </button>
         </span>
       </div>
@@ -384,17 +385,17 @@ export default function ArtifactsPanel({ flowId, artifacts, onArtifacts, onDownl
       {empty ? (
         <div className={`art-empty${rootDrop ? ' is-drop' : ''}`}>
           <Upload size={16} style={{ color: rootDrop ? 'var(--accent)' : 'var(--text-3)' }} />
-          <div style={{ fontSize: 12, color: 'var(--text)' }}>{rootDrop ? 'Drop to add' : 'Drop files or folders here'}</div>
-          <div style={{ fontSize: 11, color: 'var(--text-3)' }}>A folder keeps its structure — e.g. drop a whole <span style={mono}>node_modules</span>.</div>
+          <div style={{ fontSize: 12, color: 'var(--text)' }}>{rootDrop ? tr('Drop to add') : tr('Drop files or folders here')}</div>
+          <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{trx('A folder keeps its structure — e.g. drop a whole {0}.', <span style={mono}>node_modules</span>)}</div>
         </div>
       ) : (
-        <div className="art-tree" role="tree" aria-label="Flow artifacts">
+        <div className="art-tree" role="tree" aria-label={tr('Flow artifacts')}>
           {filtered
             ? (filtered.length
                 ? filtered.slice(0, 500).map((a) => fileRow(a, 0, a.name))
-                : <div style={{ fontSize: 11, color: 'var(--text-3)', padding: '6px 8px' }}>No path matches “{filter}”.</div>)
+                : <div style={{ fontSize: 11, color: 'var(--text-3)', padding: '6px 8px' }}>{trx('No path matches “{0}”.', filter)}</div>)
             : renderDir(tree, 0)}
-          {rootDrop && <div className="art-drop-hint">Drop to add at the root</div>}
+          {rootDrop && <div className="art-drop-hint">{tr('Drop to add at the root')}</div>}
         </div>
       )}
     </div>

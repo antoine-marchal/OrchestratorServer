@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import React from 'react';
 import { Panel } from '@xyflow/react';
 import NodeCreationMenu from './NodeCreationMenu';
@@ -117,40 +118,41 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
 
   return (
     <Panel position="top-right">
-      <div className="tc-canvas-toolbar" role="toolbar" aria-label="Canvas tools">
+      <div className="tc-canvas-toolbar" role="toolbar" aria-label={tr('Canvas tools')}>
         {!embedded && (
           <>
-            <ToolButton icon={FilePlus} label="New flow" onClick={createNewFlow} />
-            <ToolButton icon={Save} label="Save flow" onClick={saveFlow} />
-            <ToolButton icon={Upload} label="Load flow" onClick={loadFlow} />
+            <ToolButton icon={FilePlus} label={tr('New flow')} onClick={createNewFlow} />
+            <ToolButton icon={Save} label={tr('Save flow')} onClick={saveFlow} />
+            <ToolButton icon={Upload} label={tr('Load flow')} onClick={loadFlow} />
             <Divider />
           </>
         )}
         {/* Debug run inside the editor (outputs land on the nodes). The page
             header's Execute dispatches a recorded server execution instead. */}
-        <ToolButton icon={PlayCircle} label="Run in editor" onClick={executeFlow} />
-        <ToolButton icon={Square} label="Stop running nodes" onClick={stopFlow} danger />
+        <ToolButton icon={PlayCircle} label={tr('Run in editor')} onClick={executeFlow} />
+        <ToolButton icon={Square} label={tr('Stop running nodes')} onClick={stopFlow} danger />
         <Divider />
-        <ToolButton icon={Undo2} label="Undo" shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo()} />
-        <ToolButton icon={Redo2} label="Redo" shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo()} />
+        <ToolButton icon={Undo2} label={tr('Undo')} shortcut="Ctrl+Z" onClick={undo} disabled={!canUndo()} />
+        <ToolButton icon={Redo2} label={tr('Redo')} shortcut="Ctrl+Y" onClick={redo} disabled={!canRedo()} />
         <Divider />
-        <ToolButton icon={Copy} label="Copy selected nodes" shortcut="Ctrl+C" onClick={handleCopyNodes} disabled={selectedNodes.length === 0} />
-        <ToolButton icon={ClipboardPaste} label="Paste nodes" shortcut="Ctrl+V" onClick={handlePasteNodes} />
+        <ToolButton icon={Copy} label={tr('Copy selected nodes')} shortcut="Ctrl+C" onClick={handleCopyNodes} disabled={selectedNodes.length === 0} />
+        <ToolButton icon={ClipboardPaste} label={tr('Paste nodes')} shortcut="Ctrl+V" onClick={handlePasteNodes} />
         <Divider />
-        <ToolButton icon={Network} label="Auto-layout nodes" onClick={handlePrettifyFlow} />
-        <ToolButton icon={Eraser} label="Clear all node outputs" onClick={clearAllOutputs} />
-        {!embedded && <ToolButton icon={Trash2} label="Erase flow" onClick={clearFlow} danger />}
+        <ToolButton icon={Network} label={tr('Auto-layout nodes')} onClick={handlePrettifyFlow} />
+        <ToolButton icon={Eraser} label={tr('Clear all node outputs')} onClick={clearAllOutputs} />
+        {!embedded && <ToolButton icon={Trash2} label={tr('Erase flow')} onClick={clearFlow} danger />}
         {(onToggleVersions || onForceSaveVersion) && <Divider />}
         {onToggleVersions && (
-          <ToolButton icon={History} label={versionsVisible ? 'Hide version history' : 'Show version history'} onClick={onToggleVersions} pressed={!!versionsVisible} />
+          <ToolButton icon={History} label={versionsVisible ? tr('Hide version history') : tr('Show version history')} onClick={onToggleVersions} pressed={!!versionsVisible} />
         )}
         {onForceSaveVersion && (
-          <ToolButton icon={BookmarkPlus} label="Save a version now" onClick={onForceSaveVersion} />
+          <ToolButton icon={BookmarkPlus} label={tr('Save a version now')} onClick={onForceSaveVersion} />
         )}
         <Divider />
         <div className="relative">
           <button
             type="button"
+            data-guide="add-node"
             onClick={handleAddNodeClick}
             aria-haspopup="menu"
             aria-expanded={dropdownMenu}
@@ -158,7 +160,7 @@ const FlowEditorToolbar: React.FC<FlowEditorToolbarProps> = ({
             style={{ height: 28, padding: '0 10px', gap: 6 }}
           >
             <Plus size={14} />
-            Add node
+            {tr('Add node')}
           </button>
           {dropdownMenu && <NodeCreationMenu onAddNode={addNewNode} type="dropdown" />}
         </div>

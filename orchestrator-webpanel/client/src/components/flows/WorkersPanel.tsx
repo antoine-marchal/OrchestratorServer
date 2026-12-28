@@ -1,3 +1,5 @@
+import { SkTable } from '../Skeleton';
+import { tr, trx, locale } from '../../i18n';
 import React, { useEffect, useState, useCallback } from 'react';
 import { Server, RefreshCw, Trash2, Wifi, WifiOff, AlertTriangle, ChevronDown, ChevronRight, Edit2, Check, X, Lock, Shield } from 'lucide-react';
 import { workersApi, usersApi } from '../../api';
@@ -15,10 +17,10 @@ interface WorkerAccess {
 // always have access and viewers never run flows, so only operator logins are
 // meaningful — roles are not surfaced.
 function accessSummary(access?: WorkerAccess | null): string {
-  if (!access || (access.mode !== 'allow' && access.mode !== 'deny')) return 'everyone';
+  if (!access || (access.mode !== 'allow' && access.mode !== 'deny')) return tr('everyone');
   const parts = [...(access.users || [])];
-  const who = parts.length ? parts.join(', ') : '(nobody listed)';
-  return access.mode === 'allow' ? `only ${who}` : `all except ${who}`;
+  const who = parts.length ? parts.join(', ') : tr('(nobody listed)');
+  return access.mode === 'allow' ? tr('only {0}', who) : tr('all except {0}', who);
 }
 
 // Inline allow/forbid policy editor. mode 'open' clears the policy (access=null).
@@ -67,22 +69,22 @@ const AccessEditor: React.FC<{
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         {(['open', 'allow', 'deny'] as const).map(m => (
           <button key={m} onClick={() => setMode(m)} style={chip(mode === m)}>
-            {m === 'open' ? 'Open to all' : m === 'allow' ? 'Allow only' : 'Forbid'}
+            {m === 'open' ? tr('Open to all') : m === 'allow' ? tr('Allow only') : tr('Forbid')}
           </button>
         ))}
         <button
           onClick={forbidAllOperators}
           style={{ ...chip(mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))), border: '1px solid #dc2626', color: (mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))) ? '#fff' : '#dc2626', background: (mode === 'deny' && userLogins.length > 0 && userLogins.every(u => users.has(u))) ? '#dc2626' : '#fff' }}
-          title="Forbid every operator"
+          title={tr('Forbid every operator')}
         >
-          Forbid all operators
+          {tr('Forbid all operators')}
         </button>
       </div>
       {mode !== 'open' && (
         <div>
-          <div style={{ fontSize: 11, color: '#6b7280', fontFamily: 'var(--font-mono)', marginBottom: 4, textTransform: 'uppercase' }}>Operators</div>
+          <div style={{ fontSize: 11, color: '#6b7280', fontFamily: 'var(--font-mono)', marginBottom: 4, textTransform: 'uppercase' }}>{tr('Operators')}</div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', maxHeight: 96, overflowY: 'auto' }}>
-            {userLogins.length === 0 && <span style={{ fontSize: 11, color: '#9ca3af' }}>no operators</span>}
+            {userLogins.length === 0 && <span style={{ fontSize: 11, color: '#9ca3af' }}>{tr('no operators')}</span>}
             {userLogins.map(u => (
               <button key={u} onClick={() => toggle(users, u, setUsers)} style={chip(users.has(u))}>
                 {users.has(u) ? <Check size={10} /> : null} {u}
@@ -92,8 +94,8 @@ const AccessEditor: React.FC<{
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 10 }}>
-        <button onClick={onCancel} style={chip(false)}>Cancel</button>
-        <button onClick={save} style={chip(true)}>Save</button>
+        <button onClick={onCancel} style={chip(false)}>{tr('Cancel')}</button>
+        <button onClick={save} style={chip(true)}>{tr('Save')}</button>
       </div>
     </div>
   );
@@ -103,7 +105,7 @@ const PLATFORM_LABEL: Record<WorkerPlatform, string> = {
   win32: 'Windows',
   linux: 'Linux',
   darwin: 'macOS',
-  unknown: 'Unknown',
+  unknown: tr('Unknown'),
 };
 
 const PLATFORM_COLOR: Record<WorkerPlatform, string> = {
@@ -157,29 +159,29 @@ const WorkerCard: React.FC<{
           <span className="name">{w.name}</span>
           <span className={`tc-status ${w.status === 'online' ? 'ok' : 'err'}`}>
             <span className="dot" />
-            {w.status === 'online' ? 'Online' : 'Offline'}
+            {w.status === 'online' ? tr('Online') : tr('Offline')}
           </span>
         </div>
 
         <div className="url-row">
           <span style={{ color: 'var(--text-3)', fontSize: 11 }}>
-            Last seen: {w.lastSeenAt ? new Date(w.lastSeenAt).toLocaleString() : '—'}
+            {trx('Last seen: {0}', w.lastSeenAt ? new Date(w.lastSeenAt).toLocaleString(locale) : '—')}
           </span>
         </div>
 
         <div className="meta">
           <div>
-            <span className="kv-label">// registered</span>
-            <span className="kv-val">{new Date(w.registeredAt).toLocaleDateString()}</span>
+            <span className="kv-label">{tr('// registered')}</span>
+            <span className="kv-val">{new Date(w.registeredAt).toLocaleDateString(locale)}</span>
           </div>
           <div>
-            <span className="kv-label">// platform</span>
+            <span className="kv-label">{tr('// platform')}</span>
             <span className="kv-val" style={{ color: PLATFORM_COLOR[w.platform ?? 'unknown'], fontFamily: 'var(--font-mono)' }}>
               {PLATFORM_LABEL[w.platform ?? 'unknown']}
             </span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span className="kv-label">// group</span>
+            <span className="kv-label">{tr('// group')}</span>
             {editingGroup ? (
               <>
                 <input
@@ -204,12 +206,12 @@ const WorkerCard: React.FC<{
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span className="kv-label">// access</span>
+            <span className="kv-label">{tr('// access')}</span>
             <span className="kv-val" style={{ fontFamily: 'var(--font-mono)', color: w.access ? 'var(--accent)' : 'var(--text-3)' }}>
               {accessSummary(w.access)}
             </span>
             {isAdmin && (
-              <button onClick={() => setEditingAccess(v => !v)} title="Edit accessibility" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}>
+              <button onClick={() => setEditingAccess(v => !v)} title={tr('Edit accessibility')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}>
                 <Lock size={10} />
               </button>
             )}
@@ -219,7 +221,7 @@ const WorkerCard: React.FC<{
           <AccessEditor
             access={w.access}
             userLogins={userLogins}
-            title={`Accessibility · ${w.name}`}
+            title={tr('Accessibility · {0}', w.name)}
             onCancel={() => setEditingAccess(false)}
             onSave={(access) => { onAccessChange(w._id, access); setEditingAccess(false); }}
           />
@@ -230,7 +232,7 @@ const WorkerCard: React.FC<{
         <div style={{ display: 'flex', gap: 4, alignSelf: 'flex-start' }}>
           <button
             className="tc-icon-btn"
-            title="Remove worker record"
+            title={tr('Remove worker record')}
             disabled={removing === w._id}
             onClick={() => onRemove(w._id)}
           >
@@ -258,7 +260,7 @@ const WorkersPanel: React.FC = () => {
       setWorkers(Array.isArray(data) ? data : []);
       setError(null);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load workers');
+      setError(e?.message ?? tr('Failed to load workers'));
     } finally {
       setLoading(false);
     }
@@ -285,7 +287,7 @@ const WorkersPanel: React.FC = () => {
       await workersApi.update(id, { access });
       setWorkers(prev => prev.map(w => w._id === id ? { ...w, access } : w));
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to update access');
+      setError(e?.message ?? tr('Failed to update access'));
     }
   };
 
@@ -296,7 +298,7 @@ const WorkersPanel: React.FC = () => {
       setGroupAccessKey(null);
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to update group access');
+      setError(e?.message ?? tr('Failed to update group access'));
     }
   };
 
@@ -306,7 +308,7 @@ const WorkersPanel: React.FC = () => {
       await workersApi.deleteRecord(id);
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to remove worker');
+      setError(e?.message ?? tr('Failed to remove worker'));
     } finally {
       setRemoving(null);
     }
@@ -317,7 +319,7 @@ const WorkersPanel: React.FC = () => {
       await workersApi.update(id, { group: group || null });
       setWorkers(prev => prev.map(w => w._id === id ? { ...w, group: group || undefined } : w));
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to update group');
+      setError(e?.message ?? tr('Failed to update group'));
     }
   };
 
@@ -351,18 +353,16 @@ const WorkersPanel: React.FC = () => {
         <div className="tc-page-title">
           <h1>
             <span className="br">&lt;</span>
-            <span className="name">Workers</span>
+            <span className="name">{tr('Workers')}</span>
             <span className="slash"> /&gt;</span>
           </h1>
           <span className="subtitle">
-            <span className="num">{workers.length}</span> registered
-            {' · '}
-            <span className="num">{onlineCount}</span> online
+            {trx('{0} registered · {1} online', <span className="num">{workers.length}</span>, <span className="num">{onlineCount}</span>)}
           </span>
         </div>
         <div className="tc-toolbar">
-          <button className="tc-btn ghost" onClick={load} title="Refresh">
-            <RefreshCw size={13} /> Refresh
+          <button className="tc-btn ghost" onClick={load} title={tr('Refresh')}>
+            <RefreshCw size={13} />{' '}{tr('Refresh')}
           </button>
         </div>
       </div>
@@ -375,11 +375,7 @@ const WorkersPanel: React.FC = () => {
       )}
 
       {loading && workers.length === 0 ? (
-        <div className="tc-card">
-          <div className="tc-empty" style={{ padding: '60px 20px' }}>
-            <div style={{ color: 'var(--text-3)', fontSize: 13 }}>Loading…</div>
-          </div>
-        </div>
+        <SkTable cols={5} rows={5} />
       ) : workers.length === 0 ? (
         <div className="tc-card">
           <div className="tc-empty" style={{ padding: '80px 20px' }}>
@@ -387,10 +383,10 @@ const WorkersPanel: React.FC = () => {
               <Server size={22} />
             </span>
             <div style={{ color: 'var(--text-2)', fontSize: 14, fontFamily: 'var(--font-sans)', fontWeight: 600, marginBottom: 6 }}>
-              No workers connected
+              {tr('No workers connected')}
             </div>
             <div style={{ color: 'var(--text-3)', fontFamily: 'var(--font-sans)' }}>
-              The orchestrator runs flows locally by default. Connect remote workers to delegate execution.
+              {tr('The orchestrator runs flows locally by default. Connect remote workers to delegate execution.')}
             </div>
           </div>
         </div>
@@ -410,16 +406,16 @@ const WorkersPanel: React.FC = () => {
                     >
                       {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                       <span style={{ color: 'var(--accent-text)' }}>[{groupKey}]</span>
-                      <span style={{ color: 'var(--text-3)' }}>{groupWorkers.length} worker{groupWorkers.length !== 1 ? 's' : ''}</span>
+                      <span style={{ color: 'var(--text-3)' }}>{trx('{0} worker', groupWorkers.length)}{groupWorkers.length !== 1 ? 's' : ''}</span>
                     </button>
                     {isAdmin && (
                       <button
                         onClick={() => setGroupAccessKey(groupAccessKey === groupKey ? null : groupKey)}
                         className="tc-btn ghost"
                         style={{ height: 22, padding: '0 8px', fontSize: 11, gap: 4 }}
-                        title="Set accessibility for all workers in this group"
+                        title={tr('Set accessibility for all workers in this group')}
                       >
-                        <Shield size={11} /> Group access
+                        <Shield size={11} />{' '}{tr('Group access')}
                       </button>
                     )}
                   </div>
@@ -429,7 +425,7 @@ const WorkersPanel: React.FC = () => {
                     <AccessEditor
                       access={groupWorkers[0]?.access}
                       userLogins={userLogins}
-                      title={`Apply to all in [${groupKey}]`}
+                      title={tr('Apply to all in [{0}]', groupKey)}
                       onCancel={() => setGroupAccessKey(null)}
                       onSave={(access) => handleGroupAccess(groupKey, access)}
                     />

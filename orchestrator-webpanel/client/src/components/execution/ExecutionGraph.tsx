@@ -1,3 +1,4 @@
+import { tr, trv } from '../../i18n';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
@@ -182,7 +183,7 @@ function ExecutionNode({ data }: { data: ExecutionNodeData }) {
     ? '0 0 0 3px rgba(59,130,246,0.28)'
     : status === 'running' ? '0 0 0 3px rgba(59,130,246,0.15)' : 'none';
 
-  const title = `${data.label ?? data.id ?? ''} · ${status}${data.durationMs != null ? ` · ${formatDurationShort(data.durationMs)}` : ''}`;
+  const title = `${data.label ?? data.id ?? ''} · ${trv(status)}${data.durationMs != null ? ` · ${formatDurationShort(data.durationMs)}` : ''}`;
 
   return (
     <div
@@ -228,7 +229,7 @@ function ExecutionNode({ data }: { data: ExecutionNodeData }) {
       {isFlow && expanded && data.innerChildren && data.innerChildren.length > 0 && (
         <div className="flex flex-col gap-1 mt-2 pt-2" style={{ borderTop: '1px dashed var(--border)' }}>
           {data.innerChildren.map(child => (
-            <div key={child.id} className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-2)' }} title={`${child.label} · ${child.status}${child.durationMs != null ? ` · ${formatDurationShort(child.durationMs)}` : ''}`}>
+            <div key={child.id} className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-2)' }} title={`${child.label} · ${trv(child.status)}${child.durationMs != null ? ` · ${formatDurationShort(child.durationMs)}` : ''}`}>
               <NodeTypeIcon type={child.type} size={11} />
               <span className="truncate flex-1" style={{ maxWidth: 120 }}>{child.label}</span>
               {child.durationMs != null && (
@@ -505,7 +506,7 @@ export const ExecutionGraph: React.FC<ExecutionGraphProps> = ({
   if (!flowDefinition?.nodes?.length) {
     return (
       <div className="flex items-center justify-center h-full text-sm" style={{ color: 'var(--text-3)' }}>
-        No flow graph available
+        {tr('No flow graph available')}
       </div>
     );
   }

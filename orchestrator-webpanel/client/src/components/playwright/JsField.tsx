@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useId, useRef, useState } from 'react';
 import { FileCode } from 'lucide-react';
 import { SnippetEditor, type SnippetHandle } from '../editor/SnippetEditor';
@@ -14,7 +15,7 @@ export const JsField: React.FC<{ label: string; value: string; onChange: (v: str
         onChange={v => { onChange(v); setError(null); }} onFormatted={setError} />
       <div className="foot">
         {error && <span role="alert" className="truncate" style={{ flex: 1, color: 'var(--err)' }} title={error}>{error}</span>}
-        <button type="button" className="tc-btn ghost" onClick={() => void editor.current?.format()} title="Format with Prettier (Ctrl+Shift+F)"><FileCode size={12} /> Format</button>
+        <button type="button" className="tc-btn ghost" onClick={() => void editor.current?.format()} title={tr('Format with Prettier (Ctrl+Shift+F)')}><FileCode size={12} />{' '}{tr('Format')}</button>
       </div>
     </div>
   );

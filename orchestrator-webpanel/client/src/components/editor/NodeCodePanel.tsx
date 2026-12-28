@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { AssistantContext } from './assistant/context';
 import Editor, { OnMount, BeforeMount } from '@monaco-editor/react';
@@ -183,15 +184,15 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
   }, [assistant]);
 
   if (!node) return (
-    <div className="flex items-center justify-center h-full text-sm" style={{ color: 'var(--text-3)' }}>Node not found</div>
+    <div className="flex items-center justify-center h-full text-sm" style={{ color: 'var(--text-3)' }}>{tr('Node not found')}</div>
   );
 
   return (
     <div className="flex flex-col h-full">
       <div className="flex flex-wrap items-center gap-3 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
-        <button onClick={handleDone} className="tc-btn ghost" style={{ height: 28, padding: '0 8px', gap: 4, fontSize: 12 }} title="Save and return to the graph (Esc)">
+        <button onClick={handleDone} className="tc-btn ghost" style={{ height: 28, padding: '0 8px', gap: 4, fontSize: 12 }} title={tr('Save and return to the graph (Esc)')}>
           <ArrowLeft size={12} />
-          Graph
+          {tr('Graph')}
         </button>
         <span className="text-sm font-medium flex-1 truncate" style={{ color: 'var(--text)' }}>{node.data?.label || nodeId}</span>
         <NodeViewSwitch views={nodeViews(node.data)} current="code" onSwitch={view => { flushCode(); openNodeView(nodeId, view, node.data); }} />
@@ -199,36 +200,36 @@ export const NodeCodePanel: React.FC<NodeCodePanelProps> = ({ nodeId, editorRef 
         {FORMATTABLE.has(language) && (
           <button onClick={formatWithPrettier} className="tc-btn ghost" style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12 }}>
             <FileCode size={12} />
-            Format
+            {tr('Format')}
           </button>
         )}
         {language === 'jsbackend' && (
           <button
             onClick={() => setShowHelp(v => !v)}
             className="tc-btn ghost"
-            title="JavaScript & TypeScript in Backend JS nodes"
+            title={tr('JavaScript & TypeScript in Backend JS nodes')}
             style={{ height: 26, padding: '0 8px', gap: 4, fontSize: 12, color: showHelp ? 'var(--accent)' : undefined }}
           >
             <HelpCircle size={12} />
-            JS / TS
+            {tr('JS / TS')}
           </button>
         )}
         <span className="text-xs flex items-center gap-1" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)', minWidth: 64 }} aria-live="polite">
-          {savedAt ? <><Save size={11} /> saved</> : 'autosave'}
+          {savedAt ? <><Save size={11} />{' '}{tr('saved')}</> : tr('autosave')}
         </span>
-        <button onClick={handleRun} className={`tc-btn${isRunning ? ' danger' : ''}`} style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title={isRunning ? 'Stop this node' : 'Run this node with the code on screen'}>
+        <button onClick={handleRun} className={`tc-btn${isRunning ? ' danger' : ''}`} style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title={isRunning ? tr('Stop this node') : tr('Run this node with the code on screen')}>
           {isRunning ? <Square size={12} /> : <Play size={12} />}
-          {isRunning ? 'Stop' : 'Run node'}
+          {isRunning ? tr('Stop') : tr('Run node')}
         </button>
-        <button onClick={handleDone} className="tc-btn" style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title="Save and return to the graph (Esc)">
+        <button onClick={handleDone} className="tc-btn" style={{ height: 28, padding: '0 10px', gap: 6, fontSize: 12 }} title={tr('Save and return to the graph (Esc)')}>
           <Check size={12} />
-          Done
+          {tr('Done')}
         </button>
       </div>
       {formatError && (
         <div className="flex items-center gap-2 px-3 py-1 text-xs shrink-0" style={{ background: 'oklch(0.66 0.18 22 / 0.10)', borderBottom: '1px solid var(--border)', color: 'var(--err)', fontFamily: 'var(--font-mono)' }}>
-          <span className="flex-1 truncate" title={formatError}>Format failed: {formatError}</span>
-          <button onClick={() => setFormatError(null)} title="Dismiss" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}><X size={12} /></button>
+          <span className="flex-1 truncate" title={formatError}>{trx('Format failed: {0}', formatError)}</span>
+          <button onClick={() => setFormatError(null)} title={tr('Dismiss')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}><X size={12} /></button>
         </div>
       )}
       {showHelp && language === 'jsbackend' && <JsBackendHelp onClose={() => setShowHelp(false)} />}
@@ -280,17 +281,17 @@ output = { total, status: Status.OK } satisfies { total: number; status: string 
 const JsBackendHelp: React.FC<{ onClose: () => void }> = ({ onClose }) => (
   <div className="shrink-0 px-4 py-3 text-xs overflow-auto" style={{ maxHeight: '45%', background: 'var(--bg-2)', borderBottom: '1px solid var(--border)', color: 'var(--text-2)', lineHeight: 1.6 }}>
     <div className="flex items-center mb-2">
-      <span className="text-sm font-medium flex-1" style={{ color: 'var(--text)' }}>Backend JS — JavaScript &amp; TypeScript</span>
-      <button onClick={onClose} title="Close help" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}><X size={14} /></button>
+      <span className="text-sm font-medium flex-1" style={{ color: 'var(--text)' }}>{tr('Backend JS — JavaScript & TypeScript')}</span>
+      <button onClick={onClose} title={tr('Close help')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}><X size={14} /></button>
     </div>
-    <p>Write <b>JavaScript, TypeScript, or both</b> in the same node. Types are <b>erased</b> when the node runs — they are never checked, so a type error does not stop execution.</p>
+    <p>{trx('Write {0} in the same node. Types are {1} when the node runs — they are never checked, so a type error does not stop execution.', <b>{tr('JavaScript, TypeScript, or both')}</b>, <b>{tr('erased')}</b>)}</p>
     <ul className="list-disc pl-5 my-2">
-      <li><span style={code}>input</span> holds the previous node's output; assign the result to <span style={code}>output</span>. Flow variables are available by name.</li>
-      <li>ESM <span style={code}>import</span> of installed packages and top-level <span style={code}>await</span> work as usual.</li>
-      <li><b>Supported TS:</b> type annotations, <span style={code}>interface</span>, <span style={code}>type</span>, generics, <span style={code}>as</span>, <span style={code}>satisfies</span>, <span style={code}>import type</span>, non-null <span style={code}>!</span>.</li>
-      <li><b>Not supported:</b> <span style={code}>enum</span> (use an <span style={code}>as const</span> object), <span style={code}>namespace</span>, constructor parameter properties (<span style={code}>constructor(private x: number)</span>).</li>
-      <li>Requires <b>Node ≥ 22.6</b> where the node runs (server or assigned worker). Older Node: plain JavaScript only.</li>
-      <li>The editor reports syntax errors only. <b>Format</b> (Ctrl+Shift+F) handles both JS and TS.</li>
+      <li>{trx("{0} holds the previous node's output; assign the result to {1}. Flow variables are available by name.", <span style={code}>input</span>, <span style={code}>output</span>)}</li>
+      <li>{trx('ESM {0} of installed packages and top-level {1} work as usual.', <span style={code}>import</span>, <span style={code}>await</span>)}</li>
+      <li>{trx('{0} type annotations, {1}, {2}, generics, {3}, {4}, {5}, non-null {6}.', <b>{tr('Supported TS:')}</b>, <span style={code}>interface</span>, <span style={code}>type</span>, <span style={code}>as</span>, <span style={code}>satisfies</span>, <span style={code}>import type</span>, <span style={code}>!</span>)}</li>
+      <li>{trx('{0} {1} (use an {2} object), {3}, constructor parameter properties ({4}).', <b>{tr('Not supported:')}</b>, <span style={code}>enum</span>, <span style={code}>as const</span>, <span style={code}>namespace</span>, <span style={code}>constructor(private x: number)</span>)}</li>
+      <li>{trx('Requires {0} where the node runs (server or assigned worker). Older Node: plain JavaScript only.', <b>{tr('Node ≥ 22.6')}</b>)}</li>
+      <li>{trx('The editor reports syntax errors only. {0} (Ctrl+Shift+F) handles both JS and TS.', <b>{tr('Format')}</b>)}</li>
     </ul>
     <pre className="p-2 rounded-sm overflow-auto" style={{ background: 'var(--surface-2)', color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 11, margin: 0 }}>{HELP_EXAMPLE}</pre>
   </div>

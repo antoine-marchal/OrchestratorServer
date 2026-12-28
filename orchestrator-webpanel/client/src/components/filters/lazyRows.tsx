@@ -6,6 +6,7 @@
    <LoadMoreRow colSpan={7} {...lazy} />           // last row: loads the next block
                                                       when it scrolls into view
    ────────────────────────────────────────────────────────────────────────── */
+import { trx } from '../../i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export const LAZY_STEP = 100;
@@ -36,8 +37,8 @@ export function LoadMoreRow({ colSpan, shown, total, hasMore, more }: {
     <tr ref={ref} className="tc-more-row" aria-live="polite" onClick={e => e.stopPropagation()}>
       <td colSpan={colSpan}>
         {hasMore
-          ? <button type="button" className="tc-btn ghost" onClick={more}>Showing {shown.length} of {total} · load {Math.min(LAZY_STEP, total - shown.length)} more</button>
-          : <span>All {total} rows</span>}
+          ? <button type="button" className="tc-btn ghost" onClick={more}>{trx('Showing {0} of {1} · load {2} more', shown.length, total, Math.min(LAZY_STEP, total - shown.length))}</button>
+          : <span>{trx('All {0} rows', total)}</span>}
       </td>
     </tr>
   );

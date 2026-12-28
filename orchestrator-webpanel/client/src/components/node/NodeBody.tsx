@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useRef, useEffect, useCallback, memo } from "react";
 import DraftInput from './DraftInput';
 import { ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
@@ -65,7 +66,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
-          <div className="tc-node-caption mb-1">current value</div>
+          <div className="tc-node-caption mb-1">{tr('current value')}</div>
           <div
             ref={outputRef}
             className="tc-node-output p-2 whitespace-pre-wrap w-full wrap-break-word max-h-32 overflow-y-auto select-text"
@@ -95,11 +96,11 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
     // shown verbatim — it must not track the node's title (issue 3).
     const kind = data.linkedSessionId ? 'session' : data.flowRef ? 'flowRef' : 'embedded';
     const headerLabel = kind === 'session'
-      ? (linkedSession ? 'Linked Session' : 'Linked Session (closed)')
-      : kind === 'flowRef' ? 'Library Flow' : 'Flow';
+      ? (linkedSession ? tr('Linked Session') : tr('Linked Session (closed)'))
+      : kind === 'flowRef' ? tr('Library Flow') : 'Flow';
     const displayName = kind === 'session'
-      ? (linkedSession?.name || 'closed session')
-      : kind === 'flowRef' ? (data.flowRef as string) : (data.label || 'Unlinked Flow');
+      ? (linkedSession?.name || tr('closed session'))
+      : kind === 'flowRef' ? (data.flowRef as string) : (data.label || tr('Unlinked Flow'));
 
     return (
       <div
@@ -113,13 +114,13 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
             <div className="truncate" style={{ color: 'var(--text)' }}>{displayName}</div>
             {data.linkedSessionId && (
               <div className="truncate mt-0.5" style={{ color: 'var(--text-3)', fontSize: 11 }} title={data.linkedSessionId}>
-                id: {data.linkedSessionId}
+                {trx('id: {0}', data.linkedSessionId)}
               </div>
             )}
           </div>
           {data.output !== undefined && (
             <div className="tc-node-caption">
-              output{data.executionTime !== undefined ? ` · ${formatExecutionTime(data.executionTime)}` : ''}
+              {tr('output')}{data.executionTime !== undefined ? ` · ${formatExecutionTime(data.executionTime)}` : ''}
             </div>
           )}
           {data.output !== undefined && (
@@ -203,18 +204,18 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
 
     return (
       <div className="tc-node-section px-3 py-3 text-xs space-y-2 flex-1 overflow-hidden" style={{ color: 'var(--text-2)' }}>
-        <div className="tc-node-caption">goto conditions (js)</div>
+        <div className="tc-node-caption">{tr('goto conditions (js)')}</div>
 
         <div className="space-y-3">
           {localConds.map((cond, i) => (
             <div key={i} className="p-2 space-y-2" style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-sm)' }}>
-              <label className="block text-[11px]" style={{ color: 'var(--text-3)' }}>Condition</label>
+              <label className="block text-[11px]" style={{ color: 'var(--text-3)' }}>{tr('Condition')}</label>
               <DraftInput
                 value={cond.expr || ''}
                 onValueChange={(expr) => updateLocal(i, { expr })}
                 onBlur={() => commitRow(i)}
-                placeholder="e.g. input < 50"
-                aria-label={`Condition ${i + 1}`}
+                placeholder={tr('e.g. input < 50')}
+                aria-label={tr('Condition {0}', i + 1)}
                 className="tc-node-field w-full px-2 py-1"
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
@@ -222,10 +223,10 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
 
               {/* Header row with 'Goto Node(s)' label on the left and the forward toggle on the right */}
               <div className="flex items-center justify-between">
-                <label className="text-[11px]" style={{ color: 'var(--text-3)' }}>Go to node(s)</label>
+                <label className="text-[11px]" style={{ color: 'var(--text-3)' }}>{tr('Go to node(s)')}</label>
 
                 <label className="inline-flex items-center gap-2 text-[11px]" style={{ color: 'var(--text-3)' }}>
-                  <span>Forward input</span>
+                  <span>{tr('Forward input')}</span>
                   <input
                     id={`forward-input-${nodeId}-${i}`}
                     type="checkbox"
@@ -252,14 +253,14 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
                 onPointerDown={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
-                aria-label={`Target nodes for condition ${i + 1}`}
+                aria-label={tr('Target nodes for condition {0}', i + 1)}
                 className="tc-node-field mt-1 w-full px-2 py-1"
               >
                 {selectableTargets.map(n => (
                   <option key={n.id} value={n.id}>{n.label}</option>
                 ))}
               </select>
-              <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>Ctrl/Cmd-click to target multiple nodes</div>
+              <div className="text-[11px]" style={{ color: 'var(--text-3)' }}>{tr('Ctrl/Cmd-click to target multiple nodes')}</div>
 
 
 
@@ -270,7 +271,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
                   className="tc-btn ghost danger"
                   style={{ height: 24, padding: '0 8px', fontSize: 11 }}
                 >
-                  Remove
+                  {tr('Remove')}
                 </button>
               </div>
             </div>
@@ -283,7 +284,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
           className="tc-btn"
           style={{ height: 24, padding: '0 8px', fontSize: 11 }}
         >
-          + Add condition
+          {tr('+ Add condition')}
         </button>
       </div>
     );
@@ -299,7 +300,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
       : (typeof data.output === 'string' ? data.output : JSON.stringify(data.output, null, 1));
   // A failed run reports its error, never a green "null" (PRODUCT.md:
   // failures surface first).
-  const errorText = failed ? (data.executionError || 'The node failed. Open the console for details.') : undefined;
+  const errorText = failed ? (data.executionError || tr('The node failed. Open the console for details.')) : undefined;
   // Lead with the thrown message ("Error: …") rather than the stack's file path.
   const errorHeadline = errorText
     ? (errorText.split('\n').map(l => l.trim()).find(l => /^[A-Za-z]*(Error|Exception)\b.*:/.test(l)) || errorText.split('\n')[0])
@@ -318,7 +319,7 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
       <div className="space-y-1.5 relative">
         <div className="tc-node-caption flex items-center gap-1.5" style={failed ? { color: 'var(--err)' } : undefined}>
           {failed && <AlertCircle className="w-3 h-3" aria-hidden="true" />}
-          {failed ? 'failed' : 'output'}{data.executionTime !== undefined ? ` · ${formatExecutionTime(data.executionTime)}` : ''}
+          {failed ? tr('failed') : tr('output')}{data.executionTime !== undefined ? ` · ${formatExecutionTime(data.executionTime)}` : ''}
         </div>
         <div className="relative">
           <div
@@ -356,8 +357,8 @@ export const NodeBody: React.FC<NodeBodyProps> = memo((
             type="button"
             className="tc-node-expand"
             onClick={toggle}
-            aria-label={expanded ? (failed ? 'Hide error details' : 'Collapse output') : (failed ? 'Show error details' : 'Expand output')}
-            title={expanded ? (failed ? 'Hide error details' : 'Collapse output') : (failed ? 'Show error details' : 'Expand output')}
+            aria-label={expanded ? (failed ? tr('Hide error details') : tr('Collapse output')) : (failed ? tr('Show error details') : tr('Expand output'))}
+            title={expanded ? (failed ? tr('Hide error details') : tr('Collapse output')) : (failed ? tr('Show error details') : tr('Expand output'))}
           >
             {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>

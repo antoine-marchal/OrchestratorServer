@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { memo, useState, useEffect } from 'react';
 import { NodeResizer, NodeProps } from '@xyflow/react';
 import type { Node } from '../../types/xyflow';
@@ -56,7 +57,7 @@ const CommentNode = ({ data, id, selected }: NodeProps<Node>) => {
         onClick={handleDelete}
         className="absolute -top-2 -right-2 bg-red-500 hover:bg-red-600 text-white rounded-full p-1.5 z-30 shadow-md opacity-0 group-hover:opacity-100 transition-opacity duration-200"
         style={{ opacity: selected ? 1 : undefined }}
-        title="Delete comment"
+        title={tr('Delete comment')}
       >
         <Trash2 className="w-3 h-3" />
       </button>
@@ -65,7 +66,7 @@ const CommentNode = ({ data, id, selected }: NodeProps<Node>) => {
       <div className="flex-1 flex flex-col py-4 pb-3">
         <DraftTextarea
           className="w-full h-full flex-1 bg-transparent text-yellow-900 dark:text-yellow-100 font-medium resize-none border-none focus:ring-0 focus:outline-hidden"
-          placeholder="Add your comment…"
+          placeholder={tr('Add your comment…')}
           value={(data.value as string) || ''}
           onValueChange={(value) => updateNodeData(id, { value })}
           onFocus={() => setEditing(true)}

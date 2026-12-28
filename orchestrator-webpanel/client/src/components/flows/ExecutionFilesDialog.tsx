@@ -1,3 +1,5 @@
+import { SkList } from '../Skeleton';
+import { tr, trx } from '../../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Download, File, FileArchive, Folder, Loader2, Trash2 } from 'lucide-react';
 import { apiClient, executionsApi } from '../../api';
@@ -50,36 +52,36 @@ export const ExecutionFilesDialog: React.FC<{ exec: FlowExecution; canDelete: bo
             {folded.has(d.path) ? <ChevronRight size={13} /> : <ChevronDown size={13} />}<Folder size={14} /><span className="truncate">{d.label}</span>
           </button>
           <span className="meta">{d.count} · {formatBytes(d.size)}</span>
-          <button type="button" className="tc-icon-btn" disabled={!!busy} title="Download this folder (.zip)" aria-label={`Download folder ${d.path}`} onClick={() => void archive(d)}>{icon(`get:${d.path}/`, <FileArchive size={14} />)}</button>
-          {canDelete && <button type="button" className="tc-icon-btn danger" disabled={!!busy} title="Delete this folder" aria-label={`Delete folder ${d.path}`}
-            onClick={() => remove({ folders: [d.path] }, `Delete the ${d.count} file(s) of ${d.path}/ from this execution? This cannot be undone.`)}><Trash2 size={14} /></button>}
+          <button type="button" className="tc-icon-btn" disabled={!!busy} title={tr('Download this folder (.zip)')} aria-label={tr('Download folder {0}', d.path)} onClick={() => void archive(d)}>{icon(`get:${d.path}/`, <FileArchive size={14} />)}</button>
+          {canDelete && <button type="button" className="tc-icon-btn danger" disabled={!!busy} title={tr('Delete this folder')} aria-label={tr('Delete folder {0}', d.path)}
+            onClick={() => remove({ folders: [d.path] }, tr('Delete the {0} file(s) of {1}/ from this execution? This cannot be undone.', d.count, d.path))}><Trash2 size={14} /></button>}
         </li>
         {!folded.has(d.path) && rows(d, depth + 1)}
       </React.Fragment>
     ))}
     {folder.files.map(f => (
       <li key={f.name} className="tc-file-row" style={{ paddingLeft: 8 + depth * 18 }}>
-        <button type="button" className="main" disabled={!!busy} title={`Download ${f.name}`} onClick={() => void download(f)}><File size={14} /><span className="truncate">{f.name.split('/').pop()}</span></button>
+        <button type="button" className="main" disabled={!!busy} title={tr('Download {0}', f.name)} onClick={() => void download(f)}><File size={14} /><span className="truncate">{f.name.split('/').pop()}</span></button>
         <span className="meta">{formatBytes(f.size)}</span>
-        <button type="button" className="tc-icon-btn" disabled={!!busy} title="Download" aria-label={`Download ${f.name}`} onClick={() => void download(f)}>{icon(`get:${f.name}`, <Download size={14} />)}</button>
-        {canDelete && <button type="button" className="tc-icon-btn danger" disabled={!!busy} title="Delete" aria-label={`Delete ${f.name}`}
-          onClick={() => remove({ names: [f.name] }, `Delete ${f.name} from this execution? This cannot be undone.`)}><Trash2 size={14} /></button>}
+        <button type="button" className="tc-icon-btn" disabled={!!busy} title={tr('Download')} aria-label={tr('Download {0}', f.name)} onClick={() => void download(f)}>{icon(`get:${f.name}`, <Download size={14} />)}</button>
+        {canDelete && <button type="button" className="tc-icon-btn danger" disabled={!!busy} title={tr('Delete')} aria-label={tr('Delete {0}', f.name)}
+          onClick={() => remove({ names: [f.name] }, tr('Delete {0} from this execution? This cannot be undone.', f.name))}><Trash2 size={14} /></button>}
       </li>
     ))}
   </>;
 
   return (
-    <Dialog title="Output files" subtitle={exec.displayName || `${exec.flowName} · ${exec.id}`} onClose={onClose}
+    <Dialog title={tr('Output files')} subtitle={exec.displayName || `${exec.flowName} · ${exec.id}`} onClose={onClose}
       footer={!!files?.length && <>
-        <span className="meta">{tree.count} file{tree.count === 1 ? '' : 's'} · {formatBytes(tree.size)}</span>
+        <span className="meta">{trx('{0} file', tree.count)}{tree.count === 1 ? '' : 's'} · {formatBytes(tree.size)}</span>
         {canDelete && <button type="button" className="tc-btn danger" disabled={!!busy}
-          onClick={() => remove({ all: true }, `Delete the ${tree.count} output file(s) of this execution? The execution and its logs stay. This cannot be undone.`)}><Trash2 size={13} /> Delete all</button>}
-        <button type="button" className="tc-btn primary" disabled={!!busy} onClick={() => void archive(tree)}>{icon('get:/', <FileArchive size={13} />)} Download all (.zip)</button>
+          onClick={() => remove({ all: true }, tr('Delete the {0} output file(s) of this execution? The execution and its logs stay. This cannot be undone.', tree.count))}><Trash2 size={13} />{' '}{tr('Delete all')}</button>}
+        <button type="button" className="tc-btn primary" disabled={!!busy} onClick={() => void archive(tree)}>{trx('{0} Download all (.zip)', icon('get:/', <FileArchive size={13} />))}</button>
       </>}>
       {error && <p role="alert" className="err">{error}</p>}
-      {!files ? !error && <p><Loader2 size={13} className="animate-spin inline" /> Loading…</p>
+      {!files ? !error && <SkList />
         : files.length ? <ul className="tc-file-tree">{rows(tree, 0)}</ul>
-          : <p>No output file is left on this execution.</p>}
+          : <p>{tr('No output file is left on this execution.')}</p>}
     </Dialog>
   );
 };

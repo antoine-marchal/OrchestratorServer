@@ -1,3 +1,4 @@
+import { tr, trx } from '../i18n';
 import { useState } from 'react';
 import { X, Upload, List, GitBranch, FilePlus } from 'lucide-react';
 import { useSessionStore } from '../store/sessionStore';
@@ -60,7 +61,7 @@ export default function FlowNodeCreationModal({
       const file = (event.target as HTMLInputElement).files?.[0];
       if (!file) return;
       if (!file.name.toLowerCase().endsWith('.or')) {
-        alert('Please select a valid .or file');
+        alert(tr('Please select a valid .or file'));
         return;
       }
       onUploadFile(file);
@@ -92,7 +93,7 @@ export default function FlowNodeCreationModal({
       <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border)', borderRadius: 8, width: '100%', maxWidth: 440, margin: '0 16px' }}>
         <div className="flex items-center justify-between p-4" style={{ borderBottom: '1px solid var(--border)' }}>
           <h2 style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', fontFamily: 'var(--font-mono)' }}>
-            {mode === 'modify' ? 'Modify Flow Node' : 'Create Flow Node'}
+            {mode === 'modify' ? tr('Modify Flow Node') : tr('Create Flow Node')}
           </h2>
           <button onClick={onClose} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}>
             <X size={16} />
@@ -109,8 +110,8 @@ export default function FlowNodeCreationModal({
                 >
                   <FilePlus size={18} style={{ color: 'var(--ok)', flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>Create New Session</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Start an empty sub-flow session and link it</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>{tr('Create New Session')}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{tr('Start an empty sub-flow session and link it')}</div>
                   </div>
                 </button>
               )}
@@ -120,8 +121,8 @@ export default function FlowNodeCreationModal({
               >
                 <GitBranch size={18} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>Reference Library Flow</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Link to an existing flow — edit opens the referenced flow</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>{tr('Reference Library Flow')}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{tr('Link to an existing flow — edit opens the referenced flow')}</div>
                 </div>
               </button>
 
@@ -131,8 +132,8 @@ export default function FlowNodeCreationModal({
               >
                 <List size={18} style={{ color: 'var(--ok)', flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>Select Existing Session</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Embed a flow from an open editor session</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>{tr('Select Existing Session')}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{tr('Embed a flow from an open editor session')}</div>
                 </div>
               </button>
 
@@ -142,20 +143,20 @@ export default function FlowNodeCreationModal({
               >
                 <Upload size={18} style={{ color: 'var(--text-2)', flexShrink: 0 }} />
                 <div>
-                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>Upload .or File</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>Embed a flow from a file on your computer</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, fontFamily: 'var(--font-mono)' }}>{tr('Upload .or File')}</div>
+                  <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>{tr('Embed a flow from a file on your computer')}</div>
                 </div>
               </button>
             </div>
           ) : selectedOption === 'library' ? (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-3)' }}>Select a flow from the library:</span>
-                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>Back</button>
+                <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{tr('Select a flow from the library:')}</span>
+                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>{tr('Back')}</button>
               </div>
               <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {libraryFlows.length === 0 ? (
-                  <p style={{ fontSize: 12, color: 'var(--text-3)', textAlign: 'center', padding: '16px 0' }}>No flows available</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-3)', textAlign: 'center', padding: '16px 0' }}>{tr('No flows available')}</p>
                 ) : (
                   libraryFlows.map(f => (
                     <button
@@ -166,7 +167,7 @@ export default function FlowNodeCreationModal({
                       <GitBranch size={13} style={{ color: 'var(--accent-text)', flexShrink: 0 }} />
                       <div>
                         <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{f.name}</div>
-                        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{f.namespace} · {f.nodes?.length ?? 0} nodes</div>
+                        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{trx('{0} · {1} nodes', f.namespace, f.nodes?.length ?? 0)}</div>
                       </div>
                     </button>
                   ))
@@ -176,12 +177,12 @@ export default function FlowNodeCreationModal({
           ) : (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 12, color: 'var(--text-3)' }}>Select a session:</span>
-                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>Back</button>
+                <span style={{ fontSize: 12, color: 'var(--text-3)' }}>{tr('Select a session:')}</span>
+                <button onClick={() => setSelectedOption(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--accent-text)', fontSize: 11 }}>{tr('Back')}</button>
               </div>
               <div style={{ maxHeight: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {sessions.length === 0 ? (
-                  <p style={{ fontSize: 12, color: 'var(--text-3)', textAlign: 'center', padding: '16px 0' }}>No sessions available</p>
+                  <p style={{ fontSize: 12, color: 'var(--text-3)', textAlign: 'center', padding: '16px 0' }}>{tr('No sessions available')}</p>
                 ) : (
                   sessions.map((session) => (
                     <button
@@ -191,11 +192,11 @@ export default function FlowNodeCreationModal({
                     >
                       <div style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
                         {session.name}
-                        {session.closed && <span style={{ color: 'var(--warn)', marginLeft: 6, fontSize: 11 }}>(closed)</span>}
-                        {session.id === currentLinkedSessionId && <span style={{ color: 'var(--ok)', marginLeft: 6, fontSize: 11 }}>(current)</span>}
+                        {session.closed && <span style={{ color: 'var(--warn)', marginLeft: 6, fontSize: 11 }}>{tr('(closed)')}</span>}
+                        {session.id === currentLinkedSessionId && <span style={{ color: 'var(--ok)', marginLeft: 6, fontSize: 11 }}>{tr('(current)')}</span>}
                       </div>
                       <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 2 }}>
-                        {session.closed ? `id: ${session.id}` : `${session.nodes} nodes, ${session.edges} edges`}
+                        {session.closed ? tr('id: {0}', session.id) : tr('{0} nodes, {1} edges', session.nodes, session.edges)}
                       </div>
                     </button>
                   ))
@@ -206,7 +207,7 @@ export default function FlowNodeCreationModal({
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 16px', borderTop: '1px solid var(--border)' }}>
-          <button onClick={onClose} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>Cancel</button>
+          <button onClick={onClose} className="tc-btn ghost" style={{ height: 28, padding: '0 12px', fontSize: 12 }}>{tr('Cancel')}</button>
         </div>
       </div>
     </div>

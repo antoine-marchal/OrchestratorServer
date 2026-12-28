@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useEffect, useState } from 'react';
 import { X, Clock, AlertCircle, Globe, Copy, Check, Trash2 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
@@ -16,23 +17,23 @@ interface Props {
 }
 
 const PRESETS = [
-  { label: 'Every minute', cron: '* * * * *' },
-  { label: 'Every 5 minutes', cron: '*/5 * * * *' },
-  { label: 'Every 15 minutes', cron: '*/15 * * * *' },
-  { label: 'Every hour', cron: '0 * * * *' },
-  { label: 'Every day at midnight', cron: '0 0 * * *' },
-  { label: 'Every day at 9am', cron: '0 9 * * *' },
-  { label: 'Every Monday at 9am', cron: '0 9 * * 1' },
-  { label: 'Every weekday at 9am', cron: '0 9 * * 1-5' },
+  { label: tr('Every minute'), cron: '* * * * *' },
+  { label: tr('Every 5 minutes'), cron: '*/5 * * * *' },
+  { label: tr('Every 15 minutes'), cron: '*/15 * * * *' },
+  { label: tr('Every hour'), cron: '0 * * * *' },
+  { label: tr('Every day at midnight'), cron: '0 0 * * *' },
+  { label: tr('Every day at 9am'), cron: '0 9 * * *' },
+  { label: tr('Every Monday at 9am'), cron: '0 9 * * 1' },
+  { label: tr('Every weekday at 9am'), cron: '0 9 * * 1-5' },
 ];
 
 function parseCronHuman(expr: string): string {
   if (!expr.trim()) return '';
   const parts = expr.trim().split(/\s+/);
-  if (parts.length !== 5) return 'Invalid cron expression';
+  if (parts.length !== 5) return tr('Invalid cron expression');
   const preset = PRESETS.find(p => p.cron === expr.trim());
   if (preset) return preset.label;
-  return `Custom: ${expr}`;
+  return tr('Custom: {0}', expr);
 }
 
 type Tab = 'cron' | 'api';
@@ -61,7 +62,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
   const [error, setError] = useState('');
 
   // API trigger tab state
-  const [apiLabel, setApiLabel] = useState('API Trigger');
+  const [apiLabel, setApiLabel] = useState(tr('API Trigger'));
   const [apiTriggers, setApiTriggers] = useState<ApiTrigger[]>([]);
   const [creating, setCreating] = useState(false);
   const [copiedFor, setCopiedFor] = useState<string | null>(null);
@@ -89,7 +90,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
           setCronScheduleId(null);
         }
       } catch (err) {
-        console.error('Failed to load cron schedule', err);
+        console.error(tr('Failed to load cron schedule'), err);
       }
     })();
   }, [tab, flow.id, variant?.id]);
@@ -106,19 +107,19 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
         const triggers: ApiTrigger[] = apiSchedules.map((s: any) => ({
           scheduleId: s._id,
           tokenId: '',
-          url: s.lastUrl || '(token shown only at creation)',
-          label: s.label || 'API Trigger',
+          url: s.lastUrl || tr('(token shown only at creation)'),
+          label: s.label || tr('API Trigger'),
           createdAt: s.createdAt,
         }));
         setApiTriggers(triggers);
       } catch (err) {
-        console.error('Failed to load api triggers', err);
+        console.error(tr('Failed to load api triggers'), err);
       }
     })();
   }, [tab, flow.id, variant?.id]);
 
   const handleSaveCron = async () => {
-    if (!isValid) { setError('Enter a valid 5-field cron expression'); return; }
+    if (!isValid) { setError(tr('Enter a valid 5-field cron expression')); return; }
     setLoading(true);
     setError('');
     try {
@@ -141,7 +142,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
       if (!variant) await onSave({ cron: cron.trim(), enabled, timezone: 'UTC' });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save schedule');
+      setError(err instanceof Error ? err.message : tr('Failed to save schedule'));
     } finally {
       setLoading(false);
     }
@@ -157,7 +158,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
       if (!variant) await onSave(null);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove schedule');
+      setError(err instanceof Error ? err.message : tr('Failed to remove schedule'));
     } finally {
       setLoading(false);
     }
@@ -168,7 +169,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
     setError('');
     try {
       const res: any = await schedulesApi.create('api-trigger', {
-        flowId: flow.id, label: apiLabel || 'API Trigger',
+        flowId: flow.id, label: apiLabel || tr('API Trigger'),
         ...(variant ? { variantId: variant.id, workerId: variant.workerId, branch: variant.branch } : {}),
       });
       // Stash the full URL once — the raw token isn't shown again afterwards.
@@ -177,7 +178,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
         ...prev,
       ]);
     } catch (err: any) {
-      setError(err?.message || 'Failed to create API trigger');
+      setError(err?.message || tr('Failed to create API trigger'));
     } finally {
       setCreating(false);
     }
@@ -188,7 +189,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
       await schedulesApi.remove(scheduleId);
       setApiTriggers(prev => prev.filter(t => t.scheduleId !== scheduleId));
     } catch (err: any) {
-      setError(err?.message || 'Failed to delete trigger');
+      setError(err?.message || tr('Failed to delete trigger'));
     }
   };
 
@@ -210,10 +211,10 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
               <Clock className="w-4 h-4 text-blue-400" />
             </div>
             <div>
-              <h2 className="text-base font-semibold">{variant ? 'Subrow Schedule' : 'Triggers'}</h2>
+              <h2 className="text-base font-semibold">{variant ? tr('Subrow Schedule') : tr('Triggers')}</h2>
               <p className={`text-xs ${dark ? 'text-gray-500' : 'text-gray-400'}`}>
                 {flow.name}
-                {variant && ` · ${variant.workerId ? 'worker' : 'server'} · ${variant.branch}`}
+                {variant && ` · ${variant.workerId ? tr('worker') : tr('server')} · ${variant.branch}`}
               </p>
             </div>
           </div>
@@ -231,7 +232,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            Cron
+            {tr('Cron')}
           </button>
           <button
             onClick={() => setTab('api')}
@@ -240,14 +241,14 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
-            API Trigger
+            {tr('API Trigger')}
           </button>
         </div>
 
         {tab === 'cron' && (
           <div className="p-5 space-y-4 overflow-y-auto min-h-0">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Enabled</span>
+              <span className="text-sm font-medium">{tr('Enabled')}</span>
               <button
                 type="button"
                 onClick={() => setEnabled(!enabled)}
@@ -259,7 +260,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
             </div>
 
             <div>
-              <label className={`block text-xs font-medium mb-2 ${dark ? 'text-gray-400' : 'text-gray-600'}`}>Presets</label>
+              <label className={`block text-xs font-medium mb-2 ${dark ? 'text-gray-400' : 'text-gray-600'}`}>{tr('Presets')}</label>
               <div className="grid grid-cols-2 gap-1.5">
                 {PRESETS.map(preset => (
                   <button
@@ -282,7 +283,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
 
             <div>
               <label className={`block text-xs font-medium mb-1.5 ${dark ? 'text-gray-400' : 'text-gray-600'}`}>
-                Cron Expression <span className={`font-normal ${dark ? 'text-gray-600' : 'text-gray-400'}`}>(minute hour dayMonth month dayWeek)</span>
+                {trx('Cron Expression {0}', <span className={`font-normal ${dark ? 'text-gray-600' : 'text-gray-400'}`}>{tr('(minute hour dayMonth month dayWeek)')}</span>)}
               </label>
               <input
                 value={cron}
@@ -295,12 +296,12 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
               />
               {cron && (
                 <p className={`text-xs mt-1 ${isValid ? (dark ? 'text-gray-500' : 'text-gray-400') : 'text-red-400'}`}>
-                  {isValid ? parseCronHuman(cron) : 'Invalid cron expression'}
+                  {isValid ? parseCronHuman(cron) : tr('Invalid cron expression')}
                 </p>
               )}
             </div>
 
-            <p className={`text-xs ${dark ? 'text-gray-600' : 'text-gray-400'}`}>Timezone: UTC</p>
+            <p className={`text-xs ${dark ? 'text-gray-600' : 'text-gray-400'}`}>{tr('Timezone: UTC')}</p>
 
             {error && (
               <div className="flex items-center gap-2 text-sm text-red-400 bg-red-400/10 border border-red-400/20 rounded-lg px-3 py-2">
@@ -317,11 +318,11 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                   disabled={loading}
                   className={`px-3 py-2 rounded-lg text-sm font-medium ${dark ? 'bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-800' : 'bg-red-50 hover:bg-red-100 text-red-600 border border-red-200'} disabled:opacity-50`}
                 >
-                  Remove
+                  {tr('Remove')}
                 </button>
               )}
               <button type="button" onClick={onClose} className={`flex-1 py-2 rounded-lg text-sm font-medium ${dark ? 'bg-gray-800 hover:bg-gray-700 text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>
-                Cancel
+                {tr('Cancel')}
               </button>
               <button
                 type="button"
@@ -329,7 +330,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                 disabled={loading || !isValid}
                 className="tc-btn primary" style={{ flex: 1, height: 38, justifyContent: 'center' }}
               >
-                {loading ? 'Saving…' : 'Save Cron'}
+                {loading ? tr('Saving…') : tr('Save Cron')}
               </button>
             </div>
           </div>
@@ -338,8 +339,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
         {tab === 'api' && (
           <div className="p-5 space-y-4 overflow-y-auto min-h-0">
             <p className={`text-xs ${dark ? 'text-gray-400' : 'text-gray-600'}`}>
-              Generate a unique URL that runs this flow over HTTP (GET, or POST with a body). Add <code>?wait=60</code> to
-              get the flow's result back in the response. The token is shown only once — copy it now or you'll have to recreate the trigger.
+              {trx("Generate a unique URL that runs this flow over HTTP (GET, or POST with a body). Add {0} to get the flow's result back in the response. The token is shown only once — copy it now or you'll have to recreate the trigger.", <code>?wait=60</code>)}
             </p>
 
             <TriggerUsageHelp url={apiTriggers.find(t => t.url.startsWith('http'))?.url} onOpenChange={setHelpOpen} />
@@ -348,7 +348,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
               <input
                 value={apiLabel}
                 onChange={e => setApiLabel(e.target.value)}
-                placeholder="Trigger label"
+                placeholder={tr('Trigger label')}
                 className={`flex-1 px-3 py-2 rounded-lg border text-sm ${
                   dark ? 'bg-gray-800 border-gray-600 text-gray-100 placeholder-gray-500'
                        : 'bg-white border-gray-300 text-gray-900 placeholder-gray-400'
@@ -361,7 +361,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                 className="tc-btn primary"
                 style={{ height: 38, padding: '0 14px' }}
               >
-                {creating ? 'Creating…' : 'Create'}
+                {creating ? tr('Creating…') : tr('Create')}
               </button>
             </div>
 
@@ -381,7 +381,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                       <button
                         onClick={() => handleDeleteTrigger(t.scheduleId)}
                         className="p-1 rounded-sm hover:bg-red-900/30"
-                        title="Revoke"
+                        title={tr('Revoke')}
                       >
                         <Trash2 className="w-3 h-3 text-red-400" />
                       </button>
@@ -401,7 +401,7 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
                           style={{ height: 26, padding: '0 8px', fontSize: 11, gap: 4 }}
                         >
                           {copiedFor === t.scheduleId ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                          {copiedFor === t.scheduleId ? 'Copied' : 'Copy'}
+                          {copiedFor === t.scheduleId ? tr('Copied') : tr('Copy')}
                         </button>
                       )}
                     </div>
@@ -410,13 +410,13 @@ const ScheduleModal: React.FC<Props> = ({ flow, variant, onClose, onSave }) => {
               </div>
             ) : (
               <p className={`text-xs italic ${dark ? 'text-gray-500' : 'text-gray-400'}`}>
-                No API triggers yet — create one to get a fetch URL.
+                {tr('No API triggers yet — create one to get a fetch URL.')}
               </p>
             )}
 
             <div className="flex justify-end pt-1">
               <button type="button" onClick={onClose} className={`px-4 py-2 rounded-lg text-sm font-medium ${dark ? 'bg-gray-800 hover:bg-gray-700 text-gray-300' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'}`}>
-                Close
+                {tr('Close')}
               </button>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import { SkCode, SkList } from '../Skeleton';
+import { tr, trx, locale } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { History, RotateCcw, Diff, RefreshCw, ChevronRight, ChevronDown, GitBranch, Copy, Check, Plus, Trash2, Scissors, ArrowDownToLine } from 'lucide-react';
 import { flowGitApi } from '../../api';
@@ -125,7 +127,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       const data = await flowGitApi.versions(flowId) as any;
       setVersions(Array.isArray(data) ? data : []);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load versions');
+      setError(e?.message ?? tr('Failed to load versions'));
     } finally {
       setLoading(false);
     }
@@ -144,21 +146,21 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       await load();
       await loadBranches();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to switch branch');
+      setError(e?.message ?? tr('Failed to switch branch'));
     }
   }, [flowId, activeBranch, applyToSession, loadAll, load, loadBranches]);
 
   // Create a new branch from the current active HEAD, then switch to it.
   const createBranch = useCallback(async () => {
     if (!flowId) return;
-    const name = window.prompt('New branch name (from current HEAD):')?.trim();
+    const name = window.prompt(tr('New branch name (from current HEAD):'))?.trim();
     if (!name) return;
     try {
       const data: any = await flowGitApi.createBranch(flowId, name);
       if (Array.isArray(data?.branches)) setBranches(data.branches);
       await checkout(name);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to create branch');
+      setError(e?.message ?? tr('Failed to create branch'));
     }
   }, [flowId]);
 
@@ -166,15 +168,15 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   // and, if the deleted branch was selected, falls back to the active branch.
   const deleteBranch = useCallback(async (branch: string) => {
     if (!flowId) return;
-    if (branch === 'main') { setError('The main branch cannot be deleted'); return; }
-    if (branch === activeBranch) { setError('Check out another branch before deleting this one'); return; }
-    if (!confirm(`Delete branch "${branch}"? This permanently removes it and any commits only it kept. This cannot be undone.`)) return;
+    if (branch === 'main') { setError(tr('The main branch cannot be deleted')); return; }
+    if (branch === activeBranch) { setError(tr('Check out another branch before deleting this one')); return; }
+    if (!confirm(tr('Delete branch "{0}"? This permanently removes it and any commits only it kept. This cannot be undone.', branch))) return;
     try {
       const data: any = await flowGitApi.deleteBranch(flowId, branch);
       if (Array.isArray(data?.branches)) setBranches(data.branches);
       else await loadBranches();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to delete branch');
+      setError(e?.message ?? tr('Failed to delete branch'));
     }
   }, [flowId, activeBranch, loadBranches]);
 
@@ -185,8 +187,8 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
   const reworkTo = useCallback(async (commit: string, mode: 'root' | 'head') => {
     if (!flowId) return;
     const msg = mode === 'root'
-      ? `Make ${commit.slice(0, 8)} the new root of "${activeBranch}"?\nOlder commits are permanently deleted.`
-      : `Reset "${activeBranch}" to ${commit.slice(0, 8)}?\nNewer commits are permanently deleted.`;
+      ? tr('Make {0} the new root of "{1}"?\nOlder commits are permanently deleted.', commit.slice(0, 8), activeBranch)
+      : tr('Reset "{0}" to {1}?\nNewer commits are permanently deleted.', activeBranch, commit.slice(0, 8));
     if (!confirm(msg)) return;
     try {
       const data: any = await flowGitApi.reset(flowId, activeBranch, commit, mode);
@@ -199,7 +201,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       await load();
       await loadBranches();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to rework branch');
+      setError(e?.message ?? tr('Failed to rework branch'));
     }
   }, [flowId, activeBranch, applyToSession, loadAll, load, loadBranches]);
 
@@ -216,13 +218,13 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
     let cancelled = false;
     flowGitApi.version(flowId, selected).then((v: any) => {
       if (!cancelled) setDetail(v as VersionDetail);
-    }).catch(e => { if (!cancelled) setError(e?.message ?? 'Failed to load version'); });
+    }).catch(e => { if (!cancelled) setError(e?.message ?? tr('Failed to load version')); });
     return () => { cancelled = true; };
   }, [selected, flowId]);
 
   const restore = useCallback(async (vid: string) => {
     if (!flowId) return;
-    if (!confirm('Restore this version? The current state is snapshotted first so this is reversible.')) return;
+    if (!confirm(tr('Restore this version? The current state is snapshotted first so this is reversible.'))) return;
     try {
       // Restore on the server, then push the restored payload into both
       // the flow library AND the active editor session. Without the session
@@ -250,7 +252,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       await loadAll();
       await load();
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to restore version');
+      setError(e?.message ?? tr('Failed to restore version'));
     }
   }, [flowId, loadAll, load]);
 
@@ -260,13 +262,13 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
     <div className="h-full flex flex-col" style={{ background: 'var(--bg-2)', borderLeft: '1px solid var(--border)' }}>
       <div className="flex items-center gap-2 px-3 py-2 border-b" style={{ borderColor: 'var(--border)' }}>
         <History size={13} style={{ color: 'var(--accent-text)' }} />
-        <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text)' }}>Version History</span>
+        <span style={{ fontSize: 12, fontFamily: 'var(--font-mono)', fontWeight: 600, color: 'var(--text)' }}>{tr('Version History')}</span>
         <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{versions.length}</span>
         <button
           onClick={load}
           className="ml-auto"
           style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)' }}
-          title="Refresh"
+          title={tr('Refresh')}
         >
           <RefreshCw size={12} />
         </button>
@@ -283,7 +285,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
           <select
             value={activeBranch}
             onChange={e => checkout(e.target.value)}
-            title="Active branch (executor runs its HEAD)"
+            title={tr('Active branch (executor runs its HEAD)')}
             style={{
               flex: 1, height: 24, fontSize: 11, fontFamily: 'var(--font-mono)',
               background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)',
@@ -291,22 +293,22 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
             }}
           >
             {(branches.length ? branches : [activeBranch]).map(b => (
-              <option key={b} value={b}>{b}{b === activeBranch ? ' (active)' : ''}</option>
+              <option key={b} value={b}>{b}{b === activeBranch ? tr(' (active)') : ''}</option>
             ))}
           </select>
-          <button onClick={createBranch} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title="Create branch from current HEAD">
+          <button onClick={createBranch} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title={tr('Create branch from current HEAD')}>
             <Plus size={12} />
           </button>
           {(() => {
             // Deletable = everything except main and the checked-out branch.
             const deletable = (branches.length ? branches : [activeBranch]).filter(b => b !== 'main' && b !== activeBranch);
             const onDelete = () => {
-              if (deletable.length === 0) { setError('No deletable branch — "main" and the active branch are protected'); return; }
+              if (deletable.length === 0) { setError(tr('No deletable branch — "main" and the active branch are protected')); return; }
               let target = deletable[0];
               if (deletable.length > 1) {
-                const ans = window.prompt(`Branch to delete (one of: ${deletable.join(', ')}):`, '')?.trim();
+                const ans = window.prompt(tr('Branch to delete (one of: {0}):', deletable.join(', ')), '')?.trim();
                 if (!ans) return;
-                if (!deletable.includes(ans)) { setError(`"${ans}" is not a deletable branch`); return; }
+                if (!deletable.includes(ans)) { setError(tr('"{0}" is not a deletable branch', ans)); return; }
                 target = ans;
               }
               deleteBranch(target);
@@ -317,7 +319,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                 disabled={deletable.length === 0}
                 className="tc-btn ghost"
                 style={{ height: 24, padding: '0 6px', opacity: deletable.length === 0 ? 0.4 : 1 }}
-                title={deletable.length === 0 ? 'No deletable branch (main and the active branch are protected)' : 'Delete a branch (not main / not the active one)'}
+                title={deletable.length === 0 ? tr('No deletable branch (main and the active branch are protected)') : tr('Delete a branch (not main / not the active one)')}
               >
                 <Trash2 size={12} />
               </button>
@@ -329,26 +331,26 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
             readOnly
             value={cloneUrl}
             onFocus={e => e.currentTarget.select()}
-            title="git clone URL — user = your login, password = an API key"
+            title={tr('git clone URL — user = your login, password = an API key')}
             style={{
               flex: 1, height: 24, fontSize: 11, fontFamily: 'var(--font-mono)',
               background: 'var(--surface-2)', color: 'var(--text-2)', border: '1px solid var(--border)',
               borderRadius: 4, padding: '0 6px',
             }}
           />
-          <button onClick={copyClone} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title="Copy clone URL">
+          <button onClick={copyClone} className="tc-btn ghost" style={{ height: 24, padding: '0 6px' }} title={tr('Copy clone URL')}>
             {copied ? <Check size={12} style={{ color: 'var(--ok)' }} /> : <Copy size={12} />}
           </button>
         </div>
-        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>auth: login + API key</div>
+        <div style={{ fontSize: 11, color: 'var(--text-3)' }}>{tr('auth: login + API key')}</div>
       </div>
 
       <div style={{ flex: '0 1 auto', overflow: 'auto', borderBottom: '1px solid var(--border)', maxHeight: '40%' }}>
         {loading && versions.length === 0 ? (
-          <div style={{ padding: 12, fontSize: 11, color: 'var(--text-3)' }}>Loading…</div>
+          <SkList />
         ) : versions.length === 0 ? (
           <div style={{ padding: 12, fontSize: 11, color: 'var(--text-mute)', fontStyle: 'italic' }}>
-            No versions yet. Edit the flow to start tracking history.
+            {tr('No versions yet. Edit the flow to start tracking history.')}
           </div>
         ) : (
           versions.map(v => {
@@ -368,13 +370,13 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {isSelected ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                  <span style={{ color: 'var(--text)' }}>{new Date(v.savedAt).toLocaleString()}</span>
+                  <span style={{ color: 'var(--text)' }}>{new Date(v.savedAt).toLocaleString(locale)}</span>
                 </div>
                 <div style={{ marginLeft: 17, color: 'var(--text-2)', fontSize: 11 }}>
-                  {v.message || '(no message)'}
+                  {v.message || tr('(no message)')}
                 </div>
                 <div style={{ marginLeft: 17, color: 'var(--text-3)', fontSize: 11 }}>
-                  {v.author || 'unknown'} · <span style={{ fontFamily: 'var(--font-mono)' }}>{v._id.slice(0, 8)}</span>
+                  {v.author || tr('unknown')} · <span style={{ fontFamily: 'var(--font-mono)' }}>{v._id.slice(0, 8)}</span>
                 </div>
                 {isSelected && (
                   <div style={{ marginLeft: 17, marginTop: 6, display: 'flex', gap: 6 }}>
@@ -396,7 +398,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                       onClick={e => { e.stopPropagation(); reworkTo(v._id, 'root'); }}
                       className="tc-btn ghost"
                       style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11, color: 'var(--err)' }}
-                      title="Make this the new root commit (drop older history)"
+                      title={tr('Make this the new root commit (drop older history)')}
                     >
                       <Scissors size={10} />
                     </button>
@@ -404,7 +406,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                       onClick={e => { e.stopPropagation(); reworkTo(v._id, 'head'); }}
                       className="tc-btn ghost"
                       style={{ height: 22, padding: '0 8px', gap: 4, fontSize: 11, color: 'var(--err)' }}
-                      title="Reset branch tip here (drop newer commits)"
+                      title={tr('Reset branch tip here (drop newer commits)')}
                     >
                       <ArrowDownToLine size={10} />
                     </button>
@@ -420,22 +422,22 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
       <div style={{ flex: 1, overflow: 'auto', padding: 10 }}>
         {!selected ? (
           <div style={{ fontSize: 11, color: 'var(--text-mute)', fontStyle: 'italic' }}>
-            Pick a version to diff it against the current draft.
+            {tr('Pick a version to diff it against the current draft.')}
           </div>
         ) : !detail || !diff ? (
-          <div style={{ fontSize: 11, color: 'var(--text-3)' }}>Loading version…</div>
+          <SkCode />
         ) : !showDiff ? null : (
           <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>
             <div style={{ color: 'var(--text-3)', marginBottom: 6 }}>
-              diff: {new Date(detail.savedAt).toLocaleString()} → current draft
+              {trx('diff: {0} → current draft', new Date(detail.savedAt).toLocaleString(locale))}
             </div>
             {diff.addedNodes.length === 0 && diff.removedNodes.length === 0 && diff.changedNodes.length === 0 && diff.addedEdges.length === 0 && diff.removedEdges.length === 0 ? (
-              <div style={{ color: 'var(--ok)' }}>No graph differences.</div>
+              <div style={{ color: 'var(--ok)' }}>{tr('No graph differences.')}</div>
             ) : (
               <>
                 {diff.addedNodes.length > 0 && (
                   <div style={{ marginBottom: 6 }}>
-                    <div style={{ color: 'var(--ok)' }}>+ Added nodes ({diff.addedNodes.length})</div>
+                    <div style={{ color: 'var(--ok)' }}>{trx('+ Added nodes ({0})', diff.addedNodes.length)}</div>
                     {diff.addedNodes.map((n: any) => (
                       <div key={n.id} style={{ marginLeft: 10, color: 'var(--ok)' }}>+ {n?.data?.label || n.id} <span style={{ color: 'var(--text-3)' }}>[{n?.data?.type}]</span></div>
                     ))}
@@ -443,7 +445,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                 )}
                 {diff.removedNodes.length > 0 && (
                   <div style={{ marginBottom: 6 }}>
-                    <div style={{ color: 'var(--err)' }}>- Removed nodes ({diff.removedNodes.length})</div>
+                    <div style={{ color: 'var(--err)' }}>{trx('- Removed nodes ({0})', diff.removedNodes.length)}</div>
                     {diff.removedNodes.map((n: any) => (
                       <div key={n.id} style={{ marginLeft: 10, color: 'var(--err)' }}>- {n?.data?.label || n.id} <span style={{ color: 'var(--text-3)' }}>[{n?.data?.type}]</span></div>
                     ))}
@@ -451,7 +453,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                 )}
                 {diff.changedNodes.length > 0 && (
                   <div style={{ marginBottom: 6 }}>
-                    <div style={{ color: 'var(--warn)' }}>~ Changed nodes ({diff.changedNodes.length})</div>
+                    <div style={{ color: 'var(--warn)' }}>{trx('~ Changed nodes ({0})', diff.changedNodes.length)}</div>
                     {diff.changedNodes.map(c => (
                       <div key={c.id} style={{ marginLeft: 10, color: 'var(--warn)' }}>~ {c.label}</div>
                     ))}
@@ -459,7 +461,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                 )}
                 {diff.addedEdges.length > 0 && (
                   <div style={{ marginBottom: 6 }}>
-                    <div style={{ color: 'var(--ok)' }}>+ Added edges ({diff.addedEdges.length})</div>
+                    <div style={{ color: 'var(--ok)' }}>{trx('+ Added edges ({0})', diff.addedEdges.length)}</div>
                     {diff.addedEdges.slice(0, 30).map((e: any, i: number) => (
                       <div key={i} style={{ marginLeft: 10, color: 'var(--ok)' }}>+ {e.source} → {e.target}</div>
                     ))}
@@ -467,7 +469,7 @@ const VersionHistoryPanel: React.FC<{ flowId?: string }> = ({ flowId }) => {
                 )}
                 {diff.removedEdges.length > 0 && (
                   <div style={{ marginBottom: 6 }}>
-                    <div style={{ color: 'var(--err)' }}>- Removed edges ({diff.removedEdges.length})</div>
+                    <div style={{ color: 'var(--err)' }}>{trx('- Removed edges ({0})', diff.removedEdges.length)}</div>
                     {diff.removedEdges.slice(0, 30).map((e: any, i: number) => (
                       <div key={i} style={{ marginLeft: 10, color: 'var(--err)' }}>- {e.source} → {e.target}</div>
                     ))}

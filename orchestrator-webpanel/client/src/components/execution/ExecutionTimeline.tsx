@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react';
 import type { FlowExecution, ExecutionStatus } from '../../types/flows';
@@ -160,7 +161,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
 
     const rows: Row[] = [{
       id: '__flow__',
-      label: exec.displayName || 'Flow',
+      label: exec.displayName || tr('Flow'),
       depth: 0,
       runs: [{ start: flowStart, end: flowEnd, hasError: exec.status === 'FAILED', status: mapExecStatus(exec.status) }],
       rowStatus: mapExecStatus(exec.status),
@@ -247,7 +248,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
       {/* Axis header */}
       <div style={{ position: 'sticky', top: 0, zIndex: 2, display: 'flex', background: 'var(--surface)', borderBottom: '1px solid var(--border)' }}>
         <div style={{ width: LABEL_W, flexShrink: 0, padding: '6px 10px' }}>
-          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>Nodes</span>
+          <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>{tr('Nodes')}</span>
         </div>
         <div style={{ position: 'relative', flex: 1, height: 26 }}>
           {ticks.map((t, i) => (
@@ -286,14 +287,14 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
             <div
               className="flex items-center gap-1"
               style={{ width: LABEL_W, flexShrink: 0, padding: `2px 8px 2px ${8 + row.depth * 14}px`, fontWeight: isFlowRoot ? 600 : 400 }}
-              title={row.runs.length > 1 ? `${row.label} — ${row.runs.length} runs, total ${formatDurationShort(totalActive)}` : row.label}
+              title={row.runs.length > 1 ? tr('{0} — {1} runs, total {2}', row.label, row.runs.length, formatDurationShort(totalActive)) : row.label}
             >
               {row.hasChildren ? (
                 <button
                   onClick={e => { e.stopPropagation(); toggleCollapse(row.id); }}
                   className="p-0 shrink-0"
                   style={{ color: 'var(--text-3)' }}
-                  title={isCollapsed ? 'Expand inner nodes' : 'Collapse inner nodes'}
+                  title={isCollapsed ? tr('Expand inner nodes') : tr('Collapse inner nodes')}
                 >
                   {isCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                 </button>
@@ -322,7 +323,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
                 return (
                   <div
                     key={i}
-                    title={`${row.label}${row.runs.length > 1 ? ` · run ${i + 1}/${row.runs.length}` : ''} · +${formatDurationShort(r.start - flowStart)} → ${formatDurationShort(dur)} · ${r.status}`}
+                    title={`${row.label}${row.runs.length > 1 ? tr(' · run {0}/{1}', i + 1, row.runs.length) : ''} · +${formatDurationShort(r.start - flowStart)} → ${formatDurationShort(dur)} · ${r.status}`}
                     style={{
                       position: 'absolute', left: `${leftPct}%`, width: `${widthPct}%`,
                       minWidth: 3, top: 2, height: 12, borderRadius: 3,
@@ -342,7 +343,7 @@ const ExecutionTimeline: React.FC<ExecutionTimelineProps> = ({
                   {/**{summary}**/}
                 </span>
               ) : (
-                <span style={{ position: 'absolute', top: 1, left: 4, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-mute)', fontStyle: 'italic' }}>not run</span>
+                <span style={{ position: 'absolute', top: 1, left: 4, fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-mute)', fontStyle: 'italic' }}>{tr('not run')}</span>
               )}
             </div>
           </div>

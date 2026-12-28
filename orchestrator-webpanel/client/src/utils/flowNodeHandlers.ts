@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Node } from '../types/xyflow';
 
 import { useSessionStore } from '../store/sessionStore';
@@ -43,7 +44,7 @@ export const handleFlowNodeFromSession = ({
 }: FlowNodeFromSessionParams) => {
   const session = useSessionStore.getState().getSession(sessionId);
   if (!session) {
-    alert('Session not found');
+    alert(tr('Session not found'));
     return;
   }
 
@@ -95,7 +96,7 @@ export const handleFlowNodeFromFile = async ({
 
     const flowData = JSON.parse(fileContent);
     if (!flowData || !Array.isArray(flowData.nodes) || !Array.isArray(flowData.edges)) {
-      throw new Error('Invalid flow file format: missing nodes or edges');
+      throw new Error(tr('Invalid flow file format: missing nodes or edges'));
     }
 
     const newSessionName = `Flow: ${flowName}`;
@@ -116,6 +117,6 @@ export const handleFlowNodeFromFile = async ({
       setNodes((nds) => [...nds, newNode]);
     }
   } catch (error) {
-    alert(`Error creating flow node: ${error instanceof Error ? error.message : String(error)}`);
+    alert(tr('Error creating flow node: {0}', error instanceof Error ? error.message : String(error)));
   }
 };

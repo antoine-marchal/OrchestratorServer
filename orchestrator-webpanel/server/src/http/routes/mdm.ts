@@ -6,7 +6,8 @@
 //   PUT    /mdm/connections/:id           edit         (admin, operator)
 //   DELETE /mdm/connections/:id           remove       (admin)
 //   GET    /mdm/connections/:id/model     the MDM model (systems, entities, lifecycles…) for the brick's pickers
-//   ALL    /mdm/connections/:id/proxy/*   integration API relay for bricks run in the browser (admin, operator)
+//   ALL    /mdm/connections/:id/proxy/*   MDM API relay for bricks run in the browser (admin, operator)
+//   POST   /mdm/brick                     the data of an MDM brick node, for scripts that create flows (admin, operator)
 //
 // Outbound calls authenticate with `ApiKey <secret>` when the connection names
 // an Orchestrator secret, otherwise they forward the caller's own Bearer token
@@ -16,6 +17,8 @@ import { randomUUID } from 'crypto';
 import { Agent, fetch } from 'undici';
 import { z } from 'zod';
 import { mdmConnectionRepository } from '../../data/repositories';
+import { brickNodeData, defaultConfig, outputsOf, actionDef, validateConfig, type MdmBrickConfig } from '../../domain/mdm/brick';
+import { MDM_RELAY_ROOTS } from '../../domain/mdm/catalog';
 import { resolveSecretValues } from '../../domain/secrets/secretService';
 import { requireRole } from '../middleware/rbac';
 import { validateBody } from '../validators/validate';
@@ -71,6 +74,11 @@ async function callMdm(c: any, req: Request, method: string, path: string, body?
   }
 }
 
+/** A list the brick can do without: the key may lack the right, or the MDM be older. */
+async function optional(c: any, req: Request, path: string): Promise<any> {
+  try { const r = await callMdm(c, req, 'GET', path); return r.ok ? await readJson(r) : null; } catch { return null; }
+}
+
 async function readJson(r: Awaited<ReturnType<typeof fetch>>) {
   const text = await r.text();
   try { return text ? JSON.parse(text) : null; } catch { return { raw: text.slice(0, 2000) }; }
@@ -104,7 +112,7 @@ router.delete('/connections/:id', requireRole('admin'), h(async (req, res) => {
 /** The MDM model, reduced to what the brick needs. Also serves as the connection test. */
 router.get('/connections/:id/model', h(async (req, res) => {
   const c = await connection(String(req.params.id));
-  const r = await callMdm(c, req, 'GET', 'model');
+  const [r, iam, subs] = await Promise.all([callMdm(c, req, 'GET', 'model'), optional(c, req, 'iam'), optional(c, req, 'governance/subscriptions')]);
   const data: any = await readJson(r);
   if (!r.ok) {
     const msg = data?.error?.message || `HTTP ${r.status}`;
@@ -119,29 +127,83 @@ router.get('/connections/:id/model', h(async (req, res) => {
   }));
   const entities = (data.entities || []).map((e: any) => ({
     _id: e._id, code: e.code, name: e.name, keyAttribute: e.keyAttribute || '', lifecycleId: e.lifecycleId || null,
-    attributes: (e.attributes || []).map((a: any) => ({ name: a.name, label: a.label || '', type: a.type, required: !!a.required })),
+    attributes: (e.attributes || []).map((a: any) => ({ name: a.name, label: a.label || '', type: a.type, required: !!a.required, enumValues: a.enumValues || [], refEntityId: a.refEntityId || null })),
     representations: (e.representations || []).map((p: any) => ({
       systemId: p.systemId, role: p.role, localType: p.localType || '',
       mapping: (p.mapping || []).map((m: any) => ({ attribute: m.attribute, localField: m.localField || '', authoritative: !!m.authoritative })),
     })),
   }));
   const relations = (data.relations || []).map((r: any) => ({ _id: r._id, name: r.name, sourceEntityId: r.sourceEntityId, targetEntityId: r.targetEntityId }));
-  res.json({ connection: view(c), systems, entities, lifecycles, relations });
+  const contracts = (data.contracts || []).map((x: any) => ({ _id: x._id, code: x.code, name: x.name }));
+  const named = (list: any) => (Array.isArray(list) ? list : []).map((x: any) => ({ name: x.name, title: x.title || '' }));
+  const subscriptions = (Array.isArray(subs) ? subs : []).map((s: any) => ({ _id: s._id, name: s.name }));
+  res.json({ connection: view(c), systems, entities, lifecycles, relations, contracts, subscriptions, orgs: named(iam?.orgs), spaces: named(iam?.spaces), roles: named(iam?.roles) });
 }));
 
+/** Path to relay, as the browser encoded it: decoding it would cut an identifier holding a "/" or a "?". */
+export function relayPath(originalUrl: string, method: string): string {
+  const [pathname, ...query] = originalUrl.split('?');
+  const path = pathname.slice(pathname.indexOf('/proxy/') + '/proxy/'.length);
+  let parts: string[];
+  try { parts = path.split('/').map(decodeURIComponent); } catch { throw ApiError.badRequest('Malformed path.'); }
+  const climbs = path.includes('\\') || parts.some(p => p === '.' || p === '..');
+  const signInRead = method === 'GET' && ['auth/me', 'auth/config'].includes(path);
+  if (climbs || !(MDM_RELAY_ROOTS.includes(parts[0]) || signInRead)) throw ApiError.badRequest('This MDM route cannot be relayed.');
+  return path + (query.length ? `?${query.join('?')}` : '');
+}
+
 /**
- * Relay to the MDM integration API, for bricks run in the browser where the
- * API key secret cannot be resolved. Limited to /records and /model.
+ * Relay to the MDM API, for bricks run in the browser where the API key secret
+ * cannot be resolved. Admins and operators only: they can already use that
+ * secret in a Backend JS node. Signing in is not relayed.
  */
 router.all('/connections/:id/proxy/{*path}', requireRole('admin', 'operator'), h(async (req: Request, res: Response) => {
   const c = await connection(String(req.params.id));
-  const raw = (req.params as any).path;
-  const path = (Array.isArray(raw) ? raw.join('/') : String(raw || '')).replace(/^\/+/, '');
-  if (!/^(records|model)(\/|$)/.test(path) || path.split('/').includes('..')) throw ApiError.badRequest('Only the MDM records and model APIs can be relayed.');
-  const qs = new URL(req.originalUrl, 'http://x').search;
   const method = req.method.toUpperCase();
-  const r = await callMdm(c, req, method, path + qs, ['GET', 'HEAD', 'DELETE'].includes(method) ? undefined : req.body);
+  const path = relayPath(req.originalUrl, method);
+  const sent = !['GET', 'HEAD'].includes(method) && req.headers['content-type'] ? req.body : undefined;
+  const r = await callMdm(c, req, method, path, sent);
   res.status(r.status).json(await readJson(r));
+}));
+
+const value = z.object({ kind: z.enum(['const', 'expr']), value: z.string() });
+const brickSchema = z.object({
+  /** Name or id of a subscribed MDM. */
+  connection: z.string().min(1),
+  mode: z.enum(['jsbackend', 'javascript']).default('jsbackend'),
+  action: z.string().min(1),
+  entity: z.string().regex(/^[\w.-]*$/).optional(),
+  each: z.boolean().optional(),
+  params: z.record(z.string(), value).optional(),
+  attributes: z.array(z.object({ attribute: z.string(), value })).optional(),
+  qualityMode: z.enum(['record', 'reject']).optional(),
+  matchOnly: z.boolean().optional(),
+  replace: z.boolean().optional(),
+  output: z.enum(['result', 'record', 'goldenId', 'localId', 'list', 'merge', 'custom']).optional(),
+  outputExpr: z.string().optional(),
+  when: z.string().optional(),
+  notFound: z.enum(['fail', 'null']).optional(),
+  keepGoing: z.boolean().optional(),
+  strict: z.boolean().optional(),
+  allPages: z.boolean().optional(),
+  timeout: z.string().optional(),
+  insecureTls: z.boolean().optional(),
+}).strict();
+
+/** The `data` of an MDM brick node (type, code, settings), exactly as the editor would store it. */
+router.post('/brick', requireRole('admin', 'operator'), validateBody(brickSchema), h(async (req, res) => {
+  const { connection: ref, ...settings } = req.body as z.infer<typeof brickSchema>;
+  const c = (await mdmConnectionRepository.find({})).find((x: any) => x._id === ref || x.name === ref);
+  if (!c) throw ApiError.notFound(`No MDM connection "${ref}"`);
+  const config: MdmBrickConfig = defaultConfig({ ...settings, connectionId: c._id, connectionName: c.name, url: c.url, secretName: c.secretName || '' });
+  const problems = validateConfig(config).map(p => p.text);
+  const def = actionDef(config.action);
+  const unknown = Object.keys(config.params).filter(k => !def.params.some(p => p.key === k));
+  if (unknown.length) problems.push(`Unknown input: ${unknown.join(', ')}.`);
+  if (!settings.output) config.output = outputsOf(def)[0];
+  else if (!outputsOf(def).includes(settings.output)) problems.push(`This action has no output "${settings.output}".`);
+  if (problems.length) throw ApiError.badRequest(problems.join(' '));
+  res.json(brickNodeData(config));
 }));
 
 export default router;

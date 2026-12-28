@@ -1,4 +1,5 @@
 // Monaco and Prettier set-up shared by the code editors (node code, Playwright scripts).
+import { tr } from '../../i18n';
 import prettier from 'prettier/standalone';
 import parserBabel from 'prettier/plugins/babel';
 import pluginEstree from 'prettier/plugins/estree';
@@ -109,6 +110,6 @@ export async function formatSnippet(source: string): Promise<string> {
   // Parenthesised, an object or an anonymous function is not taken for a statement.
   let out = (await run(`(${bare}\n)`)).replace(/;$/, '');
   if (/^\((\{|(async )?function)/.test(out) && out.endsWith(')') && isExpression(out.slice(1, -1))) out = out.slice(1, -1);
-  if (!isExpression(out)) throw new Error('This expression could not be formatted');
+  if (!isExpression(out)) throw new Error(tr('This expression could not be formatted'));
   return unmask(out);
 }

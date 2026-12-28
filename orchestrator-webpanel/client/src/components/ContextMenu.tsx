@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -89,7 +90,7 @@ export const ContextMenu: React.FC<ContextMenuState & { onClose: () => void }> =
     <div
       ref={ref}
       role="menu"
-      aria-label={label || 'Actions'}
+      aria-label={label || tr('Actions')}
       className="tc-canvas-menu tc-context-menu"
       style={{ position: 'fixed', left: pos?.left ?? x, top: pos?.top ?? y, visibility: pos ? 'visible' : 'hidden', maxHeight: `calc(100vh - ${MARGIN * 2}px)`, zIndex: 1000 }}
       onKeyDown={onKeyDown}

@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import type { Edge, Node } from '../../types/xyflow';
 import React, { useEffect, useMemo, useState } from 'react';
 import { nodeTypeIconClass } from '../../constants/nodeTypes';
@@ -190,7 +191,7 @@ function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modi
       className="tc-tree-row flex items-center gap-1 px-2 cursor-pointer select-none"
       data-active={isEditing || undefined}
       data-status={(node.data as any)?.executionStatus || undefined}
-      title={(node.data as any)?.executionStatus === 'failed' ? `${name} — last run failed` : name}
+      title={(node.data as any)?.executionStatus === 'failed' ? tr('{0} — last run failed', name) : name}
       style={{ paddingLeft: `${8 + depth * 14}px` }}
       onClick={() => onSelect(node, parentFlow)}
       onContextMenu={(e) => onContextMenu(e, node, parentFlow)}
@@ -200,7 +201,7 @@ function FileRow({ name, node, depth, parentFlow, relations, editingNodeId, modi
       <span className="truncate flex-1 ml-1" style={{ fontFamily: 'var(--font-mono)' }}>{name}</span>
       <RelationBadge direction="in" items={rel.preds} />
       <RelationBadge direction="out" items={rel.succs} />
-      {isModified && <Circle className="w-1.5 h-1.5 shrink-0" style={{ color: 'var(--warn)', fill: 'var(--warn)' }} aria-label="Unsaved changes" />}
+      {isModified && <Circle className="w-1.5 h-1.5 shrink-0" style={{ color: 'var(--warn)', fill: 'var(--warn)' }} aria-label={tr('Unsaved changes')} />}
       <StatusIcon status={(node.data as any)?.executionStatus} />
     </div>
   );
@@ -278,8 +279,8 @@ function ExtraFileRow({ entry, depth, onOpen, onDownload }: {
       style={{ paddingLeft: `${8 + depth * 14}px` }}
       onClick={() => onOpen(entry)}
       onContextMenu={(e) => menu.open(e, [
-        { label: 'Open', icon: Eye, onSelect: () => onOpen(entry) },
-        { label: 'Download', icon: Download, onSelect: () => onDownload(entry) },
+        { label: tr('Open'), icon: Eye, onSelect: () => onOpen(entry) },
+        { label: tr('Download'), icon: Download, onSelect: () => onDownload(entry) },
       ], entry.name)}
     >
       <span className="w-3 h-3 shrink-0" />
@@ -287,7 +288,7 @@ function ExtraFileRow({ entry, depth, onOpen, onDownload }: {
       <span className="truncate flex-1 ml-1" style={{ fontFamily: 'var(--font-mono)' }}>{entry.name}</span>
       <button
         onClick={(e) => { e.stopPropagation(); onDownload(entry); }}
-        title="Download"
+        title={tr('Download')}
         className="opacity-0 group-hover:opacity-100 shrink-0"
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', padding: 0 }}
       >
@@ -441,11 +442,11 @@ export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ ext
     const running = !!nodeLoading?.[node.id];
     const runnable = top && !['variable', 'goto', 'flow', 'comment'].includes(type);
     treeMenu.open(e, [
-      { label: 'Open code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleSelect(node, parentFlow) },
+      { label: tr('Open code'), icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleSelect(node, parentFlow) },
       ...(runnable ? [running
-        ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
-        : { label: 'Run this node', icon: Play, onSelect: () => executeNode(node.id) }] : []),
-      ...(top ? ['separator' as const, { label: 'Delete node', icon: Trash2, danger: true, disabled: running, onSelect: () => removeNode(node.id) }] : []),
+        ? { label: tr('Stop'), icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
+        : { label: tr('Run this node'), icon: Play, onSelect: () => executeNode(node.id) }] : []),
+      ...(top ? ['separator' as const, { label: tr('Delete node'), icon: Trash2, danger: true, disabled: running, onSelect: () => removeNode(node.id) }] : []),
     ], String((node.data as any)?.label || 'Node'));
   };
 
@@ -453,9 +454,9 @@ export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ ext
 
   return (
     <div className="h-full overflow-y-auto py-2" style={{ background: 'var(--bg-2)', borderRight: '1px solid var(--border)' }}>
-      <div className="tc-tree-caption px-3 py-1.5">files</div>
+      <div className="tc-tree-caption px-3 py-1.5">{tr('files')}</div>
       {nodes.length === 0 ? (
-        <div className="px-3 py-2" style={{ color: 'var(--text-3)', fontSize: 12 }}>No nodes yet. Right-click the canvas to add one.</div>
+        <div className="px-3 py-2" style={{ color: 'var(--text-3)', fontSize: 12 }}>{tr('No nodes yet. Right-click the canvas to add one.')}</div>
       ) : (
         <Level nodes={nodes} edges={edges} depth={0} parentFlow={null} handlers={handlers} />
       )}
@@ -464,7 +465,7 @@ export const NodeFileTree: React.FC<{ extraSection?: React.ReactNode }> = ({ ext
 
       {extra.length > 0 && (
         <>
-          <div className="tc-tree-caption px-3 py-1.5 mt-2" style={{ borderTop: '1px solid var(--border)' }}>repository files</div>
+          <div className="tc-tree-caption px-3 py-1.5 mt-2" style={{ borderTop: '1px solid var(--border)' }}>{tr('repository files')}</div>
           <ExtraTree entries={extra} depth={0} onOpen={openExtraFile} onDownload={downloadExtraFile} />
         </>
       )}

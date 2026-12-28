@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { create } from 'zustand';
 import { apiClient, executionsApi, flowsApi } from '../api';
 import type { BulkDeleteResult } from '../api/executionsApi';
@@ -375,7 +376,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
 
     executeFlow: async (flowId, triggeredBy = 'manual', overrides) => {
       const flow = getFlows().find(f => f.id === flowId);
-      if (!flow) throw new Error('Flow not found');
+      if (!flow) throw new Error(tr('Flow not found'));
 
       const body: any = { triggeredBy };
       if (overrides && Object.prototype.hasOwnProperty.call(overrides, 'workerId')) body.workerId = overrides.workerId || '';
@@ -443,7 +444,7 @@ export const useFlowLibraryStore = create<FlowLibraryState>((set, get) => {
           const updated: any = await executionsApi.rename(execId, exec.displayName || '');
           updateExec(execId, { displayName: updated.displayName });
         } catch (err) {
-          console.error('Failed to rename execution', err);
+          console.error(tr('Failed to rename execution'), err);
         }
       }, 500));
     },

@@ -1,3 +1,4 @@
+import { tr, trx, locale } from '../../i18n';
 import React, { useMemo, useState } from 'react';
 import type { ExecutionStatus } from '../../types/flows';
 
@@ -19,7 +20,7 @@ const STATUS_COLOR: Record<ExecutionStatus, string> = {
   QUEUED: 'var(--text-mute)',
 };
 const STATUS_LABEL: Record<ExecutionStatus, string> = {
-  SUCCESS: 'Success', FAILED: 'Failed', KILLED: 'Killed', RUNNING: 'Running', QUEUED: 'Queued',
+  SUCCESS: tr('Success'), FAILED: tr('Failed'), KILLED: tr('Killed'), RUNNING: tr('Running'), QUEUED: tr('Queued'),
 };
 
 const DAY_MS = 86400000;
@@ -30,10 +31,10 @@ function dayKey(t: number): number {
   return d.getTime();
 }
 function fmtDay(t: number): string {
-  return new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return new Date(t).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 function fmtDayFull(t: number): string {
-  return new Date(t).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return new Date(t).toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
@@ -86,9 +87,7 @@ const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
   return (
     <div className="tc-card" style={{ padding: '14px 16px 10px', marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)', letterSpacing: '0.06em' }}>
-          // executions per day
-        </span>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--text-3)', letterSpacing: '0.06em' }}>{tr('// executions per day')}</span>
         <div style={{ display: 'flex', gap: 12 }}>
           {presentStatuses.map(s => (
             <span key={s} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11, color: 'var(--text-3)' }}>
@@ -146,7 +145,7 @@ const ExecutionsChart: React.FC<ExecutionsChartProps> = ({ executions }) => {
                       {STATUS_LABEL[s]}: {b.counts[s]}
                     </div>
                   ))}
-                  <div style={{ marginTop: 3, color: 'var(--text-3)' }}>total: {b.total}</div>
+                  <div style={{ marginTop: 3, color: 'var(--text-3)' }}>{trx('total: {0}', b.total)}</div>
                 </div>
               )}
             </div>

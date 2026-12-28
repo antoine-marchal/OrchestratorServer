@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, File, Folder, FolderOutput, Loader2, Plus, X } from 'lucide-react';
 import { flowsApi } from '../../api';
@@ -35,7 +36,7 @@ export const OutputPathsDialog: React.FC<{ flow: OrchestratorFlow; machine: stri
   const withDraft = (): string[] | null => {
     if (!draft.trim()) return paths;
     const p = cleanPath(draft);
-    if (!p) { setError('Enter a path relative to the execution folder, without “..”.'); return null; }
+    if (!p) { setError(tr('Enter a path relative to the execution folder, without “..”.')); return null; }
     return paths.includes(p) ? paths : [...paths, p];
   };
   const add = () => {
@@ -61,9 +62,9 @@ export const OutputPathsDialog: React.FC<{ flow: OrchestratorFlow; machine: stri
   const level = (path: string, depth: number, taken: boolean): React.ReactNode => {
     const l = folders[path];
     const pad = { paddingLeft: 10 + depth * 18 };
-    if (!l) return <li className="tc-file-row note" style={pad}><Loader2 size={13} className="animate-spin" /> Loading…</li>;
-    if ('error' in l) return <li className="tc-file-row note" style={pad}>{l.error} <button type="button" className="tc-filter-link" onClick={() => load(path)}>Retry</button></li>;
-    if (!l.entries.length) return <li className="tc-file-row note" style={pad}>Empty</li>;
+    if (!l) return <li className="tc-file-row note" style={pad}><Loader2 size={13} className="animate-spin" />{' '}{tr('Loading…')}</li>;
+    if ('error' in l) return <li className="tc-file-row note" style={pad}>{l.error} <button type="button" className="tc-filter-link" onClick={() => load(path)}>{tr('Retry')}</button></li>;
+    if (!l.entries.length) return <li className="tc-file-row note" style={pad}>{tr('Empty')}</li>;
     return <>
       {l.entries.map(e => {
         const full = path ? `${path}/${e.name}` : e.name;
@@ -71,7 +72,7 @@ export const OutputPathsDialog: React.FC<{ flow: OrchestratorFlow; machine: stri
         return (
           <React.Fragment key={full}>
             <li className="tc-file-row" style={pad}>
-              <input type="checkbox" checked={chosen} disabled={taken} onChange={() => toggle(full)} aria-label={`Save ${full}`} title={taken ? 'Already taken with its folder' : undefined} />
+              <input type="checkbox" checked={chosen} disabled={taken} onChange={() => toggle(full)} aria-label={tr('Save {0}', full)} title={taken ? tr('Already taken with its folder') : undefined} />
               {e.dir
                 ? <button type="button" className="main" aria-expanded={open.has(full)} onClick={() => fold(full)}>{open.has(full) ? <ChevronDown size={13} /> : <ChevronRight size={13} />}<Folder size={14} /><span className="truncate">{e.name}</span></button>
                 : <button type="button" className="main" disabled={taken} onClick={() => toggle(full)}><File size={14} /><span className="truncate">{e.name}</span></button>}
@@ -81,34 +82,34 @@ export const OutputPathsDialog: React.FC<{ flow: OrchestratorFlow; machine: stri
           </React.Fragment>
         );
       })}
-      {l.more && <li className="tc-file-row note" style={pad}>Only the first 1000 entries are shown: type the path instead.</li>}
+      {l.more && <li className="tc-file-row note" style={pad}>{tr('Only the first 1000 entries are shown: type the path instead.')}</li>}
     </>;
   };
 
   return (
-    <Dialog title="Output files to keep" subtitle={flow.name} onClose={onClose}
+    <Dialog title={tr('Output files to keep')} subtitle={flow.name} onClose={onClose}
       footer={<>
-        <span className="meta">{paths.length ? `${paths.length} path${paths.length === 1 ? '' : 's'}` : 'nothing kept'}</span>
-        <button type="button" className="tc-btn ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="tc-btn primary" disabled={saving} onClick={() => void save()}>{saving && <Loader2 size={13} className="animate-spin" />} Save</button>
+        <span className="meta">{paths.length ? tr('{0} path{1}', paths.length, paths.length === 1 ? '' : 's') : tr('nothing kept')}</span>
+        <button type="button" className="tc-btn ghost" onClick={onClose}>{tr('Cancel')}</button>
+        <button type="button" className="tc-btn primary" disabled={saving} onClick={() => void save()}>{trx('{0} Save', saving && <Loader2 size={13} className="animate-spin" />)}</button>
       </>}>
       <p>
-        When a run ends, whether it succeeded or failed, the files it wrote at these paths are saved with the execution, next to its logs. Files the run did not touch are left out.
+        {tr('When a run ends, whether it succeeded or failed, the files it wrote at these paths are saved with the execution, next to its logs. Files the run did not touch are left out.')}
       </p>
       {error && <p role="alert" className="err">{error}</p>}
       <form className="add" onSubmit={e => { e.preventDefault(); add(); }}>
-        <input value={draft} onChange={e => { setDraft(e.target.value); setError(null); }} aria-label="Path to keep" placeholder="report.pdf, out/ or out/**/*.csv" spellCheck={false} autoFocus />
-        <button type="submit" className="tc-btn" disabled={!draft.trim()}><Plus size={13} /> Add</button>
+        <input value={draft} onChange={e => { setDraft(e.target.value); setError(null); }} aria-label={tr('Path to keep')} placeholder={tr('report.pdf, out/ or out/**/*.csv')} spellCheck={false} autoFocus />
+        <button type="submit" className="tc-btn" disabled={!draft.trim()}><Plus size={13} />{' '}{tr('Add')}</button>
       </form>
       {paths.length > 0 && (
         <ul className="tc-path-list">
           {paths.map(p => (
             <li key={p}><FolderOutput size={13} /><span className="truncate" title={p}>{p}</span>
-              <button type="button" className="tc-icon-btn" aria-label={`Remove ${p}`} title="Remove" onClick={() => toggle(p)}><X size={13} /></button></li>
+              <button type="button" className="tc-icon-btn" aria-label={tr('Remove {0}', p)} title={tr('Remove')} onClick={() => toggle(p)}><X size={13} /></button></li>
           ))}
         </ul>
       )}
-      <h3>Execution folder of {machine}</h3>
+      <h3>{trx('Execution folder of {0}', machine)}</h3>
       <ul className="tc-file-tree boxed">{level('', 0, false)}</ul>
     </Dialog>
   );

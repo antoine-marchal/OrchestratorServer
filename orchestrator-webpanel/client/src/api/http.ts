@@ -2,6 +2,7 @@
 // Always talks to the same server (relative URLs — proxied in dev, served directly in prod).
 // Auth: JWT token stored in localStorage under 'orchestrator_jwt'.
 
+import { tr, trMsg } from '../i18n';
 const JWT_KEY = 'orchestrator_jwt';
 const REFRESH_KEY = 'orchestrator_refresh';
 
@@ -116,12 +117,12 @@ class ApiClient {
       }
       clearJwt();
       window.location.hash = '/login';
-      throw new Error('Session expired. Please log in again.');
+      throw new Error(tr('Session expired. Please log in again.'));
     }
 
     if (!response.ok) {
-      const err = await response.json().catch(() => ({ message: 'Unknown error' }));
-      throw new Error(err.error?.message || err.message || `HTTP ${response.status}`);
+      const err = await response.json().catch(() => ({ message: tr('Unknown error') }));
+      throw new Error(trMsg(err.error?.message || err.message || '') || tr('HTTP {0}', response.status));
     }
 
     return response;
@@ -208,11 +209,11 @@ class ApiClient {
     if (response.status === 401) {
       clearJwt();
       window.location.hash = '/login';
-      throw new Error('Session expired. Please log in again.');
+      throw new Error(tr('Session expired. Please log in again.'));
     }
     if (!response.ok) {
-      const err = await response.json().catch(() => ({ message: 'Upload failed' }));
-      throw new Error(err.error?.message || err.message || `HTTP ${response.status}`);
+      const err = await response.json().catch(() => ({ message: tr('Upload failed') }));
+      throw new Error(trMsg(err.error?.message || err.message || '') || tr('HTTP {0}', response.status));
     }
     return response.json();
   }
@@ -234,18 +235,18 @@ class ApiClient {
         if (xhr.status === 401) {
           clearJwt();
           window.location.hash = '/login';
-          reject(new Error('Session expired. Please log in again.'));
+          reject(new Error(tr('Session expired. Please log in again.')));
           return;
         }
         if (xhr.status >= 200 && xhr.status < 300) {
           try { resolve(JSON.parse(xhr.responseText) as T); } catch { resolve({} as T); }
         } else {
           let msg = `HTTP ${xhr.status}`;
-          try { const j = JSON.parse(xhr.responseText); msg = j.error?.message || j.message || msg; } catch { /* keep */ }
+          try { const j = JSON.parse(xhr.responseText); msg = trMsg(j.error?.message || j.message || '') || msg; } catch { /* keep */ }
           reject(new Error(msg));
         }
       };
-      xhr.onerror = () => reject(new Error('Network error during upload'));
+      xhr.onerror = () => reject(new Error(tr('Network error during upload')));
       xhr.send(body);
     });
   }
@@ -267,13 +268,13 @@ class ApiClient {
         if (xhr.status === 401) {
           clearJwt();
           window.location.hash = '/login';
-          reject(new Error('Session expired. Please log in again.'));
+          reject(new Error(tr('Session expired. Please log in again.')));
           return;
         }
         if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response as Blob);
-        else reject(new Error(`HTTP ${xhr.status}`));
+        else reject(new Error(tr('HTTP {0}', xhr.status)));
       };
-      xhr.onerror = () => reject(new Error('Network error during download'));
+      xhr.onerror = () => reject(new Error(tr('Network error during download')));
       xhr.send();
     });
   }

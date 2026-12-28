@@ -1,5 +1,9 @@
+import { useGuideSteps } from '../guideSteps';
+import { GuideChecklist, useGuide } from '../Guide';
+import { Sk, SkList, SkRows } from '../Skeleton';
+import { tr, trx, locale, lang, trv } from '../../i18n';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { RefreshCw, RotateCcw, ArrowRight, CheckCircle2, Plus } from 'lucide-react';
 import { useFlowLibraryStore } from '../../store/flowLibraryStore';
 import { executionsApi } from '../../api';
@@ -27,25 +31,25 @@ function formatRelative(iso: string | null | undefined): string {
   if (!iso) return '—';
   const diff = Date.now() - new Date(iso).getTime();
   if (isNaN(diff)) return '—';
-  if (diff < 60000) return 'just now';
-  if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
-  if (diff < 86400000) return `${Math.floor(diff / 3600000)}h ago`;
-  return `${Math.floor(diff / 86400000)}d ago`;
+  if (diff < 60000) return tr('just now');
+  if (diff < 3600000) return tr('{0}m ago', Math.floor(diff / 60000));
+  if (diff < 86400000) return tr('{0}h ago', Math.floor(diff / 3600000));
+  return tr('{0}d ago', Math.floor(diff / 86400000));
 }
 
 function formatClock(iso: string): string {
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? '—' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return isNaN(d.getTime()) ? '—' : d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
 }
 
-const nf = new Intl.NumberFormat();
+const nf = new Intl.NumberFormat(locale);
 
 function greeting(): string {
   const h = new Date().getHours();
-  if (h < 5) return 'Working late';
-  if (h < 12) return 'Good morning';
-  if (h < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (h < 5) return tr('Working late');
+  if (h < 12) return tr('Good morning');
+  if (h < 18) return tr('Good afternoon');
+  return tr('Good evening');
 }
 
 const execLink = (e: { flowId: string; id: string }) => `/flows/${e.flowId}?tab=executions&exec=${e.id}`;
@@ -54,9 +58,9 @@ const execLink = (e: { flowId: string; id: string }) => `/flows/${e.flowId}?tab=
 
 type WindowKey = '24h' | '7d' | '30d';
 const WINDOWS: Record<WindowKey, { ms: number; buckets: number; label: string }> = {
-  '24h': { ms: 86400000, buckets: 24, label: 'last 24 hours' },
-  '7d': { ms: 7 * 86400000, buckets: 7, label: 'last 7 days' },
-  '30d': { ms: 30 * 86400000, buckets: 30, label: 'last 30 days' },
+  '24h': { ms: 86400000, buckets: 24, label: tr('last 24 hours') },
+  '7d': { ms: 7 * 86400000, buckets: 7, label: tr('last 7 days') },
+  '30d': { ms: 30 * 86400000, buckets: 30, label: tr('last 30 days') },
 };
 const WINDOW_KEY_STORAGE = 'orchestrator_home_window';
 const SAMPLE_LIMIT = 500;
@@ -93,12 +97,12 @@ const TICK_CLASS: Record<ExecutionStatus, string> = {
 };
 
 const RunTicks: React.FC<{ runs: FlowExecution[] }> = ({ runs }) => (
-  <span className="tc-home-ticks" aria-label={`last ${runs.length} runs`}>
+  <span className="tc-home-ticks" aria-label={tr('last {0} runs', runs.length)}>
     {runs.map(r => (
       <span
         key={r.id}
         className={`tick ${TICK_CLASS[r.status] ?? 'idle'}`}
-        title={`${r.status.toLowerCase()} · ${new Date(r.startTime).toLocaleString()}`}
+        title={`${trv(r.status).toLowerCase()} · ${new Date(r.startTime).toLocaleString(locale)}`}
       />
     ))}
   </span>
@@ -124,6 +128,11 @@ const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const { flows, executions, loaded, loadAll, syncBackendExecutions, executeFlow } = useFlowLibraryStore();
   const { login, role, canEdit } = useAuth();
+  const steps = useGuideSteps();
+  const guide = useGuide();
+  // asked for from the settings: shown even when everything is done
+  const [guideParams] = useSearchParams();
+  const showGuide = loaded && steps.length > 0 && !!guide.user && !guide.dismissed && (guideParams.has('guide') || steps.some(s => !s.done && !s.blocked));
   const { workers, loading: workersLoading } = useServerWorkers(15_000);
 
   const [windowKey, setWindowKey] = useState<WindowKey>(readWindowKey);
@@ -203,7 +212,7 @@ const Dashboard: React.FC = () => {
       } as FlowExecution)));
       setStatsError(null);
     } catch (err) {
-      setStatsError(err instanceof Error ? err.message : 'Could not load statistics');
+      setStatsError(err instanceof Error ? err.message : tr('Could not load statistics'));
     }
   }, [windowKey]);
 
@@ -237,7 +246,7 @@ const Dashboard: React.FC = () => {
       const execId = await executeFlow(e.flowId, 'manual', { workerId: e.workerId || '', branch: e.branch });
       navigate(`/flows/${e.flowId}?tab=executions&exec=${execId}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Execution failed');
+      alert(err instanceof Error ? err.message : tr('Execution failed'));
     } finally {
       setRerunningId(null);
     }
@@ -294,17 +303,19 @@ const Dashboard: React.FC = () => {
   const needsAttention = failedShown.length > 0 || offlineWorkers.length > 0;
 
   const subtitle = (() => {
-    const today = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
-    if (failedMine.length) return `${today} · ${failedMine.length} of your run${failedMine.length > 1 ? 's' : ''} failed in the last 24h`;
-    if (failed24h && failed24h.length) return `${today} · nothing of yours failed — ${failed24h.length} failure${failed24h.length > 1 ? 's' : ''} elsewhere in 24h`;
-    if (failed24h) return `${today} · no failures in the last 24h`;
+    const today = new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+    if (failedMine.length) return tr('{0} · {1} of your run{2} failed in the last 24h', today, failedMine.length, failedMine.length > 1 ? 's' : '');
+    if (failed24h && failed24h.length) return tr('{0} · nothing of yours failed — {1} failure{2} elsewhere in 24h', today, failed24h.length, failed24h.length > 1 ? 's' : '');
+    if (failed24h) return tr('{0} · no failures in the last 24h', today);
     return today;
   })();
 
+  const wait = <Sk w={40} h={24} />;
+  const kpiWait = statsError ? '—' : <Sk w={72} h={22} />;
   const maxBucket = stats ? Math.max(1, ...stats.buckets.map(b => b.total)) : 1;
   const bucketLabel = (b: Bucket) => windowKey === '24h'
-    ? new Date(b.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : new Date(b.start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    ? new Date(b.start).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+    : new Date(b.start).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
     <div className="tc-page tc-home">
@@ -320,25 +331,27 @@ const Dashboard: React.FC = () => {
         </div>
         <div className="tc-toolbar">
           {canEdit && (
-            <Link to="/flows" className="tc-btn ghost"><Plus size={13} />New flow</Link>
+            <Link to="/flows" className="tc-btn ghost"><Plus size={13} />{tr('New flow')}</Link>
           )}
-          <button className="tc-btn ghost" onClick={handleRefresh} disabled={refreshing} title="Refresh" aria-label="Refresh dashboard">
+          <button className="tc-btn ghost" onClick={handleRefresh} disabled={refreshing} title={tr('Refresh')} aria-label={tr('Refresh dashboard')}>
             <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
 
+      {showGuide && <GuideChecklist steps={steps} onHide={() => guide.dismiss(true)} />}
+
       {/* Needs attention */}
-      <section className={`tc-home-attn${needsAttention ? ' alert' : ''}`} aria-label="Needs attention">
+      <section className={`tc-home-attn${needsAttention ? ' alert' : ''}`} aria-label={tr('Needs attention')}>
         <div className="cell">
           <div className="cap">
-            {failedScopeMine ? 'failed · yours · 24h' : 'failed · all flows · 24h'}
+            {failedScopeMine ? tr('failed · yours · 24h') : tr('failed · all flows · 24h')}
           </div>
           <div className={`big ${failedShown.length ? 'err' : 'ok'}`}>
-            {failed24h === null ? '—' : failedShown.length}
+            {failed24h === null ? wait : failedShown.length}
           </div>
           {failed24h !== null && failedShown.length === 0 && (
-            <div className="calm"><CheckCircle2 size={13} />All clear{failedScopeMine && failed24h.length === 0 ? '' : ' for your flows'}</div>
+            <div className="calm"><CheckCircle2 size={13} />{tr('All clear')}{failedScopeMine && failed24h.length === 0 ? '' : tr(' for your flows')}</div>
           )}
           <ul className="rows">
             {failedShown.slice(0, 3).map(e => (
@@ -352,8 +365,8 @@ const Dashboard: React.FC = () => {
                     className="tc-icon-btn"
                     onClick={() => handleRerun(e)}
                     disabled={rerunningId === e.id}
-                    title="Re-run on the same worker and branch"
-                    aria-label={`Re-run ${e.flowName}`}
+                    title={tr('Re-run on the same worker and branch')}
+                    aria-label={tr('Re-run {0}', e.flowName)}
                   >
                     <RotateCcw size={13} className={rerunningId === e.id ? 'animate-spin' : ''} />
                   </button>
@@ -362,85 +375,85 @@ const Dashboard: React.FC = () => {
             ))}
           </ul>
           {failedShown.length > 3 && (
-            <Link to="/executions" className="more">+{failedShown.length - 3} more in executions</Link>
+            <Link to="/executions" className="more">{trx('+{0} more in executions', failedShown.length - 3)}</Link>
           )}
         </div>
 
         <div className="cell">
-          <div className="cap">running now</div>
+          <div className="cap">{tr('running now')}</div>
           <div className={`big ${running.length ? 'acc' : 'quiet'}`}>{running.length}</div>
-          {running.length === 0 && <div className="calm quiet">Nothing in flight</div>}
+          {running.length === 0 && <div className="calm quiet">{tr('Nothing in flight')}</div>}
           <ul className="rows">
             {running.slice(0, 3).map(e => (
               <li key={e.id}>
                 <Link to={execLink(e)} className="row-link">
-                  <span className="name">{e.flowName}{isMine(e) && <span className="you">you</span>}</span>
+                  <span className="name">{e.flowName}{isMine(e) && <span className="you">{tr('you')}</span>}</span>
                   <span className="meta">
-                    {e.status === 'QUEUED' ? 'queued' : formatDuration(Date.now() - new Date(e.startTime).getTime())}
+                    {e.status === 'QUEUED' ? tr('queued') : formatDuration(Date.now() - new Date(e.startTime).getTime())}
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
-          {running.length > 3 && <Link to="/executions" className="more">+{running.length - 3} more</Link>}
+          {running.length > 3 && <Link to="/executions" className="more">{trx('+{0} more', running.length - 3)}</Link>}
         </div>
 
         <div className="cell">
-          <div className="cap">workers</div>
+          <div className="cap">{tr('workers')}</div>
           <div className="big">
-            {workersLoading && !workers.length ? '—' : (
+            {workersLoading && !workers.length ? wait : (
               <><span className={onlineWorkers.length ? 'ok' : 'err'}>{onlineWorkers.length}</span><span className="of">/{workers.length}</span></>
             )}
           </div>
-          {!workersLoading && workers.length === 0 && <div className="calm quiet">Flows run on the server</div>}
-          {workers.length > 0 && offlineWorkers.length === 0 && <div className="calm"><CheckCircle2 size={13} />All online</div>}
+          {!workersLoading && workers.length === 0 && <div className="calm quiet">{tr('Flows run on the server')}</div>}
+          {workers.length > 0 && offlineWorkers.length === 0 && <div className="calm"><CheckCircle2 size={13} />{tr('All online')}</div>}
           <ul className="rows">
             {offlineWorkers.slice(0, 3).map(w => (
               <li key={w._id}>
                 <Link to="/workers" className="row-link">
                   <span className="name">{w.name}</span>
-                  <span className="meta warn">offline · {formatRelative(w.lastSeenAt)}</span>
+                  <span className="meta warn">{trx('offline · {0}', formatRelative(w.lastSeenAt))}</span>
                 </Link>
               </li>
             ))}
           </ul>
-          {offlineWorkers.length > 3 && <Link to="/workers" className="more">+{offlineWorkers.length - 3} more offline</Link>}
+          {offlineWorkers.length > 3 && <Link to="/workers" className="more">{trx('+{0} more offline', offlineWorkers.length - 3)}</Link>}
         </div>
       </section>
 
       {/* Window stats */}
-      <section className="tc-home-statsbar" aria-label="Statistics">
-        <h2 className="tc-home-h2">Platform activity <span>{WINDOWS[windowKey].label}</span></h2>
-        <div className="tc-chips" role="group" aria-label="Statistics window">
+      <section className="tc-home-statsbar" aria-label={tr('Statistics')}>
+        <h2 className="tc-home-h2">{trx('Platform activity {0}', <span>{WINDOWS[windowKey].label}</span>)}</h2>
+        <div className="tc-chips" role="group" aria-label={tr('Statistics window')}>
           {(Object.keys(WINDOWS) as WindowKey[]).map(k => (
             <button key={k} className={`tc-chip${windowKey === k ? ' active' : ''}`} onClick={() => chooseWindow(k)} aria-pressed={windowKey === k}>
-              {k}
+              {lang === 'fr' ? k.replace('d', 'j') : k}
             </button>
           ))}
         </div>
       </section>
-      {statsError && <div className="tc-home-error">Statistics unavailable: {statsError}</div>}
+      {statsError && <div className="tc-home-error">{trx('Statistics unavailable: {0}', statsError)}</div>}
       <div className="tc-home-kpis">
         <div className="kpi">
-          <div className="cap">runs</div>
-          <div className="val">{stats ? nf.format(stats.total) : '—'}</div>
+          <div className="cap">{tr('runs')}</div>
+          <div className="val">{stats ? nf.format(stats.total) : kpiWait}</div>
           {stats && <Bars buckets={stats.buckets} pick={b => b.total} max={maxBucket} tone="accent" title={b => `${bucketLabel(b)} · ${b.total} runs`} />}
         </div>
         <div className="kpi">
-          <div className="cap">success rate</div>
+          <div className="cap">{tr('success rate')}</div>
           <div className={`val ${successRate === null ? '' : successRate >= 95 ? 'ok' : successRate >= 80 ? 'warn' : 'err'}`}>
-            {successRate === null ? '—' : `${successRate.toFixed(successRate >= 99.95 || successRate === 0 ? 0 : 1)}%`}
+            {successRate === null ? (stats ? '—' : kpiWait) : `${successRate.toFixed(successRate >= 99.95 || successRate === 0 ? 0 : 1)}%`}
           </div>
-          {stats && <Bars buckets={stats.buckets} pick={b => b.ok} max={maxBucket} tone="ok" title={b => `${bucketLabel(b)} · ${b.ok} succeeded of ${b.total}`} />}
+          {stats && <Bars buckets={stats.buckets} pick={b => b.ok} max={maxBucket} tone="ok" title={b => tr('{0} · {1} succeeded of {2}', bucketLabel(b), b.ok, b.total)} />}
         </div>
         <div className="kpi">
-          <div className="cap">failed</div>
-          <div className={`val ${stats && stats.failed > 0 ? 'err' : ''}`}>{stats ? nf.format(stats.failed) : '—'}</div>
+          <div className="cap">{tr('failed')}</div>
+          <div className={`val ${stats && stats.failed > 0 ? 'err' : ''}`}>{stats ? nf.format(stats.failed) : kpiWait}</div>
           {stats && <Bars buckets={stats.buckets} pick={b => b.failed} max={Math.max(1, ...stats.buckets.map(b => b.failed))} tone="err" title={b => `${bucketLabel(b)} · ${b.failed} failed`} />}
         </div>
         <div className="kpi">
-          <div className="cap">median duration</div>
-          <div className="val">{stats ? formatDuration(stats.medianMs) : '—'}</div>
+          <div className="cap">{tr('median duration')}</div>
+          <div className="val">{stats ? formatDuration(stats.medianMs) : kpiWait}</div>
           {stats && (() => {
             const meds = stats.buckets.map(b => median(b.durations) ?? 0);
             const mx = Math.max(1, ...meds);
@@ -449,22 +462,22 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
       {stats?.sampled && (
-        <div className="tc-home-note">Charts and median use the latest {SAMPLE_LIMIT} runs of this window; counts are exact.</div>
+        <div className="tc-home-note">{trx('Charts and median use the latest {0} runs of this window; counts are exact.', SAMPLE_LIMIT)}</div>
       )}
 
       {/* Personal columns */}
       <div className="tc-home-cols">
         <section className="tc-card">
           <header className="tc-home-cardhead">
-            <h2 className="tc-home-h2">{execsMineScope ? 'Your last executions' : 'Latest executions'}</h2>
-            <Link to="/executions" className="tc-home-more">All executions <ArrowRight size={12} /></Link>
+            <h2 className="tc-home-h2">{execsMineScope ? tr('Your last executions') : tr('Latest executions')}</h2>
+            <Link to="/executions" className="tc-home-more">{tr('All executions')}{' '}<ArrowRight size={12} /></Link>
           </header>
           <div className="tc-home-filters">
             <ActiveFilters cols={EXEC_COL_LIST} filters={execFilters} setFilter={setExecFilter} clearAll={clearExecFilters}
               total={execScope.length} shown={execFiltered.length} />
           </div>
           {execScope.length === 0 ? (
-            <div className="tc-empty">{loaded ? 'No executions yet. Run a flow and it shows up here.' : 'Loading…'}</div>
+            loaded ? <div className="tc-empty">{tr('No executions yet. Run a flow and it shows up here.')}</div> : <table className="tc-table"><tbody><SkRows cols={5} rows={6} /></tbody></table>
           ) : (
             <div className="tc-table-scroll">
               <table className="tc-table tc-home-table">
@@ -477,7 +490,7 @@ const Dashboard: React.FC = () => {
                   {recentExecs.length === 0 && (
                     <tr className="tc-home-norows">
                       <td colSpan={EXEC_COL_LIST.length}>
-                        No executions match these filters · <button className="tc-filter-link" onClick={clearExecFilters}>clear filters</button>
+                        {trx('No executions match these filters · {0}', <button className="tc-filter-link" onClick={clearExecFilters}>{tr('clear filters')}</button>)}
                       </td>
                     </tr>
                   )}
@@ -513,15 +526,15 @@ const Dashboard: React.FC = () => {
         <section className="tc-card">
           <header className="tc-home-cardhead">
             <h2 className="tc-home-h2">
-              {myFlows.scopeMine ? 'Your flows' : 'Recently active flows'}
-              {myFlows.scopeMine && ownedCount > 0 && <span>{ownedCount} owned</span>}
+              {myFlows.scopeMine ? tr('Your flows') : tr('Recently active flows')}
+              {myFlows.scopeMine && ownedCount > 0 && <span>{trx('{0} owned', ownedCount)}</span>}
             </h2>
-            <Link to="/flows" className="tc-home-more">All flows <ArrowRight size={12} /></Link>
+            <Link to="/flows" className="tc-home-more">{tr('All flows')}{' '}<ArrowRight size={12} /></Link>
           </header>
           {myFlows.list.length === 0 ? (
-            <div className="tc-empty">
-              {loaded ? <>No flows yet. {canEdit && <Link to="/flows" className="tc-home-more inline">Create one</Link>}</> : 'Loading…'}
-            </div>
+            loaded ? <div className="tc-empty">
+              {trx('No flows yet. {0}', canEdit && <Link to="/flows" className="tc-home-more inline">{tr('Create one')}</Link>)}
+            </div> : <SkList rows={6} />
           ) : (
             <ul className="tc-home-flows">
               {myFlows.list.map(f => {
@@ -534,14 +547,14 @@ const Dashboard: React.FC = () => {
                         <span className="name">{f.name}</span>
                         <span className="ns">
                           {f.namespace}
-                          {f.owner && (f.owner || '').toLowerCase() !== me ? ` · by ${f.owner}` : ''}
-                          {f.schedule?.enabled ? ` · cron ${f.schedule.cron}` : ''}
+                          {f.owner && (f.owner || '').toLowerCase() !== me ? tr(' · by {0}', f.owner) : ''}
+                          {f.schedule?.enabled ? tr(' · cron {0}', f.schedule.cron) : ''}
                         </span>
                       </span>
                       <span className="hist">
                         <RunTicks runs={[...runs].reverse()} />
                         <span className={`last ${last?.status === 'FAILED' ? 'err' : ''}`}>
-                          {last ? formatRelative(last.startTime) : 'never run'}
+                          {last ? formatRelative(last.startTime) : tr('never run')}
                         </span>
                       </span>
                     </Link>

@@ -1,6 +1,7 @@
 // The frame of a panel shown in place of the canvas: it covers it (the canvas
 // keeps its zoom and selection underneath), handles Escape, Ctrl+S and leaving
 // with unsaved work, and docks the output of the node's last run at the bottom.
+import { tr } from '../../i18n';
 import React, { useEffect, useRef } from 'react';
 import { ArrowLeft, Play, Square } from 'lucide-react';
 import { useFlowStore } from '../../store/sessionFlowStore';
@@ -32,7 +33,7 @@ export const EditorPanel: React.FC<Props> = ({ name, nodeId, dirty, onSave, onCl
   const running = !!nodeId && !!nodeLoading?.[nodeId];
 
   const close = () => {
-    if (dirty && !confirm(nodeId ? 'Discard the changes made in this panel?' : 'Discard this new node?')) return false;
+    if (dirty && !confirm(nodeId ? tr('Discard the changes made in this panel?') : tr('Discard this new node?'))) return false;
     onClose();
     return true;
   };
@@ -70,12 +71,12 @@ export const EditorPanel: React.FC<Props> = ({ name, nodeId, dirty, onSave, onCl
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); onSave(); }
       }}>
       <header className="tc-brick-bar">
-        <button type="button" onClick={close} className="tc-btn ghost" title="Return to the graph (Esc)"><ArrowLeft size={12} /> Graph</button>
+        <button type="button" onClick={close} className="tc-btn ghost" title={tr('Return to the graph (Esc)')}><ArrowLeft size={12} />{' '}{tr('Graph')}</button>
         {heading}
         {tools}
         {nodeId && (
-          <button type="button" onClick={run} className={`tc-btn${running ? ' danger' : ''}`} title={running ? 'Stop this node' : dirty ? 'Save, then run this node' : 'Run this node'}>
-            {running ? <Square size={12} /> : <Play size={12} />} {running ? 'Stop' : 'Run node'}
+          <button type="button" onClick={run} className={`tc-btn${running ? ' danger' : ''}`} title={running ? tr('Stop this node') : dirty ? tr('Save, then run this node') : tr('Run this node')}>
+            {running ? <Square size={12} /> : <Play size={12} />} {running ? tr('Stop') : tr('Run node')}
           </button>
         )}
         {primary}

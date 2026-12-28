@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
@@ -61,8 +62,8 @@ export const SnippetEditor: React.FC<Props> = ({ name, value, onChange, label, h
     editorRef.current = ed;
     if (!readOnly) {
       // addAction, unlike addCommand, stays with this editor when several are open.
-      ed.addAction({ id: 'brick-save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => { actions.current.onSave?.(); } });
-      ed.addAction({ id: 'brick-format', label: 'Format', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF], run: () => actions.current.format() });
+      ed.addAction({ id: 'brick-save', label: tr('Save'), keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => { actions.current.onSave?.(); } });
+      ed.addAction({ id: 'brick-format', label: tr('Format'), keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF], run: () => actions.current.format() });
     }
     if (autoFocus) requestAnimationFrame(() => ed.focus());
   };
@@ -72,7 +73,7 @@ export const SnippetEditor: React.FC<Props> = ({ name, value, onChange, label, h
       height={height} language="typescript" theme={monacoTheme}
       path={`file:///orchestrator/snippets/${name.replace(/[^\w/-]/g, '-')}.ts`}
       value={value} onChange={v => onChange?.(v ?? '')} beforeMount={beforeMount} onMount={onMount}
-      loading={<span className="tc-brick-help">Loading the editor…</span>}
+      loading={<span className="tc-brick-help">{tr('Loading the editor…')}</span>}
       options={{
         ariaLabel: label, readOnly, placeholder, domReadOnly: readOnly,
         fontSize: readOnly ? 12 : 13, fontFamily: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontLigatures: false,

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { useEffect, useState, useCallback } from 'react';
 import { workersApi } from '../api';
 
@@ -63,7 +64,7 @@ export function useServerWorkers(pollMs = 10_000) {
       setWorkers(prev => (workersUiEqual(prev, next) ? prev : next));
       setError(null);
     } catch (e: any) {
-      setError(e?.message ?? 'Failed to load workers');
+      setError(e?.message ?? tr('Failed to load workers'));
     } finally {
       setLoading(false);
     }

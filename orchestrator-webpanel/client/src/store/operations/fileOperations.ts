@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import type { Node } from '../../types/xyflow';
 
 import { FlowState, Session } from '../types';
@@ -91,7 +92,7 @@ export async function saveFlow(sessionStore: SessionStoreGetter): Promise<void> 
     URL.revokeObjectURL(url);
   } catch (error) {
     console.error('Error saving flow:', error);
-    alert(`Error saving flow: ${error instanceof Error ? error.message : String(error)}`);
+    alert(tr('Error saving flow: {0}', error instanceof Error ? error.message : String(error)));
   }
 }
 
@@ -115,7 +116,7 @@ export async function loadFlow(sessionStore: SessionStoreGetter): Promise<void> 
 
       // Validate file extension
       if (!file.name.toLowerCase().endsWith('.or')) {
-        alert('Please select a valid .or file');
+        alert(tr('Please select a valid .or file'));
         resolve();
         return;
       }
@@ -126,11 +127,11 @@ export async function loadFlow(sessionStore: SessionStoreGetter): Promise<void> 
 
         // Validate JSON structure
         if (!flowData || typeof flowData !== 'object') {
-          throw new Error('Invalid flow file format');
+          throw new Error(tr('Invalid flow file format'));
         }
 
         if (!Array.isArray(flowData.nodes) || !Array.isArray(flowData.edges)) {
-          throw new Error('Flow file must contain nodes and edges arrays');
+          throw new Error(tr('Flow file must contain nodes and edges arrays'));
         }
 
         // Process nodes - flow nodes already have their content in the code field
@@ -153,7 +154,7 @@ export async function loadFlow(sessionStore: SessionStoreGetter): Promise<void> 
         resolve();
       } catch (error) {
         console.error('Error loading flow:', error);
-        alert(`Error loading flow: ${error instanceof Error ? error.message : String(error)}`);
+        alert(tr('Error loading flow: {0}', error instanceof Error ? error.message : String(error)));
         resolve();
       }
     };

@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import type { Edge, Node } from '../../types/xyflow';
 import React, { useMemo, useState } from 'react';
 import { Code2, Hash, GitBranch, FileCode, Server, Coffee, Terminal, TerminalSquare, MessageSquare, CornerRightDown, ChevronRight, ChevronDown, ArrowDownLeft, ArrowUpRight, Loader2, CheckCircle2, AlertCircle, RefreshCw, SkipForward, Clock, } from 'lucide-react';
@@ -193,7 +194,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
           <span
             className="shrink-0 text-[11px] leading-none px-1 py-0.5 rounded-sm"
             style={{ background: 'var(--surface-2)', color: 'var(--warn)', fontFamily: 'var(--font-mono)' }}
-            title={`${runs.length} run instances`}
+            title={tr('{0} run instances', runs.length)}
           >×{runs.length}</span>
         )}
         <RelationBadge direction="in" items={rel.preds} />
@@ -213,7 +214,7 @@ function NodeItemView({ node, depth, scopePrefix, selectedId, onSelect, relation
           >
             <span className="w-3 h-3 shrink-0" />
             <StatusIcon status={run.hasError ? 'failed' : 'success'} />
-            <span className="truncate flex-1 ml-1">run {idx + 1}</span>
+            <span className="truncate flex-1 ml-1">{trx('run {0}', idx + 1)}</span>
             <span className="shrink-0 text-[11px]" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
               {formatDurationShort(run.end - run.start)}
             </span>
@@ -263,20 +264,20 @@ const ExecutionNodeTree: React.FC<ExecutionNodeTreeProps> = ({ nodes, edges, sel
   return (
     <div className="h-full overflow-y-auto py-2" style={{ background: 'var(--bg-2)', borderRight: '1px solid var(--border)' }}>
       <div className="flex items-center justify-between px-3 py-1.5">
-        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>Nodes</span>
+        <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-3)' }}>{tr('Nodes')}</span>
         {selectedId && (
           <button
             onClick={() => onSelect(null)}
             className="text-[11px] px-1.5 py-0.5 rounded-sm"
             style={{ background: 'var(--surface-2)', color: 'var(--text-3)' }}
-            title="Clear filter — show logs for all nodes"
+            title={tr('Clear filter — show logs for all nodes')}
           >
-            clear
+            {tr('clear')}
           </button>
         )}
       </div>
       {visible.length === 0 ? (
-        <div className="px-3 py-2 text-xs" style={{ color: 'var(--text-3)' }}>No nodes</div>
+        <div className="px-3 py-2 text-xs" style={{ color: 'var(--text-3)' }}>{tr('No nodes')}</div>
       ) : (
         visible.map(node => (
           <NodeItemView

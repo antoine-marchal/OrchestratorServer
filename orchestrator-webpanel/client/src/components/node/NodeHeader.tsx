@@ -1,3 +1,4 @@
+import { tr, trx } from '../../i18n';
 import React, { useMemo } from 'react';
 import DraftInput from './DraftInput';
 import { nodeTypeIconClass } from '../../constants/nodeTypes';
@@ -27,7 +28,7 @@ import {
   ScanEye,
   Settings2
 } from 'lucide-react';
-import { actionDef, isCodeTweaked, MDM_MODE_LABELS } from '../../utils/mdmBrick';
+import { describe, isCodeTweaked, MDM_MODE_LABELS } from '../../utils/mdmBrick';
 import { describeUrl, PW_BROWSERS } from '../../utils/playwrightBrick';
 import { listScripts } from '../../utils/playwrightScripts';
 import { NodeData } from '../../types/node';
@@ -70,9 +71,9 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
     updateNodeData(nodeId, next === 'retry' && !data.retry ? { onError: next, retry: retryCfg } : { onError: next });
   };
   const errorModeMeta = {
-    stop: { Icon: Ban, label: 'On error: stop the flow — click for "continue"' },
-    continue: { Icon: ChevronsRight, label: 'On error: continue the flow — click for "retry"' },
-    retry: { Icon: RotateCw, label: 'On error: retry, then stop — click for "stop"' },
+    stop: { Icon: Ban, label: tr('On error: stop the flow — click for "continue"') },
+    continue: { Icon: ChevronsRight, label: tr('On error: continue the flow — click for "retry"') },
+    retry: { Icon: RotateCw, label: tr('On error: retry, then stop — click for "stop"') },
   }[onErrorMode];
 
   const handleEditFlowNode = async () => {
@@ -121,7 +122,7 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           <DraftInput
             type="text"
             value={data.label || ''}
-            aria-label="Node name"
+            aria-label={tr('Node name')}
             onValueChange={onLabelChange}
             onFocus={(e) => {
               e.target.select();
@@ -142,8 +143,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn nodrag"
               onClick={event => { event.stopPropagation(); setMdmNodeId(nodeId); }}
-              aria-label={`Configure MDM brick ${label}`}
-              title="Configure the MDM brick (mode, MDM, action, inputs, output)"
+              aria-label={tr('Configure MDM brick {0}', label)}
+              title={tr('Configure the MDM brick (mode, MDM, action, inputs, output)')}
             >
               <Settings2 className="w-3.5 h-3.5" />
             </button>
@@ -153,8 +154,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn nodrag"
               onClick={event => { event.stopPropagation(); setPlaywrightNodeId(nodeId); }}
-              aria-label={`Configure Playwright brick ${label}`}
-              title="Configure the Playwright brick (URL, browser, steps, output)"
+              aria-label={tr('Configure Playwright brick {0}', label)}
+              title={tr('Configure the Playwright brick (URL, browser, steps, output)')}
             >
               <Settings2 className="w-3.5 h-3.5" />
             </button>
@@ -164,8 +165,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn"
               onClick={() => sessionStore.openNodeEditor(nodeId)}
-              aria-label={`Edit code of ${label}`}
-              title="Edit code"
+              aria-label={tr('Edit code of {0}', label)}
+              title={tr('Edit code')}
             >
               <Edit2 className="w-3.5 h-3.5" />
             </button>
@@ -175,8 +176,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn nodrag"
               onClick={event => { event.stopPropagation(); setPlaywrightScriptNodeId(nodeId); }}
-              aria-label={`Edit the evaluated JavaScript of ${label}`}
-              title="Edit the evaluated JavaScript only"
+              aria-label={tr('Edit the evaluated JavaScript of {0}', label)}
+              title={tr('Edit the evaluated JavaScript only')}
             >
               <ScanEye className="w-3.5 h-3.5" />
             </button>
@@ -190,8 +191,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
                 event.stopPropagation();
                 void handleEditFlowNode();
               }}
-              aria-label={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
-              title={data.linkedSessionId ? 'Open linked sub-flow' : 'Create a session from this sub-flow'}
+              aria-label={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Create a session from this sub-flow')}
+              title={data.linkedSessionId ? tr('Open linked sub-flow') : tr('Create a session from this sub-flow')}
             >
               <Edit2 className="w-3.5 h-3.5" />
             </button>
@@ -201,8 +202,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn"
               onClick={() => setRepointNodeId(nodeId)}
-              aria-label="Point this node at another flow"
-              title="Point this node at another session or flow"
+              aria-label={tr('Point this node at another flow')}
+              title={tr('Point this node at another session or flow')}
             >
               <Link2 className="w-3.5 h-3.5" />
             </button>
@@ -212,8 +213,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn run"
               onClick={onExecute}
-              aria-label={`Run ${label}`}
-              title="Run this node"
+              aria-label={tr('Run {0}', label)}
+              title={tr('Run this node')}
             >
               <Play className="w-3.5 h-3.5" />
             </button>
@@ -224,8 +225,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               type="button"
               className="tc-node-btn danger"
               onClick={() => stopNodeExecution(nodeId)}
-              aria-label={`Stop ${label}`}
-              title="Stop execution"
+              aria-label={tr('Stop {0}', label)}
+              title={tr('Stop execution')}
             >
               <Square className="w-3.5 h-3.5" />
             </button>
@@ -236,8 +237,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               className={`tc-node-btn${data.isStarterNode ? ' is-pressed' : ''}`}
               onClick={() => setStarterNode(nodeId)}
               aria-pressed={!!data.isStarterNode}
-              aria-label={data.isStarterNode ? 'Starter node — click to unset' : 'Set as starter node'}
-              title={data.isStarterNode ? 'Starter node (click to unset)' : 'Set as starter node'}
+              aria-label={data.isStarterNode ? tr('Starter node — click to unset') : tr('Set as starter node')}
+              title={data.isStarterNode ? tr('Starter node (click to unset)') : tr('Set as starter node')}
             >
               <Flag className="w-3.5 h-3.5" />
             </button>
@@ -258,8 +259,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
             className="tc-node-btn danger"
             onClick={onDelete}
             disabled={isNodeExecuting}
-            aria-label={`Delete ${label}`}
-            title={isNodeExecuting ? 'Stop the node before deleting it' : 'Delete node (Ctrl+Z restores it)'}
+            aria-label={tr('Delete {0}', label)}
+            title={isNodeExecuting ? tr('Stop the node before deleting it') : tr('Delete node (Ctrl+Z restores it)')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -268,15 +269,15 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
       {/* MDM brick summary */}
       {mdm && (
         <div className="mt-1.5 flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-          <span className="truncate" title={`${mdm.connectionName} — ${mdm.url}`}>{mdm.connectionName || 'MDM'}</span>
+          <span className="truncate" title={`${mdm.connectionName} — ${mdm.url}`}>{mdm.connectionName || tr('MDM')}</span>
           <span aria-hidden="true">·</span>
           <span className="truncate" style={{ color: 'var(--text-2)' }}>
-            {actionDef(mdm.action).label}{actionDef(mdm.action).needsEntity && mdm.entity ? ` ${mdm.entity}` : ''}{mdm.each ? ' ×n' : ''}
+            {describe(mdm)}{mdm.each && mdm.action !== 'bulk' ? tr(' ×n') : ''}
           </span>
           <span aria-hidden="true">·</span>
           <span className="shrink-0">{MDM_MODE_LABELS[mdm.mode]?.label || mdm.mode}</span>
           {mdmTweaked && (
-            <span className="shrink-0" style={{ color: 'var(--warn)' }} title="The generated code was edited by hand">· code edited</span>
+            <span className="shrink-0" style={{ color: 'var(--warn)' }} title={tr('The generated code was edited by hand')}>{tr('· code edited')}</span>
           )}
         </div>
       )}
@@ -284,13 +285,13 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
       {/* Playwright brick summary */}
       {pw && (
         <div className="mt-1.5 flex items-center gap-1.5 text-xs min-w-0" style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-          <span className="truncate" style={{ color: 'var(--text-2)' }} title={pw.url.value}>{describeUrl(pw) || 'no URL'}</span>
+          <span className="truncate" style={{ color: 'var(--text-2)' }} title={pw.url.value}>{describeUrl(pw) || tr('no URL')}</span>
           <span aria-hidden="true">·</span>
-          <span className="shrink-0">{pwSteps} step{pwSteps === 1 ? '' : 's'}{pw.each ? ' ×n' : ''}</span>
+          <span className="shrink-0">{trx('{0} step', pwSteps)}{pwSteps === 1 ? '' : 's'}{pw.each ? tr(' ×n') : ''}</span>
           <span aria-hidden="true">·</span>
           <span className="shrink-0">{PW_BROWSERS.find(b => b.id === pw.browser)?.label || pw.browser}</span>
           {isCodeTweaked(data.code, pw) && (
-            <span className="shrink-0" style={{ color: 'var(--warn)' }} title="The generated code was edited by hand">· code edited</span>
+            <span className="shrink-0" style={{ color: 'var(--warn)' }} title={tr('The generated code was edited by hand')}>{tr('· code edited')}</span>
           )}
         </div>
       )}
@@ -310,29 +311,29 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
               value={retryCfg.maxAttempts}
               onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, maxAttempts: Math.max(1, parseInt(e.target.value) || 1) } })}
               className="tc-node-field w-12 px-1 py-0.5"
-              title="Total attempts (1 = no retry)"
+              title={tr('Total attempts (1 = no retry)')}
             />
           </label>
           <label className="flex items-center gap-1">
-            every
+            {tr('every')}
             <input
               type="number" min={0}
               value={retryCfg.delaySec}
               onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, delaySec: Math.max(0, parseInt(e.target.value) || 0) } })}
               className="tc-node-field w-12 px-1 py-0.5"
-              title="Delay before each retry, in seconds"
+              title={tr('Delay before each retry, in seconds')}
             />s
           </label>
           <select
             value={retryCfg.backoff}
             onChange={(e) => updateNodeData(nodeId, { retry: { ...retryCfg, backoff: e.target.value as 'fixed' | 'linear' | 'exponential' } })}
             className="tc-node-field px-1 py-0.5"
-            aria-label="Retry backoff"
-            title="Backoff: fixed (constant), linear (×attempt), exponential (×2^attempt)"
+            aria-label={tr('Retry backoff')}
+            title={tr('Backoff: fixed (constant), linear (×attempt), exponential (×2^attempt)')}
           >
-            <option value="fixed">fixed</option>
-            <option value="linear">linear</option>
-            <option value="exponential">exponential</option>
+            <option value="fixed">{tr('fixed')}</option>
+            <option value="linear">{tr('linear')}</option>
+            <option value="exponential">{tr('exponential')}</option>
           </select>
         </div>
       )}
@@ -344,8 +345,8 @@ export const NodeHeader: React.FC<NodeHeaderProps> = ({
           value={data.value || ''}
           onValueChange={onValueChange}
           className="tc-node-field mt-2 px-2 py-1 w-full"
-          aria-label="Variable value"
-          placeholder="Value…"
+          aria-label={tr('Variable value')}
+          placeholder={tr('Value…')}
           onFocus={(e) => {
             e.target.select();
             setTitleEditing(true);

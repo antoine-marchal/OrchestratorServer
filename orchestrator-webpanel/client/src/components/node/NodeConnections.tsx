@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React from 'react';
 import { Handle, Position } from '@xyflow/react';
 import { GripVertical, X } from 'lucide-react';
@@ -69,7 +70,7 @@ export const NodeConnections: React.FC<NodeConnectionsProps> = ({
         className={`w-3 h-3 ${type === 'input' ? 'bg-blue-500!' : 'bg-green-500!'}`}
       />
       <div className={type === 'input' ? 'ml-6' : 'mr-6 text-right'}>
-        <span className="text-xs text-gray-400">{type === 'input' ? 'Inputs:' : 'Outputs:'}</span>
+        <span className="text-xs text-gray-400">{type === 'input' ? tr('Inputs:') : tr('Outputs:')}</span>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -84,7 +85,7 @@ export const NodeConnections: React.FC<NodeConnectionsProps> = ({
                 <SortableConnectionItem
                   key={edge.id}
                   id={edge.id}
-                  label={`${type === 'input' ? 'From' : 'To'} ${getNodeLabel(type === 'input' ? edge.source : edge.target)}`}
+                  label={`${type === 'input' ? tr('From') : tr('To')} ${getNodeLabel(type === 'input' ? edge.source : edge.target)}`}
                   onRemove={() => onRemoveConnection(edge.id)}
                 />
               ))}

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Node } from '../types/xyflow';
 
 import { replayLinked } from './linkedHistory';
@@ -403,7 +404,7 @@ export const useFlowStore = (): FlowStoreInterface => {
       const newConsoleMessages = [...activeFlowState.consoleMessages, {
         nodeId,
         type: 'log' as const,
-        message: `Stopping node execution...`,
+        message: tr('Stopping node execution...'),
         timestamp: Date.now(),
       }];
 
@@ -449,7 +450,7 @@ export const useFlowStore = (): FlowStoreInterface => {
             consoleMessages: [...activeFlowState.consoleMessages, {
               nodeId,
               type: 'log',
-              message: `Node execution stopped`,
+              message: tr('Node execution stopped'),
               timestamp: Date.now(),
             }],
           });
@@ -515,7 +516,7 @@ export const useFlowStore = (): FlowStoreInterface => {
         consoleMessages: [...activeFlowState.consoleMessages, {
           nodeId: '',
           type: 'error',
-          message: 'Flow execution stopped by user',
+          message: tr('Flow execution stopped by user'),
           timestamp: Date.now(),
         }],
       });

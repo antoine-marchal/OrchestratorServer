@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, Loader2 } from 'lucide-react';
 import type { OrchestratorFlow } from '../../types/flows';
@@ -32,7 +33,7 @@ export const ExportOrButton: React.FC<{ flow: OrchestratorFlow; className?: stri
       await exportOrFile(flow, useFlowLibraryStore.getState().flows, { includeArtifacts, onProgress: setProgress });
       setOpen(false);
     } catch (e: any) {
-      setError(`Export failed: ${e?.message || e}`);
+      setError(tr('Export failed: {0}', e?.message || e));
     } finally {
       setProgress(null);
     }
@@ -45,8 +46,8 @@ export const ExportOrButton: React.FC<{ flow: OrchestratorFlow; className?: stri
         type="button"
         className={className}
         style={style}
-        title="Export .or file"
-        aria-label="Export .or file"
+        title={tr('Export .or file')}
+        aria-label={tr('Export .or file')}
         aria-haspopup={count ? 'menu' : undefined}
         aria-expanded={count ? open : undefined}
         disabled={busy}
@@ -55,22 +56,22 @@ export const ExportOrButton: React.FC<{ flow: OrchestratorFlow; className?: stri
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
       </button>
       {open && (
-        <div role="menu" aria-label="Export .or" className="tc-canvas-menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 6, minWidth: 260 }}>
+        <div role="menu" aria-label={tr('Export .or')} className="tc-canvas-menu" style={{ position: 'absolute', top: '100%', right: 0, marginTop: 6, minWidth: 260 }}>
           <button type="button" role="menuitem" disabled={busy} onClick={() => run(false)}>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.3 }}>
-              <span>Flow only</span>
-              <span className="tc-menu-hint">artifacts as references — imports on this server</span>
+              <span>{tr('Flow only')}</span>
+              <span className="tc-menu-hint">{tr('artifacts as references — imports on this server')}</span>
             </span>
           </button>
           <button type="button" role="menuitem" disabled={busy} onClick={() => run(true)}>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.3 }}>
-              <span>With artifacts embedded</span>
+              <span>{tr('With artifacts embedded')}</span>
               <span className="tc-menu-hint">
                 {busy
-                  ? `reading ${progress!.done} / ${progress!.total}…`
-                  : `${count} file${count > 1 ? 's' : ''} · ${formatBytes(bytes)} — imports anywhere`}
+                  ? tr('reading {0} / {1}…', progress!.done, progress!.total)
+                  : tr('{0} file{1} · {2} — imports anywhere', count, count > 1 ? 's' : '', formatBytes(bytes))}
               </span>
-              {tooBig && !busy && <span className="tc-menu-hint" style={{ color: 'var(--warn)' }}>over the 100 MB import limit</span>}
+              {tooBig && !busy && <span className="tc-menu-hint" style={{ color: 'var(--warn)' }}>{tr('over the 100 MB import limit')}</span>}
             </span>
           </button>
           {error && <div role="alert" style={{ padding: '4px 10px 6px', fontSize: 11, color: 'var(--err)' }}>{error}</div>}

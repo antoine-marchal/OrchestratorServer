@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React, { memo, useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { NodeResizer, NodeProps } from '@xyflow/react';
@@ -74,8 +75,8 @@ const CustomNode = ({ data, id, selected }: NodeProps<NodeType>) => {
         <div
           className="absolute -top-2 -right-2 rounded-full p-1 z-20"
           style={{ background: 'var(--surface-hi)', border: '1px solid var(--border-strong)', color: 'var(--text-2)' }}
-          title={`External file: ${data.codeFilePath}`}
-          aria-label={`External file: ${data.codeFilePath}`}
+          title={tr('External file: {0}', data.codeFilePath)}
+          aria-label={tr('External file: {0}', data.codeFilePath)}
         >
           <ExternalLink className="w-3 h-3" />
         </div>
@@ -129,7 +130,7 @@ const CustomNode = ({ data, id, selected }: NodeProps<NodeType>) => {
           className="absolute inset-0 flex items-center justify-center pointer-events-none z-10"
           style={{ background: 'color-mix(in srgb, var(--bg) 35%, transparent)', borderRadius: 'var(--r)' }}
           role="status"
-          aria-label="Node running"
+          aria-label={tr('Node running')}
         >
           <Loader2 className="animate-spin w-8 h-8" style={{ color: 'var(--accent-text)' }} />
         </div>

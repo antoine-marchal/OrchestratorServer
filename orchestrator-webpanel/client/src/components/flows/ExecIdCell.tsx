@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import React from 'react';
 import { Copy } from 'lucide-react';
 
@@ -29,7 +30,7 @@ const ExecIdCell: React.FC<ExecIdCellProps> = ({ id, big = false }) => {
       <span className="hash">{suffix}</span>
       <button
         className="copy-btn"
-        title="Copy execution ID"
+        title={tr('Copy execution ID')}
         onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(id); }}
       >
         <Copy size={11} />

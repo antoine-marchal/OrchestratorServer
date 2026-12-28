@@ -1,3 +1,4 @@
+import { tr, trx, trv } from '../../i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ListFilter, X, Search, Check } from 'lucide-react';
@@ -39,16 +40,16 @@ export type TimePreset = '1h' | '24h' | '7d' | '30d';
 export type DurationPreset = 'lt1s' | '1to10s' | '10to60s' | 'gt1m';
 
 const TIME_PRESETS: { id: TimePreset; label: string; ms: number }[] = [
-  { id: '1h', label: 'Last hour', ms: 3600e3 },
-  { id: '24h', label: 'Last 24 hours', ms: 86400e3 },
-  { id: '7d', label: 'Last 7 days', ms: 7 * 86400e3 },
-  { id: '30d', label: 'Last 30 days', ms: 30 * 86400e3 },
+  { id: '1h', label: tr('Last hour'), ms: 3600e3 },
+  { id: '24h', label: tr('Last 24 hours'), ms: 86400e3 },
+  { id: '7d', label: tr('Last 7 days'), ms: 7 * 86400e3 },
+  { id: '30d', label: tr('Last 30 days'), ms: 30 * 86400e3 },
 ];
 const DURATION_PRESETS: { id: DurationPreset; label: string; test: (ms: number) => boolean }[] = [
-  { id: 'lt1s', label: 'Under 1s', test: ms => ms < 1000 },
+  { id: 'lt1s', label: tr('Under 1s'), test: ms => ms < 1000 },
   { id: '1to10s', label: '1s – 10s', test: ms => ms >= 1000 && ms < 10000 },
   { id: '10to60s', label: '10s – 1m', test: ms => ms >= 10000 && ms < 60000 },
-  { id: 'gt1m', label: 'Over 1m', test: ms => ms >= 60000 },
+  { id: 'gt1m', label: tr('Over 1m'), test: ms => ms >= 60000 },
 ];
 
 export const EMPTY = '∅';
@@ -91,7 +92,7 @@ export function applyFilters<T>(rows: T[], cols: FilterColumn<T>[], filters: Fil
 export function describeFilter<T>(col: FilterColumn<T>, f: FilterValue): string {
   switch (f.kind) {
     case 'facet': {
-      const names = f.values.map(v => (v === EMPTY ? 'none' : col.display ? col.display(v) : v));
+      const names = f.values.map(v => (v === EMPTY ? tr('none') : col.display ? col.display(v) : v));
       return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
     }
     case 'text': return `“${f.q.trim()}”`;
@@ -179,7 +180,7 @@ function FilterPopover<T>({ col, rows, cols, filters, onChange, anchor, onClose 
     // keep selected values visible even when the other filters hide them
     if (current?.kind === 'facet') for (const v of current.values) if (!counts.has(v)) counts.set(v, { n: 0, row: undefined as any });
     return [...counts.entries()]
-      .map(([key, { n, row }]) => ({ key, n, label: key === EMPTY ? 'none' : col.display ? col.display(key, row) : key }))
+      .map(([key, { n, row }]) => ({ key, n, label: key === EMPTY ? tr('none') : col.display ? col.display(key, row) : key }))
       .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label));
   }, [col, rows, cols, filters, current]);
 
@@ -196,12 +197,12 @@ function FilterPopover<T>({ col, rows, cols, filters, onChange, anchor, onClose 
       className="tc-filter-pop"
       style={{ top: pos.top, left: pos.left }}
       role="dialog"
-      aria-label={`Filter ${col.label}`}
+      aria-label={tr('Filter {0}', col.label)}
     >
       <div className="tc-filter-pop-head">
-        <span>Filter by {col.label.toLowerCase()}</span>
+        <span>{trx('Filter by {0}', col.label.toLowerCase())}</span>
         {isActive(current) && (
-          <button type="button" className="tc-filter-link" onClick={() => onChange(undefined)}>Clear</button>
+          <button type="button" className="tc-filter-link" onClick={() => onChange(undefined)}>{tr('Clear')}</button>
         )}
       </div>
 
@@ -210,11 +211,11 @@ function FilterPopover<T>({ col, rows, cols, filters, onChange, anchor, onClose 
           {facets.length > 6 && (
             <label className="tc-filter-search">
               <Search size={12} />
-              <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${col.label.toLowerCase()}…`} />
+              <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={tr('Search {0}…', col.label.toLowerCase())} />
             </label>
           )}
           <ul className="tc-filter-list" role="listbox" aria-multiselectable="true">
-            {shown.length === 0 && <li className="tc-filter-empty">No values</li>}
+            {shown.length === 0 && <li className="tc-filter-empty">{tr('No values')}</li>}
             {shown.map((f, i) => {
               const on = selected.includes(f.key);
               return (
@@ -235,9 +236,9 @@ function FilterPopover<T>({ col, rows, cols, filters, onChange, anchor, onClose 
                     type="button"
                     className="tc-filter-only"
                     onClick={() => onChange({ kind: 'facet', values: [f.key] })}
-                    title={`Show only ${f.label}`}
+                    title={tr('Show only {0}', f.label)}
                   >
-                    only
+                    {tr('only')}
                   </button>
                 </li>
               );
@@ -254,7 +255,7 @@ function FilterPopover<T>({ col, rows, cols, filters, onChange, anchor, onClose 
             value={current?.kind === 'text' ? current.q : ''}
             onChange={e => onChange(e.target.value ? { kind: 'text', q: e.target.value } : undefined)}
             onKeyDown={e => { if (e.key === 'Enter') onClose(); }}
-            placeholder="Contains…"
+            placeholder={tr('Contains…')}
           />
         </label>
       )}
@@ -312,9 +313,9 @@ export function FilterHeader<T>({ col, rows, cols, filters, setFilter }: Trigger
         type="button"
         className={`tc-filter-btn${active ? ' active' : ''}${anchor ? ' open' : ''}`}
         onClick={e => { e.stopPropagation(); setAnchor(a => (a ? null : e.currentTarget)); }}
-        aria-label={`Filter ${col.label}${active ? ' (active)' : ''}`}
+        aria-label={tr('Filter {0}{1}', col.label, active ? tr(' (active)') : '')}
         aria-expanded={!!anchor}
-        title={active ? `Filtered: ${describeFilter(col, filters[col.key]!)}` : `Filter ${col.label.toLowerCase()}`}
+        title={active ? tr('Filtered: {0}', describeFilter(col, filters[col.key]!)) : tr('Filter {0}', col.label.toLowerCase())}
       >
         <ListFilter size={12} />
       </button>
@@ -359,18 +360,18 @@ export function ActiveFilters<T>({ cols, filters, setFilter, clearAll, total, sh
   const active = cols.filter(c => isActive(filters[c.key]));
   if (!active.length) return null;
   return (
-    <div className="tc-filter-chips" aria-label="Active filters">
-      <span className="count">{shown} of {total}</span>
+    <div className="tc-filter-chips" aria-label={tr('Active filters')}>
+      <span className="count">{trx('{0} of {1}', shown, total)}</span>
       {active.map(c => (
         <span key={c.key} className="tc-filter-chip">
           <span className="k">{c.label}</span>
           <span className="v">{describeFilter(c, filters[c.key]!)}</span>
-          <button type="button" onClick={() => setFilter(c.key, undefined)} aria-label={`Remove ${c.label} filter`}>
+          <button type="button" onClick={() => setFilter(c.key, undefined)} aria-label={tr('Remove {0} filter', c.label)}>
             <X size={11} />
           </button>
         </span>
       ))}
-      <button type="button" className="tc-filter-link" onClick={clearAll}>Clear all</button>
+      <button type="button" className="tc-filter-link" onClick={clearAll}>{tr('Clear all')}</button>
     </div>
   );
 }
@@ -394,18 +395,18 @@ export interface ExecLike {
 
 export function executionColumns<T extends ExecLike>(): Record<string, FilterColumn<T>> {
   return {
-    id: { key: 'id', label: 'Execution', kind: 'text', value: e => `${e.id} ${e.displayName ?? ''}` },
+    id: { key: 'id', label: tr('Execution'), kind: 'text', value: e => `${e.id} ${e.displayName ?? ''}` },
     flow: {
-      key: 'flow', label: 'Flow', kind: 'facet', value: e => e.flowId,
+      key: 'flow', label: tr('Flow'), kind: 'facet', value: e => e.flowId,
       display: (k, r) => (r ? `${r.flowName} · ${r.namespace}` : k),
     },
-    status: { key: 'status', label: 'Status', kind: 'facet', value: e => e.status, display: k => k.charAt(0) + k.slice(1).toLowerCase() },
-    worker: { key: 'worker', label: 'Worker', kind: 'facet', value: e => e.workerName || 'server' },
-    branch: { key: 'branch', label: 'Branch', kind: 'facet', value: e => e.branch },
-    trigger: { key: 'trigger', label: 'Trigger', kind: 'facet', value: e => e.triggeredBy },
-    by: { key: 'by', label: 'By', kind: 'facet', value: e => e.triggeredUser },
-    started: { key: 'started', label: 'Started', kind: 'time', value: e => e.startTime },
-    duration: { key: 'duration', label: 'Duration', kind: 'duration', value: e => e.duration },
+    status: { key: 'status', label: tr('Status'), kind: 'facet', value: e => e.status, display: k => trv(k.charAt(0) + k.slice(1).toLowerCase()) },
+    worker: { key: 'worker', label: tr('Worker'), kind: 'facet', value: e => e.workerName || 'server' },
+    branch: { key: 'branch', label: tr('Branch'), kind: 'facet', value: e => e.branch },
+    trigger: { key: 'trigger', label: tr('Trigger'), kind: 'facet', value: e => e.triggeredBy },
+    by: { key: 'by', label: tr('By'), kind: 'facet', value: e => e.triggeredUser },
+    started: { key: 'started', label: tr('Started'), kind: 'time', value: e => e.startTime },
+    duration: { key: 'duration', label: tr('Duration'), kind: 'duration', value: e => e.duration },
   };
 }
 

@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { apiClient } from './http';
 
 export interface AiConfig {
@@ -45,7 +46,7 @@ function report(e: Endpoint, path: string, event: { ok: boolean; status?: number
 async function direct(e: Endpoint, path: string, signal: AbortSignal, timeout: number, body?: object) {
   const url = new URL(e.baseUrl + '/' + path);
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-    throw new Error('Enter an HTTP(S) base URL without credentials, query or fragment.');
+    throw new Error(tr('Enter an HTTP(S) base URL without credentials, query or fragment.'));
   }
   const started = performance.now();
   let response: Response;
@@ -58,19 +59,19 @@ async function direct(e: Endpoint, path: string, signal: AbortSignal, timeout: n
     });
   } catch (error) {
     if (signal.aborted) throw error;
-    const message = 'The browser could not reach ' + e.baseUrl + '. Check that the model server allows credentialed CORS from ' +
-      location.origin + ' (Access-Control-Allow-Origin and Allow-Credentials, OPTIONS without authentication), ' +
-      'that its certificate is trusted by this computer, and that the browser sends Kerberos to this host (intranet zone).';
-    report(e, path, { ok: false, error: (error as Error).message || 'network or CORS error' });
+    const message = tr('The browser could not reach ') + e.baseUrl + tr('. Check that the model server allows credentialed CORS from ') +
+      location.origin + tr(' (Access-Control-Allow-Origin and Allow-Credentials, OPTIONS without authentication), ') +
+      tr('that its certificate is trusted by this computer, and that the browser sends Kerberos to this host (intranet zone).');
+    report(e, path, { ok: false, error: (error as Error).message || tr('network or CORS error') });
     throw new Error(message);
   }
   const ms = Math.round(performance.now() - started);
   if (!response.ok) {
     const hint = response.status === 401
-      ? ' The browser did not send a Kerberos ticket accepted by the server: check the intranet zone or AuthServerAllowlist policy, and klist.'
-      : response.status === 403 ? ' Your account is not allowed on this model server.' : '';
+      ? tr(' The browser did not send a Kerberos ticket accepted by the server: check the intranet zone or AuthServerAllowlist policy, and klist.')
+      : response.status === 403 ? tr(' Your account is not allowed on this model server.') : '';
     report(e, path, { ok: false, status: response.status, ms });
-    throw new Error('Model server returned HTTP ' + response.status + '.' + hint);
+    throw new Error(tr('Model server returned HTTP ') + response.status + '.' + hint);
   }
   report(e, path, { ok: true, status: response.status, ms });
   return response;
@@ -83,7 +84,7 @@ export async function listModels(signal: AbortSignal, endpoint: Endpoint): Promi
     ? await direct(endpoint, 'models', signal, 15000)
     : await apiClient.requestResponse('/ai/models', { method: 'POST', body: JSON.stringify({ endpoint }), signal });
   const result = await response.json();
-  if (!Array.isArray(result?.data)) throw new Error('Expected an OpenAI model list.');
+  if (!Array.isArray(result?.data)) throw new Error(tr('Expected an OpenAI model list.'));
   return result.data.map((item: any) => item?.id).filter((id: unknown) => typeof id === 'string' && id);
 }
 
@@ -103,16 +104,16 @@ export async function chat(config: AiConfig, signal: AbortSignal, messages: Turn
     return { text: raw.slice(match?.[0].length ?? 0), thinking: thinking + (match?.[1] ?? '') };
   }
   function consume(data: any) {
-    if (data?.error) throw new Error('The model failed to finish the request.');
+    if (data?.error) throw new Error(tr('The model failed to finish the request.'));
     const choice = data?.choices?.[0];
     if (!choice) return;
-    if (choice.finish_reason === 'length') throw new Error('Incomplete response. Ask for a smaller change.');
+    if (choice.finish_reason === 'length') throw new Error(tr('Incomplete response. Ask for a smaller change.'));
     if (choice.finish_reason) finished = true;
     const part = choice.delta ?? choice.message;
     const reasoning = part?.reasoning_content ?? part?.reasoning;
     if (typeof reasoning === 'string') thinking += reasoning;
     if (typeof part?.content === 'string') raw += part.content;
-    if (raw.length + thinking.length > 200000) throw new Error('Response too long. Ask for a smaller change.');
+    if (raw.length + thinking.length > 200000) throw new Error(tr('Response too long. Ask for a smaller change.'));
     progress(split());
   }
   if (response.body && response.headers.get('content-type')?.includes('text/event-stream')) {
@@ -133,9 +134,9 @@ export async function chat(config: AiConfig, signal: AbortSignal, messages: Turn
         if (done) break;
       }
     } finally { await reader.cancel().catch(() => {}); }
-    if (!finished) throw new Error('Connection interrupted. Retry the request.');
+    if (!finished) throw new Error(tr('Connection interrupted. Retry the request.'));
   } else consume(await response.json());
   const reply = split();
-  if (!reply.text.trim()) throw new Error('The model returned no answer.');
+  if (!reply.text.trim()) throw new Error(tr('The model returned no answer.'));
   return reply;
 }

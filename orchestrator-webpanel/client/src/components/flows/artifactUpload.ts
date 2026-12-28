@@ -9,6 +9,7 @@
 //
 // Each file keeps its own sha256, so a node_modules folder re-uploaded after a
 // single package bump only transfers the files that actually changed.
+import { tr } from '../../i18n';
 import { apiClient } from '../../api';
 import { sha256Hex } from '../../utils/sha256';
 
@@ -129,7 +130,7 @@ export async function uploadArtifacts(
     hashed: 0, toSend: 0, toSendBytes: 0, sentBytes: 0, skipped,
   };
   const emit = () => onProgress({ ...p });
-  const abortIfNeeded = () => { if (signal.aborted) throw new Error('Upload cancelled'); };
+  const abortIfNeeded = () => { if (signal.aborted) throw new Error(tr('Upload cancelled')); };
   emit();
 
   // hash

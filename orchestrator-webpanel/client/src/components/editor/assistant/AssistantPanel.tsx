@@ -1,3 +1,5 @@
+import { SkCode } from '../../Skeleton';
+import { tr, trx, trMsg } from '../../../i18n';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowUp, Bot, ChevronRight, History, Maximize2, Minimize2, PanelRightClose,
   Plus, Settings, Square, Trash2, ArrowLeft, Copy, Check } from 'lucide-react';
@@ -60,16 +62,16 @@ export function AssistantPanel(props: Props) {
   if (!started) return null;
   const storageKey = JSON.stringify(['orchestrator-ai', login, props.flowId, sessionId]);
   const windowButtons = <>
-    <button className="tc-icon-btn" title="AI settings" aria-label="AI settings" onClick={() => setEditing(true)}><Settings size={15}/></button>
-    <button className="tc-icon-btn" title={expanded ? 'Restore panel' : 'Expand panel'} onClick={() => setExpanded(!expanded)}>
+    <button className="tc-icon-btn" title={tr('AI settings')} aria-label={tr('AI settings')} onClick={() => setEditing(true)}><Settings size={15}/></button>
+    <button className="tc-icon-btn" title={expanded ? tr('Restore panel') : tr('Expand panel')} onClick={() => setExpanded(!expanded)}>
       {expanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
     </button>
-    <button className="tc-icon-btn" title="Close assistant (Ctrl+I)" onClick={toggle}><PanelRightClose size={16}/></button>
+    <button className="tc-icon-btn" title={tr('Close assistant (Ctrl+I)')} onClick={toggle}><PanelRightClose size={16}/></button>
   </>;
-  return <aside aria-label="AI assistant" hidden={!open}
+  return <aside aria-label={tr('AI assistant')} hidden={!open}
     className={'ai-panel' + (props.narrow || expanded ? ' floating' : '')}
     style={{ width: expanded ? '100%' : width, maxWidth: expanded || props.narrow ? '100%' : '62%' }}>
-    {!expanded && <div role="separator" aria-label="Resize assistant" aria-orientation="vertical"
+    {!expanded && <div role="separator" aria-label={tr('Resize assistant')} aria-orientation="vertical"
       aria-valuenow={width} aria-valuemin={310} aria-valuemax={850} tabIndex={0} className="ai-resize"
       onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={e => {
@@ -81,10 +83,10 @@ export function AssistantPanel(props: Props) {
       }}/>}
     {editing && <AiSettingsDialog close={() => setEditing(false)}/>}
     {(error || !config) && <Header windowButtons={windowButtons}/>}
-    {error ? <p role="alert">{error}</p> : !settings ? <p className="p-4">Loading…</p>
+    {error ? <p role="alert">{error}</p> : !settings ? <SkCode />
       : !config ? <div className="ai-empty">
-        <h3>Connect a model</h3><p>Choose an OpenAI-compatible server to start a conversation.</p>
-        <button className="tc-btn" onClick={() => setEditing(true)}>Open settings</button>
+        <h3>{tr('Connect a model')}</h3><p>{tr('Choose an OpenAI-compatible server to start a conversation.')}</p>
+        <button className="tc-btn" onClick={() => setEditing(true)}>{tr('Open settings')}</button>
       </div> : <Conversation {...props} key={storageKey} storageKey={storageKey} config={config} windowButtons={windowButtons}
         collapse={() => { if (expanded || props.narrow) toggle(); }}/>}
   </aside>;
@@ -92,7 +94,7 @@ export function AssistantPanel(props: Props) {
 
 function Header({ windowButtons, children, target }: { windowButtons: ReactNode; children?: ReactNode; target?: string }) {
   return <header>
-    <Bot size={16}/><strong>Assistant</strong>
+    <Bot size={16}/><strong>{tr('Assistant')}</strong>
     {target ? <span className="ai-target-chip truncate" title={target}>{target}</span> : <span className="flex-1"/>}
     {children}
     {children && <span className="ai-sep" aria-hidden="true"/>}
@@ -154,7 +156,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
     setView(view => view === 'review' ? 'chat' : view);
   }, [nodeId]);
   const target = node ? (node.data.label || node.id) + ' · ' + node.data.type
-    : 'Flow · ' + nodes.length + (nodes.length === 1 ? ' node' : ' nodes');
+    : 'Flow · ' + nodes.length + (nodes.length === 1 ? tr(' node') : tr(' nodes'));
   useEffect(() => {
     if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
   }, [live, threads, open, view, current, error]);
@@ -178,20 +180,20 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
     if (!proposal || saving) return;
     try {
       if ('graph' in proposal) {
-        if (Object.values(nodeLoading ?? {}).some(Boolean)) throw new Error('Wait for execution to finish.');
+        if (Object.values(nodeLoading ?? {}).some(Boolean)) throw new Error(tr('Wait for execution to finish.'));
         const { scopes } = definitions();
-        if (fingerprint(scopes) !== proposal.snapshot) throw new Error('The flow or its context changed. Ask again using the latest graph.');
+        if (fingerprint(scopes) !== proposal.snapshot) throw new Error(tr('The flow or its context changed. Ask again using the latest graph.'));
         const target = scopes[proposal.scope].definition;
         const graph = planGraph(proposal.source, target.nodes, target.edges);
         const { owner, result, sessions } = stageChanges(scopes, proposal.scope, graph);
         if (owner.library) {
           const { updatedAt, activeBranch, nodes, edges } = owner.definition;
-          if (!updatedAt) throw new Error('Refresh the library before updating this flow.');
+          if (!updatedAt) throw new Error(tr('Refresh the library before updating this flow.'));
           const openSession = useSessionStore.getState().getCanonicalSession(owner.library);
           if (openSession) {
             const current = openSession.flowState;
             if (normContent(current.nodes, current.edges) !== normContent(nodes, edges)) {
-              throw new Error('The library flow has local changes. Save it before applying this edit.');
+              throw new Error(tr('The library flow has local changes. Save it before applying this edit.'));
             }
             sessions.set(openSession.id, result);
           }
@@ -221,7 +223,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
       } else {
         const ed = editorRef.current;
         const model = ed?.getModel();
-        if (!ed || !model || model.getValue() !== proposal.original) throw new Error('The script changed. Ask again with the current script.');
+        if (!ed || !model || model.getValue() !== proposal.original) throw new Error(tr('The script changed. Ask again with the current script.'));
         ed.pushUndoStop();
         ed.executeEdits('assistant', [{ range: model.getFullModelRange(), text: proposal.replacement }]);
         ed.pushUndoStop();
@@ -236,7 +238,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
     if (!prompt || live || active.current) return;
     const ed = editorRef.current;
     const model = nodeId ? ed?.getModel() : null;
-    if (nodeId && (!node || !model)) { setError('Wait for the script to load.'); return; }
+    if (nodeId && (!node || !model)) { setError(tr('Wait for the script to load.')); return; }
     const original = model?.getValue() ?? '';
     const selection = model && ed?.getSelection();
     const controller = new AbortController();
@@ -273,7 +275,7 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
               if (controller.signal.aborted) return;
               Object.assign(last, fixed);
               block = scriptBlock(fixed.text);
-              if (!block) throw new Error('Expected one corrected script block.');
+              if (!block) throw new Error(tr('Expected one corrected script block.'));
               validateBackend(block);
             }
           }
@@ -296,8 +298,8 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
           if (result.graph) {
             const { path, owner, shared } = stageChanges(scopes, result.scope, result.graph);
             const warning = owner.library
-              ? 'Saves directly to the library on ' + (owner.definition.activeBranch || 'main') + '. All flows using this reference will see the change.'
-              : shared ? 'This flow is used in several places. All references will change.' : undefined;
+              ? tr('Saves directly to the library on ') + (owner.definition.activeBranch || 'main') + tr('. All flows using this reference will see the change.')
+              : shared ? tr('This flow is used in several places. All references will change.') : undefined;
             last.changes = [path, ...result.graph.changes];
             setProposal({ graph: result.graph, scope: result.scope, path, warning, snapshot, source: result.source });
           }
@@ -314,21 +316,21 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
     } finally { active.current = null; setLive(undefined); setRepairing(false); }
   }
 
-  const starters = node ? ['Explain this script', 'Check for errors', 'Write a script that ']
-    : ['Explain this flow', 'Arrange nodes left to right', 'Create a flow that '];
+  const starters = node ? [tr('Explain this script'), tr('Check for errors'), tr('Write a script that ')]
+    : [tr('Explain this flow'), tr('Arrange nodes left to right'), tr('Create a flow that ')];
   return <>
     <Header windowButtons={windowButtons} target={target}>
-      <button className="tc-icon-btn" disabled={saving || !!live} title={view === 'history' ? 'Back to chat' : 'Chat history'}
+      <button className="tc-icon-btn" disabled={saving || !!live} title={view === 'history' ? tr('Back to chat') : tr('Chat history')}
         onClick={() => setView(view === 'history' ? 'chat' : 'history')}>{view === 'history' ? <ArrowLeft size={15}/> : <History size={15}/>}</button>
-      <button className="tc-icon-btn" disabled={saving || !!live} title="New chat" onClick={() => select('')}><Plus size={16}/></button>
+      <button className="tc-icon-btn" disabled={saving || !!live} title={tr('New chat')} onClick={() => select('')}><Plus size={16}/></button>
     </Header>
-    {!stored && <p role="alert">Storage full. This conversation is only available until you leave.</p>}
+    {!stored && <p role="alert">{tr('Storage full. This conversation is only available until you leave.')}</p>}
     {view === 'history' ? <div className="ai-scroll">
-      <strong>Chat history</strong><p className="ai-muted">Saved in this browser tab for this flow.</p>
-      {!threads.length && <p>No conversations yet.</p>}
+      <strong>{tr('Chat history')}</strong><p className="ai-muted">{tr('Saved in this browser tab for this flow.')}</p>
+      {!threads.length && <p>{tr('No conversations yet.')}</p>}
       {threads.map(t => <div key={t.id} className="ai-thread">
         <button className="truncate flex-1 text-left" onClick={() => select(t.id)}>{t.messages[0]?.prompt}</button>
-        <button className="tc-icon-btn" title="Delete chat" onClick={() => {
+        <button className="tc-icon-btn" title={tr('Delete chat')} onClick={() => {
           persist(threads.filter(item => item.id !== t.id));
           if (current === t.id) select('');
         }}><Trash2 size={14}/></button>
@@ -340,43 +342,42 @@ function Conversation({ flowId, nodeId, editorRef, artifactPaths, storageKey, co
         follow.current = box.scrollHeight - box.clientHeight - box.scrollTop < 50;
       }}>
         {!messages.length && !live && <div className="ai-empty">
-          <h3>{node ? 'What should this script do?' : 'What would you like to build?'}</h3>
-          <p>{node ? 'Ask about the code or select lines in Monaco to focus an edit.' : 'Explore sub-flows, rename nodes, edit scripts or connect steps. Review changes before applying them.'}</p>
+          <h3>{node ? tr('What should this script do?') : tr('What would you like to build?')}</h3>
+          <p>{node ? tr('Ask about the code or select lines in Monaco to focus an edit.') : tr('Explore sub-flows, rename nodes, edit scripts or connect steps. Review changes before applying them.')}</p>
           {starters.map(text => <button key={text} onClick={() => { setDraft(text); input.current?.focus(); }}>{text}<ChevronRight size={14}/></button>)}
         </div>}
         {messages.map((message, i) => <Message key={current + i} message={message}
           showTarget={i === 0 || message.target !== messages[i - 1].target}/>)}
-        {repairing && <p role="status">Correcting the proposal…</p>}
+        {repairing && <p role="status">{tr('Correcting the proposal…')}</p>}
         {live && <Message message={{...live, model: config.model, target}} live
           showTarget={!!messages.length && messages[messages.length - 1].target !== target}/>}
         {!live && messages[messages.length - 1]?.issue && <button className="tc-btn" disabled={!!draft}
-          onClick={() => send('Correct the rejected proposal. ' + messages[messages.length - 1]?.issue)}>Ask for a correction</button>}
+          onClick={() => send('Correct the rejected proposal. ' + messages[messages.length - 1]?.issue)}>{tr('Ask for a correction')}</button>}
         {!live && proposal && <button className="tc-btn primary" onClick={() => { setError(''); setView('review'); }}>
-          {'graph' in proposal ? 'Review flow changes' : 'Review script changes'} <ChevronRight size={14}/>
+          {'graph' in proposal ? tr('Review flow changes') : tr('Review script changes')} <ChevronRight size={14}/>
         </button>}
       </div>
-      {node?.data.codeFilePath && <p className="ai-muted px-4 pb-2">An external file may override this inline script at runtime.</p>}
+      {node?.data.codeFilePath && <p className="ai-muted px-4 pb-2">{tr('An external file may override this inline script at runtime.')}</p>}
       <div className="ai-compose">
-        <textarea ref={input} rows={2} maxLength={8000} aria-label="Message assistant" placeholder={node ? 'Ask about this script…' : 'Ask about this flow…'}
+        <textarea ref={input} rows={2} maxLength={8000} aria-label={tr('Message assistant')} placeholder={node ? tr('Ask about this script…') : tr('Ask about this flow…')}
           value={draft} disabled={!!live} onChange={e => setDraft(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Escape') toggle();
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }}/>
         <div className="flex items-center gap-2">
-          <span className="truncate flex-1" title={config.baseUrl + ' · ' + profile + ' harness'}>{config.model}
+          <span className="truncate flex-1" title={config.baseUrl + ' · ' + profile + tr(' harness')}>{config.model}
             <span className="ai-profile">{profile}</span></span>
-          {live ? <button className="tc-icon-btn" title="Stop generating" onClick={() => active.current?.abort()}><Square size={15}/></button>
-            : <button className="tc-btn primary" disabled={!draft.trim()} aria-label="Send" onClick={() => send()}><ArrowUp size={16}/></button>}
+          {live ? <button className="tc-icon-btn" title={tr('Stop generating')} onClick={() => active.current?.abort()}><Square size={15}/></button>
+            : <button className="tc-btn primary" disabled={!draft.trim()} aria-label={tr('Send')} onClick={() => send()}><ArrowUp size={16}/></button>}
         </div>
       </div>
-      <details className="ai-disclosure"><summary>{includeFlows ? 'Scripts and sub-flows' : node ? 'Active script' : 'Flow structure'}{includeFlows && includeValues ? ' + values' : ''} · {artifactPaths.length} artifact paths</summary>
+      <details className="ai-disclosure"><summary>{includeFlows ? tr('Scripts and sub-flows') : node ? tr('Active script') : tr('Flow structure')}{trx('{0} · {1} artifact paths', includeFlows && includeValues ? tr(' + values') : '', artifactPaths.length)}</summary>
         <label className="flex items-center gap-2 my-1"><input type="checkbox" checked={includeFlows} disabled={!!live}
-          onChange={e => setIncludeFlows(e.target.checked)}/> Include all scripts and nested flows</label>
+          onChange={e => setIncludeFlows(e.target.checked)}/>{' '}{tr('Include all scripts and nested flows')}</label>
         {includeFlows && <label className="flex items-center gap-2 my-1"><input type="checkbox" checked={includeValues} disabled={!!live}
-          onChange={e => setIncludeValues(e.target.checked)}/> Include initial variable values</label>}
-        Sends recent messages, {includeFlows ? 'scripts and sub-flow definitions, ' : node ? 'the active script, ' : ''}node names, types, connections and paths to {config.baseUrl}. Remove secrets first. Artifact contents and execution results are excluded.
-        {tree && <pre>{tree}</pre>}
+          onChange={e => setIncludeValues(e.target.checked)}/>{' '}{tr('Include initial variable values')}</label>}
+        {trx('Sends recent messages, {0}node names, types, connections and paths to {1}. Remove secrets first. Artifact contents and execution results are excluded.{2}', includeFlows ? tr('scripts and sub-flow definitions, ') : node ? tr('the active script, ') : '', config.baseUrl, tree && <pre>{tree}</pre>)}
       </details>
     </>}
     {error && <p role="alert">{error}</p>}
@@ -394,24 +395,24 @@ function Message({ message, live, showTarget }: { message: Exchange; live?: bool
     {showTarget && message.target && <div className="ai-divider"><span>{message.target}</span></div>}
     <div className="ai-question">{message.prompt}</div>
     <div className="ai-byline"><Bot size={14}/><span className="truncate flex-1">{message.model}</span>
-      {!live && <button className="tc-icon-btn" title="Copy answer" onClick={async () => {
+      {!live && <button className="tc-icon-btn" title={tr('Copy answer')} onClick={async () => {
         try {
           await navigator.clipboard.writeText(message.text);
           setCopyError(false); setCopied(true); setTimeout(() => setCopied(false), 1800);
         } catch { setCopyError(true); }
       }}>{copied ? <Check size={13}/> : <Copy size={13}/>}</button>}
     </div>
-    {copyError && <p role="alert">Clipboard unavailable. Select the text to copy it.</p>}
+    {copyError && <p role="alert">{tr('Clipboard unavailable. Select the text to copy it.')}</p>}
     {message.thinking.trim() && <details open={live && !message.text} className="ai-thinking">
-      <summary>{live && !message.text ? 'Thinking…' : 'Model reasoning'}</summary>
+      <summary>{live && !message.text ? tr('Thinking…') : tr('Model reasoning')}</summary>
       <div ref={thoughts}>{message.thinking}</div>
     </details>}
-    {live && !message.text && !message.thinking && <span role="status">Waiting for the model…</span>}
-    {message.changes && <ul className="ai-changes">{message.changes.map((item, i) => <li key={i}>{item}</li>)}</ul>}
+    {live && !message.text && !message.thinking && <span role="status">{tr('Waiting for the model…')}</span>}
+    {message.changes && <ul className="ai-changes">{message.changes.map((item, i) => <li key={i}>{trMsg(item)}</li>)}</ul>}
     <div className="ai-answer">{message.changes
-      ? <details><summary>View model response</summary><pre>{message.text}</pre></details>
+      ? <details><summary>{tr('View model response')}</summary><pre>{message.text}</pre></details>
       : <Markdown text={message.text}/>}</div>
     {message.issue && <p role="alert">{message.issue}</p>}
-    {message.status && <span className="ai-muted">{message.status}</span>}
+    {message.status && <span className="ai-muted">{tr(message.status)}</span>}
   </article>;
 }

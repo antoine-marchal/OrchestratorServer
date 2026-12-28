@@ -1,12 +1,13 @@
+import { tr } from '../../i18n';
 import React from 'react';
 import type { ExecutionStatus } from '../../types/flows';
 
 const STATUS_MAP: Record<ExecutionStatus, { label: string; cls: string }> = {
-  SUCCESS: { label: 'Success', cls: 'ok' },
-  FAILED:  { label: 'Failed',  cls: 'err' },
-  RUNNING: { label: 'Running', cls: 'running' },
-  KILLED:  { label: 'Killed',  cls: 'err' },
-  QUEUED:  { label: 'Queued',  cls: 'idle' },
+  SUCCESS: { label: tr('Success'), cls: 'ok' },
+  FAILED:  { label: tr('Failed'),  cls: 'err' },
+  RUNNING: { label: tr('Running'), cls: 'running' },
+  KILLED:  { label: tr('Killed'),  cls: 'err' },
+  QUEUED:  { label: tr('Queued'),  cls: 'idle' },
 };
 
 interface StatusBadgeProps {

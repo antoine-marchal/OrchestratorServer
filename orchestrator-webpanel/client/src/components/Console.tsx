@@ -1,3 +1,4 @@
+import { tr, locale } from '../i18n';
 import React from 'react';
 import { useFlowStore } from '../store/sessionFlowStore';
 import { useSessionStore } from '../store/sessionStore';
@@ -77,7 +78,7 @@ const Console: React.FC = () => {
   const handleExportLogs = () => {
     const stripAnsi = (str: string) => str.replace(/\x1b\[[0-9;]*m/g, '');
     const lines = consoleMessages.map(msg => {
-      const time = new Date(msg.timestamp).toLocaleTimeString();
+      const time = new Date(msg.timestamp).toLocaleTimeString(locale);
       return `[${time}] [${msg.type.toUpperCase()}] ${getNodeLabel(msg.nodeId)}: ${stripAnsi(msg.message || '')}`;
     });
     const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
@@ -102,11 +103,11 @@ const Console: React.FC = () => {
     );
   }
   const LOG_TYPES = [
-    { label: 'Inputs', value: 'input' },
-    { label: 'Log', value: 'log' },
-    { label: 'Output', value: 'output' },
-    { label: 'Error', value: 'error' },
-    { label: 'Flow', value: 'flow' },
+    { label: tr('Inputs'), value: 'input' },
+    { label: tr('Log'), value: 'log' },
+    { label: tr('Output'), value: 'output' },
+    { label: tr('Error'), value: 'error' },
+    { label: tr('Flow'), value: 'flow' },
   ];
 
   function escapeHtml(text: string) {
@@ -229,11 +230,13 @@ const Console: React.FC = () => {
 
     return result;
   }
+  // Above the canvas, below the brick panels (.tc-brick, z-index 30): they make
+  // everything they cover inert, so a console on top could not be closed.
   return (
     <div
       className={`
         absolute bottom-0 left-0 bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 shadow-lg rounded-t-lg
-        transition-all duration-300 z-50
+        transition-all duration-300 z-[28]
         ${fullscreen
           ? 'top-0 w-full h-full rounded-none'
           : 'w-full md:w-1/2 lg:w-1/3 h-auto'
@@ -246,13 +249,13 @@ const Console: React.FC = () => {
       <div className="flex left-[5px] items-center justify-between p-2 border-b border-gray-300 dark:border-gray-700 ">
         <div className="flex items-center gap-2">
           <Terminal className="w-4 h-4" />
-          <span className="font-medium">Console</span>
+          <span className="font-medium">{tr('Console')}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setFullscreen()}
             className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
-            title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            title={fullscreen ? tr('Exit fullscreen') : tr('Fullscreen')}
           >
             {fullscreen ? (
               <Minimize2 className="w-4 h-4" />
@@ -263,7 +266,7 @@ const Console: React.FC = () => {
           <button
             onClick={clearConsole}
             className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
-            title="Clear console"
+            title={tr('Clear console')}
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -276,7 +279,7 @@ const Console: React.FC = () => {
                 setLogDropdownOpen(false);
               }}
               className="p-1 hover:bg-gray-700  hover:text-white rounded-sm flex items-center"
-              title="Node execution timeout"
+              title={tr('Node execution timeout')}
             >
               <Clock className="w-4 h-4" />
               <span className="ml-1 text-xs">{nodeExecutionTimeout === Infinity ? '∞' : `${nodeExecutionTimeout / 1000}s`}</span>
@@ -286,7 +289,7 @@ const Console: React.FC = () => {
                 ref={timeoutDropdownRef}
                 className="absolute right-0 mt-2 w-36 bg-gray-200 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-sm shadow-xl z-50"
               >
-                <div className="py-1 px-2 text-xs text-gray-600 dark:text-gray-400 border-b border-gray-300 dark:border-gray-700">Execution Timeout</div>
+                <div className="py-1 px-2 text-xs text-gray-600 dark:text-gray-400 border-b border-gray-300 dark:border-gray-700">{tr('Execution Timeout')}</div>
                 {[5, 30, 60, 120, 600, 1200, Infinity].map((seconds) => (
                   <button
                     key={String(seconds)}
@@ -298,7 +301,7 @@ const Console: React.FC = () => {
                       setTimeoutDropdownOpen(false);
                     }}
                   >
-                    {seconds === Infinity ? 'No limit' : `${seconds} seconds`}
+                    {seconds === Infinity ? tr('No limit') : tr('{0} seconds', seconds)}
                   </button>
                 ))}
               </div>
@@ -312,7 +315,7 @@ const Console: React.FC = () => {
               setTimeoutDropdownOpen(false);
             }}
             className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
-            title="Log level filter"
+            title={tr('Log level filter')}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path d="M3 7h18M6 12h12M10 17h4" strokeLinecap="round" strokeLinejoin="round" />
@@ -338,7 +341,7 @@ const Console: React.FC = () => {
           <button
             onClick={handleExportLogs}
             className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
-            title="Export logs"
+            title={tr('Export logs')}
           >
             <Download className="w-4 h-4" />
           </button>
@@ -346,7 +349,7 @@ const Console: React.FC = () => {
           <button
             onClick={toggleConsole}
             className="p-1 hover:bg-gray-700 hover:text-white rounded-sm"
-            title="Close console"
+            title={tr('Close console')}
           >
             <X className="w-4 h-4" />
           </button>
@@ -391,7 +394,7 @@ const Console: React.FC = () => {
               }`}
           >
             <span className="text-gray-500 shrink-0 pr-2 select-none">
-              [{new Date(msg.timestamp).toLocaleTimeString()}] {getScopedLabel(msg)}:
+              [{new Date(msg.timestamp).toLocaleTimeString(locale)}] {getScopedLabel(msg)}:
             </span>
             <span
               className="whitespace-pre-wrap wrap-break-word min-w-0"

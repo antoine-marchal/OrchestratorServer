@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSessionStore } from '../store/sessionStore';
 import { leaveOpenPanel } from '../store/uiStore';
@@ -74,9 +75,9 @@ const SortableTab: React.FC<SortableTabProps> = ({
   const openMenu = (e: React.MouseEvent) => {
     e.persist?.();
     menu.open(e, [
-      { label: 'Rename', icon: Edit2, onSelect: () => onEdit(e) },
-      { label: isMain ? 'Unset main session' : 'Set as main session', icon: Star, onSelect: () => onSetMain(e) },
-      ...(canClose ? ['separator' as const, { label: 'Close session', icon: X, danger: true, disabled: isLoading, onSelect: () => onClose(e) }] : []),
+      { label: tr('Rename'), icon: Edit2, onSelect: () => onEdit(e) },
+      { label: isMain ? tr('Unset main session') : tr('Set as main session'), icon: Star, onSelect: () => onSetMain(e) },
+      ...(canClose ? ['separator' as const, { label: tr('Close session'), icon: X, danger: true, disabled: isLoading, onSelect: () => onClose(e) }] : []),
     ], session.name);
   };
 
@@ -146,7 +147,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
         <button
           onClick={onEdit}
           className="p-1 hover:bg-gray-400 dark:hover:bg-gray-400 rounded-sm opacity-60 hover:opacity-100 transition-opacity"
-          title="Rename session"
+          title={tr('Rename session')}
         >
           <Edit2 size={12} />
         </button>
@@ -156,7 +157,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
           className={`p-1 hover:bg-gray-400 dark:hover:bg-gray-400 rounded transition-opacity ml-1 ${
             isMain ? 'opacity-100' : 'opacity-60 hover:opacity-100'
           }`}
-          title={isMain ? 'Unset main session' : 'Set as main session (loaded on Run Flow)'}
+          title={isMain ? tr('Unset main session') : tr('Set as main session (loaded on Run Flow)')}
           style={isMain ? { color: 'var(--accent-text)' } : undefined}
         >
           <Star size={12} fill={isMain ? 'currentColor' : 'none'} />
@@ -166,7 +167,7 @@ const SortableTab: React.FC<SortableTabProps> = ({
           <button
             onClick={onClose}
             className="p-1 hover:bg-red-400 dark:hover:bg-red-400 rounded-sm opacity-60 hover:opacity-100 transition-opacity ml-1"
-            title="Close session"
+            title={tr('Close session')}
             disabled={isLoading}
           >
             <X size={12} />
@@ -355,10 +356,10 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
 
   const connTitle =
     connStatus === 'connected'
-      ? 'Backend connected'
+      ? tr('Backend connected')
       : connStatus === 'checking'
-      ? 'Checking connection…'
-      : 'Backend unreachable';
+      ? tr('Checking connection…')
+      : tr('Backend unreachable');
 
   return (
     <div className={`flex items-center min-w-0 ${compact ? 'w-full flex-1 bg-white dark:bg-gray-900 border-0' : 'bg-gray-100 dark:bg-gray-800 border-b border-gray-300 dark:border-gray-700'} px-2 py-1 overflow-x-auto`}>
@@ -373,7 +374,7 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
           onKeyPress={handleBackendAddressKeyPress}
           placeholder="localhost:3000"
           className="bg-transparent border-none outline-hidden text-sm w-40 text-gray-700 dark:text-gray-200"
-          title="Backend server address"
+          title={tr('Backend server address')}
         />
         <span
           className={`ml-2 w-2 h-2 rounded-full shrink-0 ${connDot}`}
@@ -394,16 +395,16 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
           onChange={(e) => setApiKey(e.target.value)}
           onBlur={handleApiKeyBlur}
           onKeyPress={handleApiKeyKeyPress}
-          placeholder="API key"
+          placeholder={tr('API key')}
           autoComplete="off"
           name="orchestrator-api-key"
           className="bg-transparent border-none outline-hidden text-sm w-32 text-gray-700 dark:text-gray-200"
-          title="Server API key (shown in backend console)"
+          title={tr('Server API key (shown in backend console)')}
         />
         <button
           onClick={() => setShowApiKey(v => !v)}
           className="ml-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xs"
-          title={showApiKey ? 'Hide key' : 'Show key'}
+          title={showApiKey ? tr('Hide key') : tr('Show key')}
         >
           {showApiKey ? '●' : '○'}
         </button>
@@ -443,11 +444,11 @@ const SessionTabs: React.FC<{ flowId?: string; compact?: boolean }> = ({ flowId,
       <button
         onClick={handleCreateSession}
         className="flex items-center px-3 py-2 ml-1 rounded-t-lg bg-gray-200 dark:bg-gray-600 hover:bg-gray-300 dark:hover:bg-gray-500 transition-colors"
-        title="Create new session"
+        title={tr('Create new session')}
         disabled={isLoading}
       >
         <Plus size={14} className="dark:text-gray-200" />
-        <span className="ml-1 text-sm dark:text-gray-200">New</span>
+        <span className="ml-1 text-sm dark:text-gray-200">{tr('New')}</span>
       </button>
 
       {/* Hero title */}

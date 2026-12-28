@@ -124,8 +124,9 @@ Full reference: [`documentation/API.md`](../documentation/API.md). A few entry p
 | `POST /secrets` | admin/operator | Create encrypted secret |
 | `POST /users/:id/apikeys` | admin | Issue an API key |
 | `GET /mdm/connections` | required | Subscribed MDM instances (CRUD: admin/operator, delete: admin) |
-| `GET /mdm/connections/:id/model` | required | The MDM model (entities, systems, lifecycles) — also the connection test |
-| `ALL /mdm/connections/:id/proxy/{records,model}/…` | admin/operator | Relay to the MDM integration API, for MDM bricks run in the browser |
+| `GET /mdm/connections/:id/model` | required | The MDM model (entities, systems, lifecycles, contracts) and the organisations, spaces and roles — also the connection test |
+| `ALL /mdm/connections/:id/proxy/…` | admin/operator | Relay to the MDM API (all but signing in), for MDM bricks run in the browser |
+| `POST /mdm/brick` | admin/operator | The `data` of an MDM brick node (settings and generated code), for scripts that create flows |
 
 Git smart-HTTP lives outside `/api/v1`, under `/git/:flowId` (HTTP Basic: login + API key) — `git clone`/`pull`/`push` a flow.
 
@@ -154,8 +155,8 @@ Git smart-HTTP lives outside `/api/v1`, under `/git/:flowId` (HTTP Basic: login 
 
 **MDM brick** — *Add node → integration → MDM* opens a panel in place of the canvas, with the generated code beside the settings. It guides a call to a subscribed MDM (Admin → MDM lists them: name, URL, and the Orchestrator secret holding an MDM API key):
 
-1. **mode** — *Backend JS* (Node process on the server or the flow's worker, calls the MDM directly with the API key secret) or *Frontend JS* (runs in the browser from the editor through the `/mdm/connections/:id/proxy` relay with the user's own token, in-process on the server during a flow run);
-2. **MDM** and **action** — upsert, resolve, translate an id between systems, read, search, change lifecycle state, add an xref, link records — plus the entity, picked from the MDM model;
+1. **mode** — *Backend JS* (Node process on the server or the flow's worker, calls the MDM directly with the API key secret) or *Frontend JS* (runs in the browser from the editor through the `/mdm/connections/:id/proxy` relay, which uses the same key without showing it, in-process on the server during a flow run);
+2. **MDM** and **action** — every operation of the MDM API, by family and searchable: golden records (upsert, bulk upsert, resolve, translate, read, search, lifecycle, cross-references, links, merge, governance…), people and rights (PnO import, logins, API keys), model, governance and events, knowledge graph, MCP, assistant, plus *Any API call* for the rest — with the entity picked from the MDM model. A run can be limited by a condition, repeated for each element of a list, and go on after an element in error;
 3. **inputs** — each a fixed value (systems, states and relations offered from the model) or a JS expression over `item`; the upsert attribute mapping is prefilled from the entity's representation in the source system; optionally once per element of an input list;
 4. **output** — the golden record, the golden id, the translated local id, the raw answer, the input enriched with `_mdm`, or a custom expression.
 
@@ -173,6 +174,8 @@ The brick is a `jsbackend` node generated from `data.playwright`: the code stays
 **Secrets** — AES-256-GCM encrypted values. Referenced in node code as `${{ secrets.NAME }}`. Resolved server-side immediately before execution.
 
 **RBAC** — Three roles: `admin` (full access), `operator` (run flows, manage schedules), `viewer` (read-only).
+
+**Language and first steps** — the interface is in English and French (**Settings**, all roles: automatic, English, Français), saved in the browser. The home page lists the first steps and points at the control to use on each page; **Help** (or `?`) explains the current page. To add a text, write `tr('English text')` and add the same key to `client/src/fr.ts`; a missing key shows its English.
 
 ## Data Files
 

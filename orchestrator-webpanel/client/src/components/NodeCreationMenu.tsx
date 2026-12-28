@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { NODE_TYPES, nodeTypeIconClass } from '../constants/nodeTypes';
 
@@ -12,10 +13,10 @@ interface NodeCreationMenuProps {
 
 // Node types grouped by what they do, so the 11 entries scan as three short lists.
 const GROUPS: { label: string; ids: string[] }[] = [
-  { label: 'code', ids: ['javascript', 'jsbackend', 'python', 'groovy', 'shell', 'batch', 'powershell'] },
-  { label: 'integration', ids: ['mdm', 'playwright'] },
-  { label: 'control', ids: ['goto', 'flow'] },
-  { label: 'data & notes', ids: ['variable', 'comment'] },
+  { label: tr('code'), ids: ['javascript', 'jsbackend', 'python', 'groovy', 'shell', 'batch', 'powershell'] },
+  { label: tr('integration'), ids: ['mdm', 'playwright'] },
+  { label: tr('control'), ids: ['goto', 'flow'] },
+  { label: tr('data & notes'), ids: ['variable', 'comment'] },
 ];
 
 const MARGIN = 8;
@@ -30,7 +31,7 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
   const grouped = GROUPS.map(g => ({ ...g, types: g.ids.map(id => NODE_TYPES.find(t => t.id === id)).filter(Boolean) as typeof NODE_TYPES }));
   const listed = new Set(GROUPS.flatMap(g => g.ids));
   const others = NODE_TYPES.filter(t => !listed.has(t.id));
-  if (others.length) grouped.push({ label: 'other', ids: [], types: others });
+  if (others.length) grouped.push({ label: tr('other'), ids: [], types: others });
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -89,7 +90,8 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
     <div
       ref={ref}
       role="menu"
-      aria-label="Add node"
+      data-guide="node-menu"
+      aria-label={tr('Add node')}
       className="tc-canvas-menu absolute right-0 mt-2"
       style={style}
       onKeyDown={onKeyDown}
@@ -110,7 +112,7 @@ const NodeCreationMenu: React.FC<NodeCreationMenuProps> = ({ onAddNode, position
                 size: 14,
                 className: nodeTypeIconClass(nodeType.id),
               })}
-              {nodeType.label}
+              {tr(nodeType.label)}
             </button>
           ))}
         </div>

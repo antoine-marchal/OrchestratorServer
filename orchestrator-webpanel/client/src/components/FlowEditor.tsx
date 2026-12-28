@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import type { Edge, Node } from '../types/xyflow';
 import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -215,7 +216,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
 
   // Function to create a new flow
   const createNewFlow = () => {
-    if (nodes.length > 0 && !window.confirm('Start a new flow? The current canvas is cleared (Ctrl+Z restores it).')) return;
+    if (nodes.length > 0 && !window.confirm(tr('Start a new flow? The current canvas is cleared (Ctrl+Z restores it).'))) return;
     clearFlow(); // This clears nodes, edges, and sets flowPath to null
     // TODO: Replace with browser API for title management
     // window.electronAPI?.setTitle?.('New Flow');
@@ -224,7 +225,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
   // Toolbar "Erase Flow": confirm, and stay undoable (clearFlow keeps history).
   const eraseFlow = useCallback(() => {
     if (nodes.length === 0) return;
-    if (!window.confirm(`Erase all ${nodes.length} node${nodes.length > 1 ? 's' : ''} from this flow? Ctrl+Z restores them.`)) return;
+    if (!window.confirm(tr('Erase all {0} node{1} from this flow? Ctrl+Z restores them.', nodes.length, nodes.length > 1 ? 's' : ''))) return;
     clearFlow();
   }, [nodes.length, clearFlow]);
 
@@ -490,9 +491,9 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       const targetNodeId = handle.closest('.react-flow__node')?.getAttribute('data-id') ?? null;
       const sourceNodeId = connectStartNodeRef.current;
       if (targetNodeId && sourceNodeId && targetNodeId === sourceNodeId) {
-        showConnectHint("Can't connect a node to itself.");
+        showConnectHint(tr("Can't connect a node to itself."));
       } else {
-        showConnectHint('Connection blocked — it would create a loop. To loop back, use a Goto node condition.');
+        showConnectHint(tr('Connection blocked — it would create a loop. To loop back, use a Goto node condition.'));
       }
     },
     [showConnectHint]
@@ -583,13 +584,13 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     const selection = selectedNodes.includes(node.id) && selectedNodes.length > 1 ? selectedNodes : [node.id];
     if (selection.length > 1) {
       nodeMenu.open(event, [
-        { caption: `${selection.length} nodes` },
-        { label: 'Duplicate', icon: CopyPlus, onSelect: () => duplicateNodes(selection) },
-        { label: 'Copy', icon: Copy, hint: 'Ctrl+C', onSelect: () => copySelectedNodes(selection) },
-        { label: 'Auto-layout', icon: Network, onSelect: () => handlePrettifyFlow() },
+        { caption: tr('{0} nodes', selection.length) },
+        { label: tr('Duplicate'), icon: CopyPlus, onSelect: () => duplicateNodes(selection) },
+        { label: tr('Copy'), icon: Copy, hint: tr('Ctrl+C'), onSelect: () => copySelectedNodes(selection) },
+        { label: tr('Auto-layout'), icon: Network, onSelect: () => handlePrettifyFlow() },
         'separator',
         {
-          label: `Delete ${selection.length} nodes`, icon: Trash2, danger: true,
+          label: tr('Delete {0} nodes', selection.length), icon: Trash2, danger: true,
           disabled: selection.some((id) => nodeLoading?.[id]),
           onSelect: () => {
             const keep = new Set(selection);
@@ -608,24 +609,24 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     const runnable = !isComment && !['variable', 'goto'].includes(type) && type !== 'flow';
     const running = !!nodeLoading?.[node.id];
     const items: ContextMenuItem[] = [];
-    if (hasCode) items.push({ label: 'Edit code', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => useSessionStore.getState().openNodeEditor(node.id) });
-    if (node.data?.mdm) items.push({ label: 'Configure MDM brick', icon: Database, iconClassName: nodeTypeIconClass('mdm'), onSelect: () => useUIStore.getState().setMdmNodeId(node.id) });
-    if (node.data?.playwright) items.push({ label: 'Configure Playwright brick', icon: AppWindow, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightNodeId(node.id) });
-    if (node.data?.playwright && listScripts(node.data.code || '', node.data.playwright).length) items.push({ label: 'Edit evaluated JavaScript', icon: ScanEye, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightScriptNodeId(node.id) });
-    if (type === 'flow') items.push({ label: 'Open sub-flow', icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleNodeDoubleClick(event, node) });
+    if (hasCode) items.push({ label: tr('Edit code'), icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => useSessionStore.getState().openNodeEditor(node.id) });
+    if (node.data?.mdm) items.push({ label: tr('Configure MDM brick'), icon: Database, iconClassName: nodeTypeIconClass('mdm'), onSelect: () => useUIStore.getState().setMdmNodeId(node.id) });
+    if (node.data?.playwright) items.push({ label: tr('Configure Playwright brick'), icon: AppWindow, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightNodeId(node.id) });
+    if (node.data?.playwright && listScripts(node.data.code || '', node.data.playwright).length) items.push({ label: tr('Edit evaluated JavaScript'), icon: ScanEye, iconClassName: nodeTypeIconClass('playwright'), onSelect: () => useUIStore.getState().setPlaywrightScriptNodeId(node.id) });
+    if (type === 'flow') items.push({ label: tr('Open sub-flow'), icon: Code2, iconClassName: nodeTypeIconClass(type), onSelect: () => handleNodeDoubleClick(event, node) });
     if (runnable) items.push(running
-      ? { label: 'Stop', icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
-      : { label: 'Run this node', icon: Play, onSelect: () => executeNode(node.id) });
-    if (!isComment) items.push({ label: 'Rename', icon: PencilLine, onSelect: () => focusNodeTitle(node.id) });
+      ? { label: tr('Stop'), icon: Square, danger: true, onSelect: () => stopNodeExecution(node.id) }
+      : { label: tr('Run this node'), icon: Play, onSelect: () => executeNode(node.id) });
+    if (!isComment) items.push({ label: tr('Rename'), icon: PencilLine, onSelect: () => focusNodeTitle(node.id) });
     items.push('separator');
-    items.push({ label: 'Duplicate', icon: CopyPlus, onSelect: () => duplicateNodes([node.id]) });
-    items.push({ label: 'Copy', icon: Copy, hint: 'Ctrl+C', onSelect: () => copySelectedNodes([node.id]) });
+    items.push({ label: tr('Duplicate'), icon: CopyPlus, onSelect: () => duplicateNodes([node.id]) });
+    items.push({ label: tr('Copy'), icon: Copy, hint: tr('Ctrl+C'), onSelect: () => copySelectedNodes([node.id]) });
     if (!isComment) items.push({
-      label: node.data?.isStarterNode ? 'Unset starter node' : 'Set as starter node', icon: Flag,
+      label: node.data?.isStarterNode ? tr('Unset starter node') : tr('Set as starter node'), icon: Flag,
       onSelect: () => setStarterNode(node.id),
     });
     items.push('separator');
-    items.push({ label: 'Delete', icon: Trash2, danger: true, hint: 'Del', disabled: running, onSelect: () => removeNode(node.id) });
+    items.push({ label: tr('Delete'), icon: Trash2, danger: true, hint: tr('Del'), disabled: running, onSelect: () => removeNode(node.id) });
     nodeMenu.open(event, items, String(node.data?.label || 'Node'));
   };
 
@@ -633,7 +634,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
     const label = (id: string) => String(nodes.find((n) => n.id === id)?.data?.label || id);
     nodeMenu.open(event, [
       { caption: `${label(edge.source)} → ${label(edge.target)}` },
-      { label: 'Delete connection', icon: Unlink, danger: true, onSelect: () => removeConnection(edge.id) },
+      { label: tr('Delete connection'), icon: Unlink, danger: true, onSelect: () => removeConnection(edge.id) },
     ], 'Connection');
   };
 
@@ -692,7 +693,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         type: 'custom',
         position,
         data: {
-          label: 'Goto',
+          label: tr('Goto'),
           type: 'goto',
 
           conditions: [
@@ -751,7 +752,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         if (navigateTo) navigate(navigateTo);
       } catch (error) {
         console.error('Error opening flow node:', error);
-        alert(`Error opening flow: ${error instanceof Error ? error.message : String(error)}`);
+        alert(tr('Error opening flow: {0}', error instanceof Error ? error.message : String(error)));
       }
       return;
     } else if (node.data.mdm) {
@@ -913,7 +914,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
       const text = await file.text();
       updateNodeData(repointNodeId, { code: text, linkedSessionId: undefined, flowRef: undefined });
     } catch (e) {
-      alert(`Error reading flow file: ${e instanceof Error ? e.message : String(e)}`);
+      alert(tr('Error reading flow file: {0}', e instanceof Error ? e.message : String(e)));
     }
     setRepointNodeId(null);
   }, [repointNodeId, updateNodeData, setRepointNodeId]);
@@ -986,7 +987,7 @@ function Flow({ embedded = false, readOnly = false, flowId, versionsVisible, onT
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={15} size={1} color="var(--border-strong)" />
-        <Controls position="bottom-right" showInteractive={false} aria-label="Zoom controls" />
+        <Controls position="bottom-right" showInteractive={false} aria-label={tr('Zoom controls')} />
         <MiniMap
           position="bottom-right"
           style={{ marginBottom: 128 }}
